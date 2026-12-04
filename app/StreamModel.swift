@@ -100,8 +100,8 @@ extension WindowModel {
         zoom(by: n > 0 ? 1 : -1)
     }
 
-    /// The zoom's items for the rows the list shows, newest first.
-    private func zoomItems() -> [StreamZoomRules.Item] {
+    /// The zoom's items for the rows the list shows, newest first (pure value-type work, safe off the main thread).
+    private static func makeZoomItems(lines: [JLine], rows: [TapeItem]) -> [StreamZoomRules.Item] {
         var items: [StreamZoomRules.Item] = []
         items.reserveCapacity(lines.count)
         for l in lines where l.item >= 0 && l.item < rows.count {
@@ -113,14 +113,16 @@ extension WindowModel {
         items.sort { $0.at > $1.at }
         return items
     }
+    private func zoomItems() -> [StreamZoomRules.Item] { Self.makeZoomItems(lines: lines, rows: rows) }
     private var cardsKey: String { "\(lines.count)|\(rows.count)|\(lines.first?.id ?? "")|\(lines.last?.id ?? "")|\(searchVersion)" }
     /// Builds every level's cards off the main thread for these rows, so a step only draws (called as the rows change).
     func warmCards() {
         let key = cardsKey
         guard !preview, stream.cardsAsked != key, !lines.isEmpty else { return }
         stream.cardsAsked = key
-        let items = zoomItems()
+        let ls = lines, rs = rows
         StreamState.groupQueue.async { [weak self] in
+            let items = Self.makeZoomItems(lines: ls, rows: rs)
             var by: [Int: [StreamZoomRules.Card]] = [:]
             for lv in [StreamZoomRules.Level.sessions, .days, .weeks] { by[lv.rawValue] = StreamZoomRules.cards(items, level: lv) }
             DispatchQueue.main.async { guard let self, self.cardsKey == key else { return }; self.stream.cardsAhead = (key, by) }
@@ -170,23 +172,30 @@ extension WindowModel {
 
     private var listKey: String { "\(lines.count)|\(rows.count)|\(lines.first?.id ?? "")|\(lines.last?.id ?? "")|\(searchVersion)" }
     /// What a row is about, for the topic rules: a recording's title and points, a picture's line, else its text.
-    func streamTopicInput(_ it: TapeItem) -> TopicInput {
+    private static func makeTopicInput(_ it: TapeItem) -> TopicInput {
         let text: String
         if let d = it.doc { text = ([d.title] + d.points).joined(separator: "\n") }
         else if it.entry?.clip == .image { text = it.shown }
         else { text = it.current }
         return TopicInput(id: it.id, kind: it.kind.word, text: text, app: it.app, at: it.at, tags: it.tags, pinned: it.pinned)
     }
+    func streamTopicInput(_ it: TapeItem) -> TopicInput { Self.makeTopicInput(it) }
     /// The topics of the rows the list shows (a search narrows them), and the rows in none. Worked out off the main
     /// thread; until the answer for these rows lands, the last answer (or nothing) shows. The preview works it out at once.
     var streamTopics: (topics: [TopicCluster], loose: [String]) {
         let key = listKey
         if let c = stream.topicCache, c.key == key { return (c.topics, c.loose) }
-        let items = lines.compactMap { l in l.item >= 0 && l.item < rows.count ? streamTopicInput(rows[l.item]) : nil }
-        if preview { let r = StreamGroupRules.topics(items); stream.topicCache = (key, r.topics, r.loose); return r }
+        if preview {
+            let items = lines.compactMap { l in l.item >= 0 && l.item < rows.count ? Self.makeTopicInput(rows[l.item]) : nil }
+            let r = StreamGroupRules.topics(items)
+            stream.topicCache = (key, r.topics, r.loose)
+            return r
+        }
         if stream.topicsAsked != key {
             stream.topicsAsked = key
+            let ls = lines, rs = rows
             StreamState.groupQueue.async { [weak self] in
+                let items = ls.compactMap { l in l.item >= 0 && l.item < rs.count ? Self.makeTopicInput(rs[l.item]) : nil }
                 let r = StreamGroupRules.topics(items)
                 DispatchQueue.main.async {
                     guard let self, self.listKey == key else { return }
@@ -203,17 +212,23 @@ extension WindowModel {
     func dayTopics(_ day: String, _ ls: [JLine]) -> [String] {
         let key = day + "|" + listKey
         if let t = stream.dayTopicCache[key] { return t }
-        func inputs(_ ls: [JLine]) -> [TopicInput] { ls.compactMap { l in l.item >= 0 && l.item < rows.count ? streamTopicInput(rows[l.item]) : nil } }
-        if preview { let t = StreamGroupRules.dayTopics(inputs(ls)); stream.dayTopicCache[key] = t; return t }
+        if preview {
+            let items = ls.compactMap { l in l.item >= 0 && l.item < rows.count ? Self.makeTopicInput(rows[l.item]) : nil }
+            let t = StreamGroupRules.dayTopics(items)
+            stream.dayTopicCache[key] = t
+            return t
+        }
         let lk = listKey
         if stream.daysAsked != lk {
             stream.daysAsked = lk
-            var byDay: [String: [TopicInput]] = [:]
-            for l in lines where l.item >= 0 && l.item < rows.count {
-                let it = rows[l.item]
-                byDay[StreamZoomRules.dayKey(it.at, cal: .current), default: []].append(streamTopicInput(it))
-            }
+            let allLines = lines, rs = rows
             StreamState.groupQueue.async { [weak self] in
+                var byDay: [String: [TopicInput]] = [:]
+                let cal = Calendar.current
+                for l in allLines where l.item >= 0 && l.item < rs.count {
+                    let it = rs[l.item]
+                    byDay[StreamZoomRules.dayKey(it.at, cal: cal), default: []].append(Self.makeTopicInput(it))
+                }
                 var out: [String: [String]] = [:]
                 for (d, items) in byDay { out[d + "|" + lk] = StreamGroupRules.dayTopics(items) }
                 DispatchQueue.main.async {

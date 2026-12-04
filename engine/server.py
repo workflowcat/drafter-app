@@ -237,25 +237,42 @@ try: _st0 = json.loads((DATA / "settings.json").read_text())
 except Exception: _st0 = {}
 _pick, _why = catalog.start_pick(CATALOG, _st0, DATA, os.environ.get("DRAFTER_MODEL"))
 CURRENT = {"entry": _pick}     # None: a repo from DRAFTER_MODEL that is not in the catalog (a bench run)
-if _pick is not None and _pick["id"] != catalog.LIVE:
-    REPO = _pick["repo"]
-    guard._cap[0] = max(CAP, _pick["cap_gb"]); model_mod.set_limit(guard._cap[0])
-    catalog.marker_path(DATA).parent.mkdir(parents=True, exist_ok=True)
-    catalog.marker_path(DATA).write_text(json.dumps({"id": _pick["id"]}))   # the guard may stop this load: next start is live
+BOOT = {"state": "loading", "step": "starting", "pct": 0, "error": ""}
+model = None
+builder = None
+
+
+def boot_model():
+    """Loads and warms the local MLX model off the main thread so 127.0.0.1:PORT answers /health immediately."""
+    global REPO, model, builder
     try:
-        model = Model(REPO, catalog.adapter_for(_pick, ADAPTER, DATA), strength=strength_setting(), src=str(catalog.local_path(_pick)))
+        BOOT.update(state="loading", step="loading model", pct=20, error="")
+        if _pick is not None and _pick["id"] != catalog.LIVE:
+            REPO = _pick["repo"]
+            guard._cap[0] = max(CAP, _pick["cap_gb"]); model_mod.set_limit(guard._cap[0])
+            catalog.marker_path(DATA).parent.mkdir(parents=True, exist_ok=True)
+            catalog.marker_path(DATA).write_text(json.dumps({"id": _pick["id"]}))   # the guard may stop this load: next start is live
+            try:
+                m = Model(REPO, catalog.adapter_for(_pick, ADAPTER, DATA), strength=strength_setting(), src=str(catalog.local_path(_pick)))
+            except Exception as e:
+                print(f"drafter engine: {_pick['id']} did not load ({type(e).__name__}), live instead", flush=True)
+                REPO, CURRENT["entry"] = LIVE_ENTRY["repo"], LIVE_ENTRY
+                guard._cap[0] = CAP; model_mod.set_limit(CAP)
+                m = Model(REPO, ADAPTER, strength=strength_setting())
+            catalog.marker_path(DATA).unlink(missing_ok=True)
+        else:
+            m = Model(REPO, catalog.adapter_for(_pick, ADAPTER, DATA) if _pick else ADAPTER, strength=strength_setting())
+        BOOT.update(step="warming prompt", pct=70)
+        b = Builder(m, FMT)
+        m.warm(b.head_ids)
+        BOOT.update(step="indexing pieces", pct=90)
+        m.pieces()
+        model, builder = m, b
+        BOOT.update(state="ready", step="ready", pct=100, error="")
+        print(f"drafter engine: {REPO} ({(CURRENT['entry'] or {}).get('id', 'not in the catalog')}, {_why}) loaded in {model.load_s:.1f}s, head {len(builder.head_ids)} tokens, port {PORT}", flush=True)
     except Exception as e:
-        print(f"drafter engine: {_pick['id']} did not load ({type(e).__name__}), live instead", flush=True)
-        REPO, CURRENT["entry"] = LIVE_ENTRY["repo"], LIVE_ENTRY
-        guard._cap[0] = CAP; model_mod.set_limit(CAP)
-        model = Model(REPO, ADAPTER, strength=strength_setting())
-    catalog.marker_path(DATA).unlink(missing_ok=True)
-else:
-    model = Model(REPO, catalog.adapter_for(_pick, ADAPTER, DATA) if _pick else ADAPTER, strength=strength_setting())
-builder = Builder(model, FMT)
-model.warm(builder.head_ids)
-model.pieces()
-print(f"drafter engine: {REPO} ({(CURRENT['entry'] or {}).get('id', 'not in the catalog')}, {_why}) loaded in {model.load_s:.1f}s, head {len(builder.head_ids)} tokens, port {PORT}", flush=True)
+        BOOT.update(state="error", step="failed", pct=0, error=f"{type(e).__name__}: {str(e)[:160]}")
+        print(f"drafter engine: boot failed ({BOOT['error']})", flush=True)
 
 # Cadence round (2026-11-17, engine/cadence.py): the fast model (the live 1.7B + the user's layer) beside the picked bigger
 # one, loaded when a request asks for it (setting comboModels) and memory allows, dropped when the switch goes off, on
@@ -861,6 +878,8 @@ def look_ahead(req, text, seq=None, raw="", alts=()):
 def complete(req, low=False, seq=None, on_part=None, keep=None):
     """/complete: a suggestion worked out ahead (look_ahead) when the user took the last one, else _complete; every
     suggestion with text then starts the next one ahead."""
+    if globals().get("model") is None:
+        return {"text": "", "why": (globals().get("BOOT") or {}).get("state", "loading"), "ms": 0}
     # mid-line (engine/fim.py): every answer, the ones worked out ahead too, is cut to fit before the rest of the line
     if low and req.get("mid"): return mid_result(req, _complete(req, low=True, seq=seq, **({"keep": keep} if keep else {})))
     if low: return _complete(req, low=True, seq=seq, **({"keep": keep} if keep else {}))
@@ -1418,8 +1437,15 @@ class H(BaseHTTPRequestHandler):
             return self.send({"jobs": actions.take_pending(wait)})
         if self.path == "/models": return self.send(models_view())
         if self.path == "/health":
+            boot = globals().get("BOOT")
+            if globals().get("model") is None or globals().get("builder") is None or (boot is not None and boot.get("state") != "ready"):
+                b = boot or {"state": "loading", "step": "loading model", "pct": 0, "error": ""}
+                return self.send({"ok": False, "state": b["state"], "step": b["step"], "pct": b["pct"],
+                                  "error": b["error"], "instance": INSTANCE, "pid": os.getpid(),
+                                  "model": globals().get("REPO", ""), "catalog": (CURRENT["entry"] or {}).get("id"),
+                                  "rss_gb": round(guard.rss_gb(), 2)})
             act, peak = model.memory_gb()
-            return self.send({"ok": True, "instance": INSTANCE, "model": model.repo, "catalog": (CURRENT["entry"] or {}).get("id"), "adapter": model.adapter, "lora_merged": len(getattr(model, "fused", []) or []), "strength": round(getattr(model, "strength", 1.0) * 100), "fmt": FMT, "pid": os.getpid(), "head_tokens": len(builder.head_ids), "head_file": getattr(model, "head_file", None), "mark_hits": getattr(model, "mark_hits", 0), "rss_gb": round(guard.rss_gb(), 2),
+            return self.send({"ok": True, "state": "ready", "instance": INSTANCE, "model": model.repo, "catalog": (CURRENT["entry"] or {}).get("id"), "adapter": model.adapter, "lora_merged": len(getattr(model, "fused", []) or []), "strength": round(getattr(model, "strength", 1.0) * 100), "fmt": FMT, "pid": os.getpid(), "head_tokens": len(builder.head_ids), "head_file": getattr(model, "head_file", None), "mark_hits": getattr(model, "mark_hits", 0), "rss_gb": round(guard.rss_gb(), 2),
                               "mlx_active_gb": round(act, 2), "mlx_peak_gb": round(peak, 2), "cap_gb": guard._cap[0],
                               "kv_gb": {"big": model.kv_gb(), "fast": FAST["m"].kv_gb() if FAST["m"] is not None else {}},
                               "asleep": model.asleep, "sleeps": model.sleeps, "dist_used": getattr(model, "dist_used", 0), "word_gate": bool(wordgate()), "combo": {"fast": FAST["m"] is not None, "used": FAST["used"], "loads": FAST["loads"], "refused": FAST["refused"]}, "boost": (gate() or {}).get("boost", 0), "ahead": ahead_stats(), "know": knowledge.stats(), "whom": who.stats,
@@ -1491,6 +1517,7 @@ class H(BaseHTTPRequestHandler):
             return self.send(run(lambda c: notes.make(text, lambda p, n=60: ask(p, n), req.get("audio", ""), bool(req.get("call")), bool(req.get("dry")), event,
                                                       cloud=cloud), newest=False, timeout=110))
         if self.path == "/sleep":
+            if model is None: return self.send({"ok": False, "error": "loading"})
             # a long call is read again (Voice.transcribe): the text model gives its memory back and idle `claude`
             # helpers stop; it loads back on /wake, or by itself after `secs` (a reading that never ends)
             # idle (the app, 2026-11-14): no typing for `textIdleMin` minutes; no timer, the app's /wake (focus in a
@@ -1505,11 +1532,13 @@ class H(BaseHTTPRequestHandler):
             print(f"sleep {'idle' if idle else f'{secs:.0f}s'}: mlx {gb:.2f} GB, claude stopped {r['claude_stopped']}", flush=True)
             return self.send({**r, "mlx_active_gb": round(gb, 2)})
         if self.path == "/wake":
+            if model is None: return self.send({"ok": False, "error": "loading"})
             was, t = model.asleep, time.time()
             r = run(lambda c: {"woke": model.wake()}, newest=False, timeout=30)
             if was: r["load_s"] = round(time.time() - t, 2); print(f"wake: loaded in {r['load_s']}s (head included)", flush=True)
             return self.send({**r, "mlx_active_gb": round(model.memory_gb()[0], 2)})
         if self.path == "/strength":
+            if model is None: return self.send({"ok": False, "error": "loading"})
             # the app saved a new "Personal style" (0-100): the user's layer is merged again at that scale, in the one model
             # (a few seconds, typing answers from the user's words meanwhile); answers prepared at the old strength go
             want = strength_setting({"personalStrength": req.get("value", 100)})
@@ -1518,6 +1547,7 @@ class H(BaseHTTPRequestHandler):
             print(f"strength {round(want * 100)}%: {r.get('seconds')} s", flush=True)
             return self.send({**r, "strength": round(model.strength * 100)})
         if self.path == "/model":
+            if model is None: return self.send({"ok": False, "error": "loading"})
             # Settings > Typing > Model: the app saves "typingModel" only after this answers ok
             target = catalog.entry(CATALOG, req.get("id"))
             if target is None: return self.send({"ok": False, "error": "unknown model"}, 404)
@@ -1533,6 +1563,7 @@ class H(BaseHTTPRequestHandler):
             if self.path == "/models/cancel": return self.send({"ok": DOWNLOADS.cancel(target["id"]), **DOWNLOADS.state(target)})
             return self.send({"ok": True, **DOWNLOADS.start(target)})
         if self.path == "/prefill":
+            if model is None or builder is None: return self.send({"fed": False, "loading": True})
             before, app, title, context, screen = parts(req)
             ids, _, stable = builder.ids_stable(before, app, title, context, "", *extras(req))   # builder_for(FMT) is this one
             r = run(lambda c: {"fed": model.prefill(ids, screen=screen, stable=stable)}, newest=False, timeout=5)
@@ -1567,7 +1598,8 @@ class H(BaseHTTPRequestHandler):
             return self.send({"ok": True})
         if self.path == "/words":
             w = dictionary.add(req.get("text", ""), lang=req.get("lang"), kind=req.get("kind", "term"), source="menu")
-            run(lambda c: (builder.refresh(), model.warm(builder.head_ids)) and {}, newest=False, timeout=30)
+            if model is not None and builder is not None:
+                run(lambda c: (builder.refresh(), model.warm(builder.head_ids)) and {}, newest=False, timeout=30)
             return self.send({"ok": bool(w), "word": w})
         if self.path == "/model-key":
             # "Connect a model" (app/Connect.swift): the app hands over the key from the Keychain after each engine start
@@ -1594,7 +1626,8 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/words/edit":
             # the Dictionary page: one word's spelling and heard forms (adds it when missing: undo of a removal)
             w = dictionary.edit(req.get("old", ""), req.get("text", ""), req.get("heard") or [])
-            if w: run(lambda c: (builder.refresh(), model.warm(builder.head_ids)) and {}, newest=False, timeout=30)
+            if w and model is not None and builder is not None:
+                run(lambda c: (builder.refresh(), model.warm(builder.head_ids)) and {}, newest=False, timeout=30)
             return self.send({"ok": bool(w), "word": w})
         if self.path == "/words/loose":
             return self.send({"ok": True, "pair": dictionary.loose(req.get("old", ""), req.get("heard", ""), req.get("meant", ""))})
@@ -1624,4 +1657,5 @@ if __name__ == "__main__":
     JOURNAL = journal_db.Follower(DATA).start()
     httpd = ThreadingHTTPServer(("127.0.0.1", PORT), H)
     write_token(DATA / "engine.token", TOKEN)   # only once the port is ours: a run that lost the port keeps the old file
+    threading.Thread(target=boot_model, daemon=True, name="boot").start()
     httpd.serve_forever()

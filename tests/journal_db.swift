@@ -73,6 +73,23 @@ struct JournalDBChecks {
         check(read.newest("takes", file: file, n: 10) != nil, "current again")
         sqlite3_close(db)
 
+        // persistent handle detects a replaced database file (new inode)
+        let db2URL = dir.appendingPathComponent("journal2.sqlite")
+        var db2: OpaquePointer?
+        sqlite3_open(db2URL.path, &db2)
+        exec(db2, "CREATE TABLE meta(key TEXT PRIMARY KEY, val TEXT); INSERT INTO meta VALUES('schema_version','1');")
+        exec(db2, "CREATE TABLE sync(name TEXT PRIMARY KEY, path TEXT, inode INTEGER, size INTEGER, offset INTEGER, tail BLOB, lines INTEGER, mtime_ns INTEGER, synced_at REAL);")
+        exec(db2, "CREATE TABLE rows(rid INTEGER PRIMARY KEY, store TEXT, line BLOB, seq INTEGER, removed_at REAL);")
+        exec(db2, "INSERT INTO rows(store, line, seq, removed_at) VALUES('takes', CAST('{\"id\":\"fresh\",\"t\":4}' AS BLOB), 1, NULL);")
+        let attrs2 = try? FileManager.default.attributesOfItem(atPath: file.path)
+        let inode2 = (attrs2?[.systemFileNumber] as? NSNumber)?.int64Value ?? 0, size2 = (attrs2?[.size] as? NSNumber)?.int64Value ?? 0
+        exec(db2, "INSERT INTO sync(name, inode, size, offset, lines) VALUES('takes', \(inode2), \(size2), \(size2), 1);")
+        sqlite3_close(db2)
+        try? FileManager.default.removeItem(at: dbURL)
+        try? FileManager.default.moveItem(at: db2URL, to: dbURL)
+        let replaced = read.newest("takes", file: file, n: 10)
+        check(replaced?.map { $0["id"] as? String ?? "" } == ["fresh"], "reopens when database inode changes")
+
         print(failed == 0 ? "journal db: all checks passed" : "journal db: \(failed) failed")
         exit(failed == 0 ? 0 : 1)
     }

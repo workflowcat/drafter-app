@@ -78,4 +78,18 @@ enum EngineTransportRules {
 
     /// The status line while another process holds the engine's port.
     static func busyInfo(port: Int) -> String { "port \(port) busy, retrying" }
+
+    /// Status line while the engine is answering /health during background model load.
+    static func bootInfo(state: String?, step: String?, pct: Int?, error: String?) -> String? {
+        if state == "loading" {
+            let label = (step ?? "").isEmpty ? "loading model" : step!
+            if let pct, pct > 0 && pct < 100 { return "\(label) (\(pct)%)" }
+            return label
+        }
+        if state == "error" {
+            let msg = (error ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return msg.isEmpty ? "engine failed to load" : "engine failed: \(msg)"
+        }
+        return nil
+    }
 }

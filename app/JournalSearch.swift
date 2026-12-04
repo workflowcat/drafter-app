@@ -170,6 +170,17 @@ final class JournalSearchSide {
     var burstInPreview = false         // the speed harness times a burst
     /// The query the shown list answers: the cards and lines mark its words (a key typed since redraws nothing).
     var shown = ""
+    /// Cached yyyy-MM-dd formatter for stream day keys (avoids per-reflow DateFormatter allocation).
+    static let dayFmt: DateFormatter = {
+        let df = DateFormatter()
+        df.dateFormat = "yyyy-MM-dd"
+        df.calendar = Calendar.current
+        return df
+    }()
+    /// O(1) lookup from row id to index in `lines` (rebuilt in show()).
+    var lineIndex: [String: Int] = [:]
+    /// O(1) lookup from row id to index in `rows` (rebuilt once per rowsVersion).
+    var rowIndex: (version: Int, map: [String: Int]) = (-1, [:])
     /// The last hits shown, so a pin or a delete redraws the stream without a search (WindowModel.reflow).
     var last: (hits: [Int], ranked: Bool) = ([], false)
 }

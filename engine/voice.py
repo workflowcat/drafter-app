@@ -420,6 +420,27 @@ def touch_facts(before, after):
     return {"pageins": max(0, after["pageins"] - before["pageins"]), "resident": before["resident"], "footprint": before["footprint"]}
 
 
+def keep_fast_for_careful(ram_gb, free_gb, env_flag=None):
+    """On Macs with >=24 GB RAM and >=4 GB free, keep Parakeet loaded during a short Whisper careful pass so the next
+    take does not pay for a full Parakeet reload + warmup. Whisper is still unloaded in finally; guard stays active."""
+    flag = os.environ.get("DRAFTER_VOICE_KEEP_FAST", "1") if env_flag is None else env_flag
+    if str(flag) == "0":
+        return False
+    if ram_gb is None or ram_gb < 24:
+        return False
+    return free_gb is not None and free_gb >= 4.0
+
+
+def _machine_ram():
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import catalog
+        m = catalog.machine()
+        return m.get("ram_gb"), m.get("free_gb")
+    except Exception:
+        return None, None
+
+
 class Readers:
     def __init__(self):
         self.fast = None
@@ -554,8 +575,14 @@ class Readers:
     def careful(self, audio, names="", fast_text=None, pin=None):
         if not careful_allowed(audio, fast_text):
             return retain_fast("", fast_text)
-        self.drop("careful pass")
+        ram_gb, free_gb = _machine_ram()
+        keep = self.fast is not None and keep_fast_for_careful(ram_gb, free_gb)
+        if not keep:
+            self.drop("careful pass")
         try:
+            if keep and hasattr(guard, "allow"):
+                with guard.allow(float(os.environ.get("DRAFTER_CAREFUL_CAP_GB", "4.4"))):
+                    return careful(audio, names, fast_text, pin)
             return careful(audio, names, fast_text, pin)
         finally:
             wt = sys.modules.get("mlx_whisper.transcribe")

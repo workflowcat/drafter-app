@@ -182,29 +182,32 @@ extension WindowModel {
         let sq = StreamRules.parse(query)
         let order = ranked ? found : found.sorted()
         let at = preview ? now : Date().timeIntervalSince1970
-        let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd"; df.calendar = Calendar.current
+        let df = JournalSearchSide.dayFmt
         var out: [JLine] = []
         out.reserveCapacity(order.count)
+        var idxMap: [String: Int] = Dictionary(minimumCapacity: order.count)
         var dayCache: [Int: String] = [:]
         for i in order where i < ids.count && i < rows.count && !gone.contains(ids[i]) {
             let r = rows[i]
             guard StreamRules.inScope(streamFacts(r), sq, now: at) else { continue }
             let dk = Int(r.at / 3600)   // the day key, once per hour of rows
             let day = dayCache[dk] ?? { let s = df.string(from: Date(timeIntervalSince1970: r.at)); dayCache[dk] = s; return s }()
+            idxMap[r.id] = out.count
             out.append(JLine(kind: .row, id: r.id, item: i, chunk: day))
         }
         stream.ranked = ranked && !StreamRules.coreText(query).trimmingCharacters(in: .whitespaces).isEmpty
         results = out.count
+        searchSide.lineIndex = idxMap
         lines = out
         let q = query
         if searchSide.rankedFor != q {
             searchSide.rankedFor = q
             chosen = lines.first?.id; open = nil
             if stream.limit > 160 { stream.limit = 160 }
-        } else if let c = chosen, lines.contains(where: { $0.id == c }) {} else {
+        } else if let c = chosen, idxMap[c] != nil {} else {
             chosen = lines.first?.id; open = nil
         }
-        if !picked.isEmpty { let s = Set(lines.map(\.id)); picked.removeAll { !s.contains($0) } }
+        if !picked.isEmpty { picked.removeAll { idxMap[$0] == nil } }
         if firstPaint == nil, !rows.isEmpty { firstPaint = Date().timeIntervalSince1970 }
         warmCards()   // every zoom level's cards for these rows, off the main thread (StreamModel)
     }
@@ -220,13 +223,26 @@ extension WindowModel {
 
     // MARK: moving
 
-    var currentLine: JLine? { chosen.flatMap { c in lines.first { $0.id == c } } }
+    var currentLine: JLine? {
+        guard let c = chosen else { return nil }
+        if let i = searchSide.lineIndex[c], i < lines.count, lines[i].id == c { return lines[i] }
+        return lines.first { $0.id == c }
+    }
     /// The chosen item.
     var current: TapeItem? {
         guard let l = currentLine, l.item >= 0, l.item < rows.count else { return nil }
         return rows[l.item]
     }
-    func item(_ id: String) -> TapeItem? { rowCols.ids.firstIndex(of: id).flatMap { $0 < rows.count ? rows[$0] : nil } }
+    func item(_ id: String) -> TapeItem? {
+        let rv = rowsVersion
+        if searchSide.rowIndex.version != rv {
+            var m: [String: Int] = Dictionary(minimumCapacity: rows.count)
+            for (i, r) in rows.enumerated() { m[r.id] = i }
+            searchSide.rowIndex = (rv, m)
+        }
+        guard let i = searchSide.rowIndex.map[id], i < rows.count else { return nil }
+        return rows[i]
+    }
 
     func choose(_ id: String) {
         if chosen != id { open = nil; showOriginal = false; if editing != nil, editing != "new" { cancelEdit() } }

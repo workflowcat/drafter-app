@@ -25,29 +25,56 @@ enum JournalDBRules {
 
 final class JournalDBRead {
     let url: URL
+    private let lock = NSLock()
+    private var db: OpaquePointer?
+    private var openedInode: UInt64 = 0
+
     init(_ url: URL) { self.url = url }
+    deinit { closeLocked() }
+
+    private func closeLocked() {
+        if let h = db { sqlite3_close(h); db = nil }
+        openedInode = 0
+    }
+
+    /// Reuses one query-only SQLite handle as long as `url` keeps its inode, avoiding per-read open/close overhead.
+    private func handleLocked() -> OpaquePointer? {
+        var dbs = stat()
+        guard stat(url.path, &dbs) == 0 else { closeLocked(); return nil }
+        let inode = UInt64(dbs.st_ino)
+        if let h = db, openedInode == inode { return h }
+        closeLocked()
+        var h: OpaquePointer?
+        // read-write without create, then query_only: a read-only handle cannot open a WAL database whose -shm file
+        // is gone (the engine closed it); this one never creates the database and never writes to it
+        guard sqlite3_open_v2(url.path, &h, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK, let h else {
+            if let h { sqlite3_close(h) }
+            return nil
+        }
+        sqlite3_busy_timeout(h, 500)
+        guard sqlite3_exec(h, "PRAGMA query_only=ON", nil, nil, nil) == SQLITE_OK else {
+            sqlite3_close(h)
+            return nil
+        }
+        db = h
+        openedInode = inode
+        return h
+    }
 
     /// The newest `n` live rows of `store` (typed, takes, clipboard), newest first (JSONLFollow.newest's order);
     /// nil: read `file` instead.
     func newest(_ store: String, file: URL, n: Int) -> [[String: Any]]? {
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        var db: OpaquePointer?
-        // read-write without create, then query_only: a read-only handle cannot open a WAL database whose -shm file
-        // is gone (the engine closed it); this one never creates the database and never writes to it
-        guard sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK, let db else {
-            if let db { sqlite3_close(db) }
-            return nil
-        }
-        defer { sqlite3_close(db) }
-        sqlite3_busy_timeout(db, 500)
-        guard sqlite3_exec(db, "PRAGMA query_only=ON", nil, nil, nil) == SQLITE_OK else { return nil }
+        lock.lock(); defer { lock.unlock() }
+        guard let db = handleLocked() else { return nil }
         guard text(db, "SELECT val FROM meta WHERE key='schema_version'", []).first == JournalDBRules.schemaVersion else { return nil }
         var fs = stat()
         guard stat(file.path, &fs) == 0 else { return nil }
         let inode = UInt64(fs.st_ino), size = UInt64(fs.st_size)
         let mtime = Int64(fs.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(fs.st_mtimespec.tv_nsec)
         var st: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "SELECT inode, offset, mtime_ns FROM sync WHERE name=?", -1, &st, nil) == SQLITE_OK else { return nil }
+        guard sqlite3_prepare_v2(db, "SELECT inode, offset, mtime_ns FROM sync WHERE name=?", -1, &st, nil) == SQLITE_OK else {
+            closeLocked(); return nil
+        }
         bind(st, 1, store)
         var ok = false
         if sqlite3_step(st) == SQLITE_ROW {
@@ -56,14 +83,16 @@ final class JournalDBRead {
         }
         sqlite3_finalize(st)
         guard ok else { return nil }
-        guard sqlite3_prepare_v2(db, "SELECT line FROM rows WHERE store=? AND removed_at IS NULL ORDER BY seq DESC LIMIT ?", -1, &st, nil) == SQLITE_OK else { return nil }
+        guard sqlite3_prepare_v2(db, "SELECT line FROM rows WHERE store=? AND removed_at IS NULL ORDER BY seq DESC LIMIT ?", -1, &st, nil) == SQLITE_OK else {
+            closeLocked(); return nil
+        }
         defer { sqlite3_finalize(st) }
         bind(st, 1, store); sqlite3_bind_int64(st, 2, Int64(n))
         var rows: [[String: Any]] = []
         while true {
             let r = sqlite3_step(st)
             if r == SQLITE_DONE { break }
-            guard r == SQLITE_ROW else { return nil }
+            guard r == SQLITE_ROW else { closeLocked(); return nil }
             let len = Int(sqlite3_column_bytes(st, 0))
             guard let p = sqlite3_column_blob(st, 0) else { continue }
             if let row = JSONLFollow.parse(Data(bytes: p, count: len)) { rows.append(row) }

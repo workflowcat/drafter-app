@@ -5,7 +5,12 @@
 #   DRAFTER_CODESIGN_IDENTITY=<id>      sign with a Developer ID (else build.codesign_identity in the local config;
 #                                       empty or "-" = ad-hoc)
 #   DRAFTER_DATA=<folder>               bake a data folder into Info.plist (else build.data_dir; empty = none)
+#   --dev (or DRAFTER_DEV=1)            fast -Onone parallel build for day-to-day checks (release stays -O -wmo)
 set -e
+DEV=${DRAFTER_DEV:-0}
+for arg in "$@"; do
+  [[ "$arg" == "--dev" ]] && DEV=1
+done
 APP=${DRAFTER_APP_OUT:-~/Applications/Drafter.app}
 APP=${APP:a}          # a relative DRAFTER_APP_OUT is from the folder you ran this in
 cd "${0:A:h}"
@@ -16,8 +21,12 @@ ID=$(/usr/bin/python3 ../engine/local.py --get bundle_id)
 SIGN_ID=${DRAFTER_CODESIGN_IDENTITY:-$(/usr/bin/python3 ../engine/local.py --get codesign_identity)}
 DATA_DIR=${DRAFTER_DATA:-$(/usr/bin/python3 ../engine/local.py --get data_dir)}
 mkdir -p build
-# whole-module, on every core (review 25 November 2026, Gemini: 144 s once; the plain -O build took about 4 min, not a clean comparison)
-swiftc -swift-version 5 -O -wmo -num-threads $(sysctl -n hw.ncpu) -parse-as-library -target arm64-apple-macosx15.0 *.swift -o build/Drafter
+if [[ "$DEV" == "1" ]]; then
+  swiftc -swift-version 5 -Onone -num-threads $(sysctl -n hw.ncpu) -parse-as-library -target arm64-apple-macosx15.0 *.swift -o build/Drafter
+else
+  # whole-module, on every core (review 25 November 2026, Gemini: 144 s once; the plain -O build took about 4 min, not a clean comparison)
+  swiftc -swift-version 5 -O -wmo -num-threads $(sysctl -n hw.ncpu) -parse-as-library -target arm64-apple-macosx15.0 *.swift -o build/Drafter
+fi
 # Built and signed beside the installed app, then swapped in (review 25 November 2026: removing it first left no
 # app at all when a later step failed). The running copy keeps its open binary through the move.
 NEW="$APP.new"; OLD="$APP.old"

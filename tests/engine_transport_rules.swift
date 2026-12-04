@@ -61,6 +61,10 @@ struct EngineTransportRulesChecks {
         check(EngineTransportRules.hex([0x00, 0x0f, 0xa0, 0xff]) == "000fa0ff", "hex is lowercase, two digits a byte")
         check(EngineTransportRules.hex([UInt8](repeating: 7, count: 32)).count == 64, "32 bytes make 64 hex digits")
         check(EngineTransportRules.tokenHeader == "X-Drafter-Token", "header name matches engine/server.py")
+        check(EngineTransportRules.bootInfo(state: "loading", step: "warming prompt", pct: 70, error: nil) == "warming prompt (70%)", "bootInfo formats loading step with pct")
+        check(EngineTransportRules.bootInfo(state: "loading", step: "", pct: 0, error: nil) == "loading model", "bootInfo falls back to loading model")
+        check(EngineTransportRules.bootInfo(state: "error", step: "failed", pct: 0, error: "OOM") == "engine failed: OOM", "bootInfo formats error")
+        check(EngineTransportRules.bootInfo(state: "ready", step: "ready", pct: 100, error: nil) == nil, "bootInfo nil when ready")
 
         print("engine transport rules: all checks passed")
     }

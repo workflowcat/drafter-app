@@ -123,6 +123,11 @@ final class Engine {
                 self.info = "\(m) · \(String(format: "%.1f", j["rss_gb"] as? Double ?? 0)) GB · \(j["words"] as? Int ?? 0) words"
                 Menu.shared.refresh()
             } else if self.proc != nil, tries < 120 {
+                if let j, let status = EngineTransportRules.bootInfo(state: j["state"] as? String, step: j["step"] as? String,
+                                                                     pct: j["pct"] as? Int, error: j["error"] as? String) {
+                    if self.info != status { self.info = status; Menu.shared.refresh() }
+                    if j["state"] as? String == "error" { return }
+                }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.poll(tries + 1) }
             }
         }
