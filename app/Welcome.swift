@@ -56,12 +56,16 @@ enum Welcome {
         NSApp.terminate(nil)
     }
 
-    /// Saves the name and languages into data/drafter.local.json, keeping every other key.
-    static func saveUser(name: String, languages: [String]) -> Bool {
+    /// Saves the profile fields into data/drafter.local.json, keeping every other key.
+    static func saveUser(name: String, languages: [String], email: String = "", about: String = "") -> Bool {
         var json = LocalConfig.json
         var user = json["user"] as? [String: Any] ?? [:]
         user["name"] = name.trimmingCharacters(in: .whitespaces)
         if !languages.isEmpty { user["languages"] = languages }
+        let em = email.trimmingCharacters(in: .whitespaces)
+        if !em.isEmpty { user["email"] = em }
+        let ab = about.trimmingCharacters(in: .whitespaces)
+        if !ab.isEmpty { user["about"] = ab }
         json["user"] = user
         guard let data = try? JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys]) else { return false }
         do { try data.write(to: LocalConfig.file, options: .atomic) } catch { return false }
@@ -70,26 +74,46 @@ enum Welcome {
     }
 }
 
+struct VoiceModelRow: Identifiable {
+    let id: String
+    let name: String
+    let diskGB: Double
+    let downloaded: Bool
+    let state: String
+    let pct: Int
+}
+
 struct WelcomeView: View {
     let done: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
     @State private var tick = 0
     @State private var name = LocalConfig.user("name")
+    @State private var email = LocalConfig.user("email")
+    @State private var about = LocalConfig.user("about")
     @State private var languages = ((LocalConfig.json["user"] as? [String: Any])?["languages"] as? [String] ?? ["en"]).joined(separator: ", ")
     @State private var saved = ""
     @State private var voice = Drafter.shared.settings.voice
+    @State private var voiceModels: [VoiceModelRow] = []
+    @State private var loginItem = LoginItem.enabled
+    @State private var loginNote = ""
+    @State private var sandboxText = ""
     @State private var nameDone = !LocalConfig.user("name").trimmingCharacters(in: .whitespaces).isEmpty
     @State private var picked: Int? = nil   // a step the user opened by its title
     /// Rebuild B: the step you are on lifts and opens (the first one not done, or the one picked); done steps fade, the
     /// rest wait folded to their titles.
     private var doneFlags: [Bool] {
         [item("accessibility")?.ok == true, nameDone, voice && item("microphone")?.ok == true,
-         item("screen")?.ok == true && item("calendar")?.ok == true, false, false]
+         item("screen")?.ok == true && item("calendar")?.ok == true, Drafter.shared.settings.connect.connected, false]
     }
     private var current: Int { picked ?? ((doneFlags.firstIndex(of: false) ?? 5) + 1) }
     private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
     private var items: [PermissionItem] { _ = tick; return Welcome.permissions(Drafter.shared.settings) }
     private func item(_ id: String) -> PermissionItem? { items.first { $0.id == id } }
+    private var engineReady: Bool { _ = tick; return Engine.shared.ready }
+    private var engineInfo: String { _ = tick; return Engine.shared.info }
+    private var allVoiceReady: Bool { !voiceModels.isEmpty && voiceModels.allSatisfy(\.downloaded) }
+    private var voiceDownloading: Bool { voiceModels.contains { $0.state == "downloading" } }
 
     var body: some View {
         ScrollView {
@@ -98,6 +122,15 @@ struct WelcomeView: View {
                     Text("Welcome to Drafter").font(NativeFont.display(22))
                     Text("Grey text at the caret from a small model on this Mac, voice on Right Option, and notes from your calls. Your text stays on this Mac unless you connect a model.")
                         .font(NativeFont.text(13)).foregroundStyle(UIInk.muted).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
+                        if engineReady {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color(nsColor: Native.ok))
+                            Text("Local engine ready · \(engineInfo)").font(NativeFont.text(12)).foregroundStyle(UIInk.muted)
+                        } else {
+                            ProgressView().controlSize(.small)
+                            Text("Engine: \(engineInfo)").font(NativeFont.text(12)).foregroundStyle(UIInk.muted)
+                        }
+                    }.padding(.top, 2)
                 }
                 step(1, "Allow Accessibility", done: item("accessibility")?.ok == true) {
                     Text("Drafter reads the field you type in and puts text into it. macOS asks once; quit and reopen Drafter after allowing it.")
@@ -108,14 +141,16 @@ struct WelcomeView: View {
                         } else { ready }
                     }
                 }
-                step(2, "Your name and languages", done: !name.trimmingCharacters(in: .whitespaces).isEmpty) {
-                    Text("Used for your own lines in calls and your initials for the e-mail snippet. Saved in data/drafter.local.json on this Mac.")
-                    TextField("Your name", text: $name).textFieldStyle(.roundedBorder).frame(maxWidth: 320)
-                    TextField("Languages, e.g. en, uk", text: $languages).textFieldStyle(.roundedBorder).frame(maxWidth: 320)
+                step(2, "Your profile", done: !name.trimmingCharacters(in: .whitespaces).isEmpty) {
+                    Text("Used for your lines in calls, the ;mail shortcut, and better suggestions. Saved locally on this Mac.")
+                    PageField(placeholder: "Your name", text: $name).frame(maxWidth: 340)
+                    PageField(placeholder: "Email (optional, seeds ;mail)", text: $email).frame(maxWidth: 340)
+                    PageField(placeholder: "Short role or context (optional)", text: $about).frame(maxWidth: 340)
+                    PageField(placeholder: "Languages, e.g. en, uk", text: $languages).frame(maxWidth: 340)
                     HStack(spacing: 8) {
                         Button("Save") {
                             let langs = languages.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
-                            let ok = Welcome.saveUser(name: name, languages: langs)
+                            let ok = Welcome.saveUser(name: name, languages: langs, email: email, about: about)
                             saved = ok ? "Saved" : "Could not save. Check that data/ can be written."
                             if ok { nameDone = true; picked = nil }
                         }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -123,7 +158,32 @@ struct WelcomeView: View {
                     }
                 }
                 step(3, "Voice on Right Option", done: voice && item("microphone")?.ok == true) {
-                    Text("Hold Right Option and speak; let go, then press ↵ to put the words in. Needs the voice models: `scripts/setup.sh --voice`.")
+                    Text("Hold Right Option and speak; let go, then press ↵ to put the words in. Local voice models run entirely on this Mac.")
+                    if !voiceModels.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(voiceModels) { vm in
+                                HStack(spacing: 8) {
+                                    Text(vm.name).font(NativeFont.text(12))
+                                    Spacer()
+                                    if vm.downloaded {
+                                        Label("Ready", systemImage: "checkmark.circle.fill")
+                                            .font(NativeFont.text(11)).foregroundStyle(Color(nsColor: Native.ok))
+                                    } else if vm.state == "downloading" {
+                                        ProgressView(value: Double(vm.pct), total: 100).frame(width: 72)
+                                        Text("\(vm.pct)%").font(NativeFont.mono(11)).foregroundStyle(UIInk.muted)
+                                        Button("Cancel") { cancelVoiceDownload(vm.id) }.controlSize(.small)
+                                    } else {
+                                        Button("Download (\(String(format: "%.1f", vm.diskGB)) GB)") { startVoiceDownload(vm.id) }.controlSize(.small)
+                                    }
+                                }
+                            }
+                            if !allVoiceReady && !voiceDownloading {
+                                Button("Download all voice models") { startVoiceDownload("all") }.controlSize(.small)
+                            }
+                        }
+                        .padding(10)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(UIInk.well))
+                    }
                     HStack(spacing: 8) {
                         Toggle("Voice on Right Option", isOn: $voice).toggleStyle(.switch)
                             .onChange(of: voice) { _, on in
@@ -146,18 +206,31 @@ struct WelcomeView: View {
                         }
                     }
                 }
-                step(5, "Connect a model", done: false, optional: true) {
-                    Text("For bigger rewrites and call summaries, connect Claude or any OpenAI-compatible server. Each feature that sends text has its own switch, off until you turn it on.")
-                    Button("Open Settings › Cloud") { AppWindow.shared.show(); AppWindow.shared.model.page = .settings }
+                step(5, "Connect a model", done: Drafter.shared.settings.connect.connected, optional: true) {
+                    Text("Optional: connect Claude or an OpenAI-compatible server for bigger rewrites and call summaries. Every cloud switch stays off until you enable it.")
+                    ConnectSection(m: AppWindow.shared.model)
                 }
-                step(6, "Try it", done: false) {
-                    Text("In any app, type a few words and pause: grey text appears. Tab takes the next word, ⇧Tab all of it. Hold Right Option to speak. Open the window from the pen in the menu bar to see what you typed, said, copied and recorded.")
+                step(6, "Try it and start at login", done: false) {
+                    Text("Type a sentence below and pause to see grey ghost text (Tab takes a word, ⇧Tab takes all), or hold Right Option to dictate.")
+                    TextEditor(text: $sandboxText)
+                        .font(NativeFont.text(13))
+                        .frame(height: 68)
+                        .padding(6)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(UIInk.well))
+                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(UIInk.line, lineWidth: 1))
+                    Toggle("Start Drafter at login", isOn: $loginItem).toggleStyle(.switch)
+                        .onChange(of: loginItem) { _, on in
+                            loginNote = LoginItem.set(on) ?? (on ? "Drafter will open automatically when you sign in." : "")
+                            loginItem = LoginItem.enabled || (on && LoginItem.requiresApproval)
+                        }
+                    if !loginNote.isEmpty {
+                        Text(loginNote).font(NativeFont.text(12)).foregroundStyle(UIInk.muted)
+                    }
                 }
                 HStack {
                     Text("Open this again from the menu bar: Welcome and setup…").font(NativeFont.text(12)).foregroundStyle(UIInk.muted)
                     Spacer()
                     HudPill([], go: ("↵", "Done")) { done() }   // Rebuild B: the keys in one pill
-                    Button("Done") { done() }.keyboardShortcut(.defaultAction).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
                 }.padding(.top, 12)
             }
             .padding(24).font(NativeFont.text(13))
@@ -168,8 +241,41 @@ struct WelcomeView: View {
             LinearGradient(colors: [UIInk.blue.opacity(0.06), UIInk.paper, UIInk.violet.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing)
                 .ignoresSafeArea()
         }
-        .frame(width: 600, height: 720)
-        .onReceive(timer) { _ in tick += 1 }
+        .frame(width: 620, height: 760)
+        .onAppear { refreshVoiceModels() }
+        .onReceive(timer) { _ in
+            tick += 1
+            if voiceDownloading || voiceModels.isEmpty { refreshVoiceModels() }
+        }
+    }
+
+    private func refreshVoiceModels() {
+        Engine.shared.get("/voice/models") { j in
+            guard let list = j?["models"] as? [[String: Any]] else { return }
+            let rows = list.compactMap { m -> VoiceModelRow? in
+                guard let id = m["id"] as? String, let name = m["name"] as? String else { return nil }
+                let dl = m["download"] as? [String: Any] ?? [:]
+                return VoiceModelRow(
+                    id: id, name: name, diskGB: m["disk_gb"] as? Double ?? 0,
+                    downloaded: m["downloaded"] as? Bool ?? false,
+                    state: dl["state"] as? String ?? "none",
+                    pct: dl["pct"] as? Int ?? 0
+                )
+            }
+            DispatchQueue.main.async { self.voiceModels = rows }
+        }
+    }
+
+    private func startVoiceDownload(_ id: String) {
+        Engine.shared.post("/voice/models/download", ["id": id], timeout: 10) { _ in
+            DispatchQueue.main.async { self.refreshVoiceModels() }
+        }
+    }
+
+    private func cancelVoiceDownload(_ id: String) {
+        Engine.shared.post("/voice/models/cancel", ["id": id], timeout: 5) { _ in
+            DispatchQueue.main.async { self.refreshVoiceModels() }
+        }
     }
 
     private var ready: some View {
@@ -205,7 +311,7 @@ struct WelcomeView: View {
         .background {
             if on {
                 RoundedRectangle(cornerRadius: 14).fill(Color(nsColor: Native.lift))
-                    .shadow(color: .black.opacity(Native.dark ? 0.4 : 0.10), radius: 14, y: 5)
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.4 : 0.10), radius: 14, y: 5)
             }
         }
         .opacity(done && !on ? 0.55 : 1)

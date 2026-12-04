@@ -50,6 +50,7 @@ from parakeet_mlx.audio import get_logmel
 from voice_settings import load_models
 from voice_timing import SpeechClock
 from voice_language import fast_language, pin_value, pinned_plan, letter_scripts, russian_letters, prompt_echo, retain_fast, piece_text, text_words
+import voice_names
 
 MODEL, CAREFUL = load_models()
 RATE = 16000
@@ -524,7 +525,7 @@ class Readers:
                     if not t: continue
                     seg = pcm[s + int(x.start * RATE):s + int(x.end * RATE) + 1].astype(np.float32) / 32768
                     if not has_speech(seg): continue   # Parakeet writes "Yeah." / "Okay." into silence
-                    out.append({"start": round(float(x.start) + off, 2), "end": round(float(x.end) + off, 2), "text": t})
+                    out.append({"start": round(float(x.start) + off, 2), "end": round(float(x.end) + off, 2), "text": voice_names.snap(t)})
         return out
 
     def read_file_whisper(self, path, names="", lang=None, fast_text=None, fast_segments=None):
@@ -653,7 +654,9 @@ def serve():
                 fresh += data.size
             elif kind in (END, AGAIN):
                 t = time.perf_counter()
-                text = take.text() if take else ""
+                raw_text = take.text() if take else ""
+                _vn = globals().get("voice_names")
+                text = _vn.snap(raw_text) if (_vn is not None and raw_text) else raw_text
                 # a careful pass reads only this part: an Enter piece before it is already in the field
                 pending = [take.whole] if take else []   # text() made it: one copy, not two
                 pending_text = text

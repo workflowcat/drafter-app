@@ -72,12 +72,17 @@ struct SettingsView: View {
     @State var search = ""
     @State var category: SettingsCategory = .all
     @State var permsOpen = false
+    @State var permTick = 0
+    @State var loginOn = LoginItem.enabled
+    @State var loginNote = ""
+    private let permTimer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
     init(advanced: Bool = false) {
         _advanced = State(initialValue: advanced)
     }
 
     private var permItems: [PermissionItem] {
+        _ = permTick
         let s = m.settings
         let ax = m.preview ? true : Focus.trusted()
         let scr = m.preview ? true : Screen.allowed
@@ -105,7 +110,25 @@ struct SettingsView: View {
                 }
             }
             permissionsStrip
+            if !SettingsSearchRules.isSearching(search) || SettingsSearchRules.matches(query: search, title: "Start Drafter at login", extra: "launch startup boot") {
+                HStack(spacing: 10) {
+                    Toggle("Start Drafter at login", isOn: $loginOn).toggleStyle(.switch).font(NativeFont.text(13))
+                        .disabled(m.preview)
+                        .onChange(of: loginOn) { _, on in
+                            guard !m.preview else { return }
+                            loginNote = LoginItem.set(on) ?? ""
+                            loginOn = LoginItem.enabled || (on && LoginItem.requiresApproval)
+                        }
+                    if !loginNote.isEmpty {
+                        Text(loginNote).font(NativeFont.text(11)).foregroundStyle(UIInk.muted)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: Native.corner(2)).fill(UIInk.soft))
+            }
         }.padding(.bottom, 14)
+        .onReceive(permTimer) { _ in if !m.preview { permTick += 1 } }
     }
 
     @ViewBuilder var permissionsStrip: some View {

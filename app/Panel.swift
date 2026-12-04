@@ -334,23 +334,32 @@ struct HudPill: View {
     }
 }
 
+private struct GlassCardModifier: ViewModifier {
+    let radius: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
+    func body(content: Content) -> some View {
+        content
+            .background {
+                ZStack {
+                    RoundedRectangle(cornerRadius: radius).fill(.regularMaterial)
+                    RoundedRectangle(cornerRadius: radius).fill(Color(nsColor: Native.glassTint))
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius: radius - 1).strokeBorder(Color(nsColor: Native.glassTop), lineWidth: 0.5).padding(1))
+            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Color(nsColor: Native.glassEdge), lineWidth: 0.5))
+            .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.14), radius: 12, y: 6)
+    }
+}
+
 extension View {
     /// A floating panel's ground in SwiftUI (Rebuild B): the popover material with the glass tint over it, a bright rim,
     /// a hairline edge, 18 pt corners, the soft shadow.
     func panelGround() -> some View {
         self.padding(Panel.pad).glassCard()
     }
-    /// The glass card itself, without the padding.
+    /// The glass card itself, without the padding (reacts live to Light/Dark appearance changes).
     func glassCard(radius: CGFloat = Panel.corner) -> some View {
-        self.background {
-            ZStack {
-                RoundedRectangle(cornerRadius: radius).fill(.regularMaterial)
-                RoundedRectangle(cornerRadius: radius).fill(Color(nsColor: Native.glassTint))
-            }
-        }
-        .overlay(RoundedRectangle(cornerRadius: radius - 1).strokeBorder(Color(nsColor: Native.glassTop), lineWidth: 0.5).padding(1))
-        .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Color(nsColor: Native.glassEdge), lineWidth: 0.5))
-        .shadow(color: .black.opacity(Native.dark ? 0.35 : 0.14), radius: 12, y: 6)
+        self.modifier(GlassCardModifier(radius: radius))
     }
     /// Rebuild B's way in for a SwiftUI piece: it fades in and rises 6 pt.
     func riseIn(_ shown: Bool) -> some View {

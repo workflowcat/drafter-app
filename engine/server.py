@@ -1199,6 +1199,35 @@ def rebuild_head():
     with AHEAD_LOCK: AHEAD.clear(); AHEAD_KIND.clear(); FUT_INDEX.clear()
 
 
+def training_status(data_dir):
+    """Numbers-only LoRA personalization readiness for Settings > Typing (never returns user text)."""
+    def _count(p):
+        try:
+            with open(p, "rb") as f: return sum(1 for _ in f)
+        except Exception:
+            return 0
+    typed_n = _count(Path(data_dir) / "typed.jsonl")
+    takes_n = _count(Path(data_dir) / "takes.jsonl")
+    total = typed_n + takes_n
+    min_lines = 400
+    layer_ts = 0.0
+    for cand in (Path(data_dir) / "adapters" / "adapters.safetensors",):
+        if cand.exists(): layer_ts = max(layer_ts, cand.stat().st_mtime)
+    layers_dir = Path(data_dir) / "layers"
+    if layers_dir.is_dir():
+        for cand in layers_dir.glob("*/adapters.safetensors"):
+            layer_ts = max(layer_ts, cand.stat().st_mtime)
+    return {
+        "typed": typed_n,
+        "takes": takes_n,
+        "total": total,
+        "min_lines": min_lines,
+        "ready": total >= min_lines,
+        "has_layer": layer_ts > 0,
+        "trained_at": int(layer_ts) if layer_ts > 0 else 0,
+    }
+
+
 def models_view():
     """GET /models: the catalog, what is here, what downloads, which is loaded and which suits this Mac."""
     mac = catalog.machine()
@@ -1436,6 +1465,8 @@ class H(BaseHTTPRequestHandler):
             except ValueError: wait = 0.0
             return self.send({"jobs": actions.take_pending(wait)})
         if self.path == "/models": return self.send(models_view())
+        if self.path == "/voice/models": return self.send({"models": catalog.voice_view(DOWNLOADS)})
+        if self.path == "/training/status": return self.send(training_status(DATA))
         if self.path == "/health":
             boot = globals().get("BOOT")
             if globals().get("model") is None or globals().get("builder") is None or (boot is not None and boot.get("state") != "ready"):
@@ -1514,8 +1545,9 @@ class H(BaseHTTPRequestHandler):
             if not text: return self.send({"error": "empty"})
             event = req.get("event") if isinstance(req.get("event"), dict) else None
             cloud = bool(req.get("call")) and claude_on("call_notes")   # the call summary: `callNotes` and online
+            tpl = req.get("template") if isinstance(req.get("template"), str) else None
             return self.send(run(lambda c: notes.make(text, lambda p, n=60: ask(p, n), req.get("audio", ""), bool(req.get("call")), bool(req.get("dry")), event,
-                                                      cloud=cloud), newest=False, timeout=110))
+                                                      cloud=cloud, template=tpl), newest=False, timeout=110))
         if self.path == "/sleep":
             if model is None: return self.send({"ok": False, "error": "loading"})
             # a long call is read again (Voice.transcribe): the text model gives its memory back and idle `claude`
@@ -1562,6 +1594,15 @@ class H(BaseHTTPRequestHandler):
             if target is None: return self.send({"ok": False, "error": "unknown model"}, 404)
             if self.path == "/models/cancel": return self.send({"ok": DOWNLOADS.cancel(target["id"]), **DOWNLOADS.state(target)})
             return self.send({"ok": True, **DOWNLOADS.start(target)})
+        if self.path in ("/voice/models/download", "/voice/models/cancel"):
+            mid = req.get("id")
+            targets = catalog.VOICE_MODELS if mid == "all" else ([catalog.voice_entry(mid)] if catalog.voice_entry(mid) else [])
+            if not targets: return self.send({"ok": False, "error": "unknown voice model"}, 404)
+            if self.path == "/voice/models/cancel":
+                for t in targets: DOWNLOADS.cancel(t["id"])
+            else:
+                for t in targets: DOWNLOADS.start(t)
+            return self.send({"ok": True, "models": catalog.voice_view(DOWNLOADS)})
         if self.path == "/prefill":
             if model is None or builder is None: return self.send({"fed": False, "loading": True})
             before, app, title, context, screen = parts(req)

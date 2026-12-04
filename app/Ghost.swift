@@ -208,7 +208,7 @@ final class Ghost {
         }
         panel.alphaValue = 0
         panel.orderFrontRegardless()
-        NSAnimationContext.runAnimationGroup { ctx in ctx.duration = 0.09; panel.animator().alphaValue = 1 }
+        NSAnimationContext.runAnimationGroup { ctx in ctx.duration = Native.motion("fade"); panel.animator().alphaValue = 1 }
     }
 
     /// The user's next message for an empty box (2026-10-20, like ChatGPT's suggested prompt): a small card just above the

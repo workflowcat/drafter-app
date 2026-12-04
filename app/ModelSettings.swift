@@ -12,6 +12,11 @@ final class ModelCatalog: ObservableObject {
     @Published var switching: String?
     @Published var failed: String?
     @Published var why = ""
+    @Published var trainTotal = 0
+    @Published var trainMin = 400
+    @Published var trainReady = false
+    @Published var trainHasLayer = false
+    @Published var trainLoaded = false
     private var polling = false
 
     func refresh() {
@@ -20,6 +25,14 @@ final class ModelCatalog: ObservableObject {
             self.rows = ModelPick.rows(j)
             self.why = j["why"] as? String ?? ""
             self.pollLater()
+        }
+        Engine.shared.get("/training/status", timeout: 3) { j in
+            guard let j else { return }
+            self.trainTotal = j["total"] as? Int ?? 0
+            self.trainMin = j["min_lines"] as? Int ?? 400
+            self.trainReady = j["ready"] as? Bool ?? false
+            self.trainHasLayer = j["has_layer"] as? Bool ?? false
+            self.trainLoaded = true
         }
     }
 
@@ -88,6 +101,27 @@ extension SettingsView {
             if !searching || !matched.isEmpty {
                 sub("Model")
                 ForEach(matched, id: \.id) { r in modelLine(r, cat) }
+            }
+            if cat.trainLoaded, !searching || SettingsSearchRules.matches(query: search, title: "Personal writing layer", extra: "train lora personalize style") {
+                line {
+                    HStack(spacing: 8) {
+                        Color.clear.frame(width: G.toggle, height: 1)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Personal writing layer").font(NativeFont.text(13))
+                            let detail = cat.trainHasLayer
+                                ? "Active · \(cat.trainTotal) local lines available for retrain"
+                                : (cat.trainReady ? "Ready to train · \(cat.trainTotal) local lines" : "\(cat.trainTotal) / \(cat.trainMin) local lines toward personalization")
+                            Text(detail).font(NativeFont.text(11)).foregroundStyle(UIInk.muted)
+                        }
+                        Spacer()
+                        Button("Copy train command") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString("cd \(Home.root.path) && scripts/train.sh", forType: .string)
+                        }
+                        .controlSize(.small)
+                        Color.clear.frame(width: G.cloud + 12, height: 1)
+                    }
+                }
             }
         }
     }

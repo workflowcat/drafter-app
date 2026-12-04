@@ -105,14 +105,29 @@ import integrations
 CLAUDE = (integrations.claude_bin() if integrations.available("claude") else "") or "/nonexistent/claude"
 
 
-def claude_summary(text):
+TEMPLATES = {
+    "auto": "",
+    "one_on_one": "Focus on feedback, blockers, growth topics, and agreed next steps between the two people.",
+    "standup": "Focus on completed work, today's priorities, and blockers.",
+    "client": "Focus on client goals, commitments, scope/pricing decisions, and follow-up deliverables.",
+    "technical": "Focus on architecture decisions, tradeoffs, bugs/risks, and engineering action items.",
+}
+
+
+def template_hint(template=None):
+    return TEMPLATES.get((template or "auto").strip().lower(), "")
+
+
+def claude_summary(text, template=None):
     """The final call summary by Claude (Haiku, the logged-in `claude` CLI): far better than the local 1.7B at this.
     Only the transcript text goes; the recording stays on the Mac. None when it fails (then the local model does it)."""
     import os, subprocess
+    extra = template_hint(template)
+    extra_line = (" " + extra) if extra else ""
     prompt = ("Below is a call transcript (Я = " + local.short_name() + "; Вони, Speaker 2, Speaker 3... or a name = people "
               "on the other side; unknown = a line not placed on anyone, never assume it is " + local.short_name() + "). In the language of the call, return only JSON: "
               '{"title": "3-7 words", "points": ["up to 6 key points and decisions"], "todos": ["up to 6 actions as \'who: what\', '
-              'only ones actually agreed in the call"]}. Do not invent anything.\n\nTranscript:\n' + text[-30000:])
+              'only ones actually agreed in the call"]}.' + extra_line + " Do not invent anything.\n\nTranscript:\n" + text[-30000:])
     try:
         import claude_worker
         out = claude_worker.ask(prompt, 120) or ""
@@ -123,17 +138,19 @@ def claude_summary(text):
         return None
 
 
-def summary(text, ask, cloud=False):
+def summary(text, ask, cloud=False, template=None):
     """For a call: main points and to-dos (with who), from the transcript. Claude first when `cloud` (server:
     claude_on("call_notes"), the `callNotes` switch and online), the local model if that is off or fails."""
-    d = claude_summary(text) if cloud else None
+    d = claude_summary(text, template=template) if cloud else None
     if d and (d.get("points") or d.get("todos")):
         return [str(x) for x in d.get("points") or []][:6], [str(x) for x in d.get("todos") or []][:6]
     try:
         me = local.short_name()
         me = "користувач" if me == "the user" else me
+        extra = template_hint(template)
+        extra_line = (" " + extra) if extra else ""
         t = ask("Ось розшифровка дзвінка (Я — " + me + "; Вони, Speaker 2, Speaker 3 або ім'я — співрозмовники; unknown — не визначено хто). Мовою розмови дай JSON: points (до 6 головних "
-                "пунктів і рішень), todos (до 6 справ: хто що робить). Лише JSON.\nРозшифровка:\n" + text[-9000:], 420)
+                "пунктів і рішень), todos (до 6 справ: хто що робить)." + extra_line + " Лише JSON.\nРозшифровка:\n" + text[-9000:], 420)
         m = re.search(r"\{.*\}", t, re.S)
         d = json.loads(m.group(0)) if m else {}
         return [str(x) for x in (d.get("points") or [])][:6], [str(x) for x in (d.get("todos") or [])][:6]
@@ -141,7 +158,7 @@ def summary(text, ask, cloud=False):
         return [], []
 
 
-def make(text, ask, audio="", call=False, dry=False, event=None, cloud=False):
+def make(text, ask, audio="", call=False, dry=False, event=None, cloud=False, template=None):
     """-> the note as saved: title, links, follow-ups, where it went. `event` is the calendar event the recording
     belongs to ({title, people}): its title names the note and its people are linked (2026-10-29). `cloud`: the call
     summary may go to Claude (server passes claude_on("call_notes")); False keeps it on the local model."""
@@ -157,7 +174,7 @@ def make(text, ask, audio="", call=False, dry=False, event=None, cloud=False):
     title = title or " ".join(text.split()[:6])
     people = [p for p in event.get("people") or [] if isinstance(p, str)]
     ln, fu = links(text + ("\n" + ", ".join(people) if people else "")), followups(text)
-    points, todos = summary(text, ask, cloud) if call else ([], [])
+    points, todos = summary(text, ask, cloud, template=template) if call else ([], [])
     if todos: fu = todos
     saved = []
     if dry: return {"title": title, "links": ln, "followups": fu, "points": points, "saved": []}   # tests: nothing kept

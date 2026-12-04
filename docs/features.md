@@ -114,8 +114,14 @@ Open it from the menu bar pen.
 ## Learning your writing
 
 - Phrase memory and your own words, from what you send and say (local files in `data/`).
-- Your own layer: `scripts/train.sh` trains a small LoRA on your writing on your Mac. See
-  [your data](your-data.md) and [training](training.md).
+- Your own layer: `scripts/train.sh` trains a small LoRA on your writing on your Mac; Settings > Typing > Model shows
+  readiness (`GET /training/status`) and lets you copy the train command. See [your data](your-data.md) and
+  [training](training.md).
+- Custom vocabulary snapping for fast voice takes (`engine/voice_names.py`): applies `data/words.json` and
+  `data/names.json` to Parakeet output locally, not just Whisper.
+- Meeting note templates (`auto`, `one_on_one`, `standup`, `client`, `technical`) on `/note`.
+- In-app voice model downloads (`GET /voice/models`, `POST /voice/models/download`), native Start-at-Login
+  (`SMAppService.mainApp`), and a live try-it sandbox in Welcome.
 - Bring writing you already have: `data/import/` (text, Markdown, JSON lines) or a notes folder in your config.
 - Models: pick the typing model in Settings > Typing > Model. The list marks the one that suits your Mac.
 

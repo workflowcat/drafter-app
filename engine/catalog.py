@@ -22,6 +22,24 @@ SHARE = 0.25          # never more than a quarter of the Mac's memory for typing
 P95_MS = 150          # a ghost later than this at the 95th key feels slow (the live model: 126 ms)
 MARGIN_GB = 1.0       # free memory kept after a switch
 
+VOICE_MODELS = [
+    {"id": "voice-parakeet", "name": "Parakeet TDT 0.6B (fast dictation)", "repo": "mlx-community/parakeet-tdt-0.6b-v3", "disk_gb": 1.3},
+    {"id": "voice-whisper", "name": "Whisper large-v3-turbo (loud rooms & calls)", "repo": "mlx-community/whisper-large-v3-turbo", "disk_gb": 1.7},
+]
+
+
+def voice_entry(mid):
+    return next((m for m in VOICE_MODELS if m["id"] == mid), None)
+
+
+def voice_view(downloads, cache=None):
+    """Status of the two local voice models for Welcome and Settings."""
+    out = []
+    for m in VOICE_MODELS:
+        st = downloads.state(m) if downloads is not None else {"state": "done" if downloaded(m, cache) else "none", "pct": 100 if downloaded(m, cache) else 0}
+        out.append({**m, "downloaded": downloaded(m, cache), "download": st})
+    return out
+
 
 def load(path=FILE):
     """-> list of catalog entries (dicts), in the file's order."""

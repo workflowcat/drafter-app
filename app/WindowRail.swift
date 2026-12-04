@@ -6,33 +6,35 @@ import SwiftUI
 struct WindowRail: View {
     @EnvironmentObject var m: WindowModel
     struct Place: Identifiable {
-        let page: WindowModel.Page, word: String, symbol: String, key: String
+        let page: WindowModel.Page, word: String, short: String, symbol: String, key: String
         var id: String { word }
     }
     static let top: [Place] = [
-        Place(page: .tape, word: "Journal", symbol: "text.line.first.and.arrowtriangle.forward", key: "⌘F"),
-        Place(page: .names, word: "Names", symbol: "person.2", key: "⇧⌘N"),
-        Place(page: .links, word: "Links & Files", symbol: "link", key: "⇧⌘L"),
-        Place(page: .screen, word: "What Drafter sees", symbol: "eye", key: "⇧⌘I"),
-        Place(page: .dictionary, word: "Dictionary", symbol: "character.book.closed", key: "⇧⌘D"),
-        Place(page: .shortcuts, word: "Shortcuts", symbol: "command", key: "⌘J"),
+        Place(page: .tape, word: "Journal", short: "Journal", symbol: "text.line.first.and.arrowtriangle.forward", key: "⌘F"),
+        Place(page: .names, word: "Names", short: "Names", symbol: "person.2", key: "⇧⌘N"),
+        Place(page: .links, word: "Links & Files", short: "Links", symbol: "link", key: "⇧⌘L"),
+        Place(page: .screen, word: "What Drafter sees", short: "Screen", symbol: "eye", key: "⇧⌘I"),
+        Place(page: .dictionary, word: "Dictionary", short: "Words", symbol: "character.book.closed", key: "⇧⌘D"),
+        Place(page: .shortcuts, word: "Shortcuts", short: "Snippets", symbol: "command", key: "⌘J"),
     ]
     static let foot: [Place] = [
-        Place(page: .settings, word: "Settings", symbol: "gearshape", key: "⌘,"),
-        Place(page: .help, word: "Help", symbol: "questionmark.circle", key: "⌘/"),
+        Place(page: .settings, word: "Settings", short: "Settings", symbol: "gearshape", key: "⌘,"),
+        Place(page: .help, word: "Help", short: "Help", symbol: "questionmark.circle", key: "⌘/"),
     ]
-    static let width: CGFloat = 56
+    static let width: CGFloat = 68
 
     var body: some View {
-        VStack(spacing: 6) {
-            Color.clear.frame(height: 40)   // the window's three dots
+        VStack(spacing: 4) {
+            Color.clear.frame(height: 36)   // the window's three dots
             ForEach(Self.top) { p in RailButton(place: p, on: on(p)) { go(p) } }
             Spacer(minLength: 8)
             ForEach(Self.foot) { p in RailButton(place: p, on: on(p)) { go(p) } }
         }
-        .padding(.bottom, 12)
+        .padding(.bottom, 10)
         .frame(width: Self.width)
         .frame(maxHeight: .infinity)
+        .background(.ultraThinMaterial)
+        .overlay(alignment: .trailing) { Rectangle().fill(UIInk.line).frame(width: 1) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Pages")
     }
@@ -44,7 +46,7 @@ struct WindowRail: View {
     }
 }
 
-/// One place on the rail: its symbol in a 36 pt square, lifted when it is the page you are on.
+/// One place on the rail: its symbol + short label, lifted when it is the page you are on.
 struct RailButton: View {
     let place: WindowRail.Place
     let on: Bool
@@ -52,15 +54,20 @@ struct RailButton: View {
     @State private var hover = false
     var body: some View {
         Button(action: action) {
-            Image(systemName: place.symbol)
-                .font(.system(size: 15, weight: on ? .semibold : .regular))
-                .foregroundStyle(on ? UIInk.blue : hover ? UIInk.ink : UIInk.muted)
-                .frame(width: 36, height: 36)
-                .background {
-                    if on { RoundedRectangle(cornerRadius: 10).fill(UIInk.blue.opacity(0.14)) }
-                    else if hover { RoundedRectangle(cornerRadius: 10).fill(UIInk.hover) }
-                }
-                .contentShape(RoundedRectangle(cornerRadius: 10))
+            VStack(spacing: 2) {
+                Image(systemName: place.symbol)
+                    .font(.system(size: 14, weight: on ? .semibold : .regular))
+                Text(place.short)
+                    .font(NativeFont.text(9.5, on ? .medium : .regular))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(on ? UIInk.blue : hover ? UIInk.ink : UIInk.muted)
+            .frame(width: 54, height: 42)
+            .background {
+                if on { RoundedRectangle(cornerRadius: 10).fill(UIInk.blue.opacity(0.14)) }
+                else if hover { RoundedRectangle(cornerRadius: 10).fill(UIInk.hover) }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }

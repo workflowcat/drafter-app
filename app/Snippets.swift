@@ -2,6 +2,8 @@ import AppKit
 import Carbon
 
 enum Snippets {
+    private static let dayFmt: DateFormatter = { let d = DateFormatter(); d.dateFormat = "dd.MM.yyyy"; return d }()
+    private static let hmFmt: DateFormatter = { let d = DateFormatter(); d.dateFormat = "HH:mm"; return d }()
     private static let nestedRX = try? NSRegularExpression(pattern: #"\{(;[^{}\s]{1,30})\}"#)
     private static let dateRX = try? NSRegularExpression(pattern: #"\{date(?:([+-]\d{1,3})d?)?\}"#)
     private static let fieldRX = try? NSRegularExpression(pattern: #"\{(cursor|[\p{L}][\p{L}\p{N}_ ]{0,19}(?:=[^{}\n]{0,60}|:[^{}\n]{1,120})?|[^{}|\n]{1,40}(?:\|[^{}|\n]{1,40})+)\}"#)
@@ -62,16 +64,14 @@ enum Snippets {
             }
             if t.contains("{;") { return fill(t, now: now, clipboard: clipboard, snippets: all, depth: depth + 1) }
         }
-        let day = DateFormatter(); day.dateFormat = "dd.MM.yyyy"
-        let hm = DateFormatter(); hm.dateFormat = "HH:mm"
         if let re = dateRX {
             for m in re.matches(in: t, range: NSRange(t.startIndex..., in: t)).reversed() {
                 let shift = Range(m.range(at: 1), in: t).flatMap { Int(t[$0]) } ?? 0
                 let d = Calendar.current.date(byAdding: .day, value: shift, to: now) ?? now
-                t = (t as NSString).replacingCharacters(in: m.range, with: day.string(from: d))
+                t = (t as NSString).replacingCharacters(in: m.range, with: dayFmt.string(from: d))
             }
         }
-        t = t.replacingOccurrences(of: "{time}", with: hm.string(from: now))
+        t = t.replacingOccurrences(of: "{time}", with: hmFmt.string(from: now))
         if t.contains("{clipboard}") || t.contains("{clip}") {
             let c = clipboard ?? NSPasteboard.general.string(forType: .string) ?? ""
             t = t.replacingOccurrences(of: "{clipboard}", with: c).replacingOccurrences(of: "{clip}", with: c)

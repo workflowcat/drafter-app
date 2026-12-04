@@ -123,10 +123,10 @@ struct ConnectSection: View {
                 Text("Connected: \(w.title). Each switch marked with a cloud sends text only when you turn it on.")
                     .font(NativeFont.text(12)).foregroundStyle(UIInk.muted).fixedSize(horizontal: false, vertical: true)
                 if w == .anthropic {
-                    HStack {
-                        TextField("Fast model", text: Binding(get: { c.fastModel }, set: { v in m.save { $0.connect.fastModel = v } }))
-                        TextField("Careful model", text: Binding(get: { c.carefulModel }, set: { v in m.save { $0.connect.carefulModel = v } }))
-                    }.textFieldStyle(.roundedBorder).font(NativeFont.mono(12))
+                    HStack(spacing: 8) {
+                        PageField(placeholder: "Fast model", text: Binding(get: { c.fastModel }, set: { v in m.save { $0.connect.fastModel = v } }), mono: true)
+                        PageField(placeholder: "Careful model", text: Binding(get: { c.carefulModel }, set: { v in m.save { $0.connect.carefulModel = v } }), mono: true)
+                    }
                 }
                 Button("Disconnect") { Connect.disconnect(save: m.save); status = "Disconnected. Drafter is local only." }
                     .disabled(m.preview)
@@ -140,10 +140,17 @@ struct ConnectSection: View {
                         ForEach(Connect.Way.allCases) { Text($0.title).tag($0) }
                     }.pickerStyle(.radioGroup).labelsHidden()
                     if way == .openai {
-                        TextField("Base URL", text: $baseURL).textFieldStyle(.roundedBorder)
-                        TextField("Model name", text: $apiModel).textFieldStyle(.roundedBorder)
+                        PageField(placeholder: "Base URL", text: $baseURL, mono: true)
+                        PageField(placeholder: "Model name", text: $apiModel, mono: true)
                     }
-                    if way != .cli { SecureField("API key (kept in the Keychain)", text: $key).textFieldStyle(.roundedBorder) }
+                    if way != .cli {
+                        SecureField("API key (kept in the Keychain)", text: $key)
+                            .textFieldStyle(.plain)
+                            .font(NativeFont.mono(12))
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(UIInk.well))
+                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(UIInk.line, lineWidth: 1))
+                    }
                     HStack {
                         Button("Connect") {
                             if let e = Connect.connect(way, key: key, baseURL: baseURL, apiModel: apiModel, save: m.save) { status = e }
