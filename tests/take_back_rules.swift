@@ -93,6 +93,14 @@ import Foundation
         check(u.blocked("pjhbr", target: "зорик", field: note, at: 2), "a layout fix taken back stays in the user's letters")
 
         // a forgotten field
+        // the user left the field before the word could be looked at again: it stays theirs there, uncounted
+        var h = TakeBackRules.State()
+        h.undo(old: "blorf", new: "blur", field: chat, at: 0, sure: false)
+        h.hold(old: "blorf", field: chat)
+        check(h.blocked("blorf", target: "blur", field: chat, at: 500), "left the field: the word is still not corrected there")
+        check(!h.settle(old: "blorf", field: chat, stands: true), "held: nothing left to count")
+        h.forget(field: chat)
+        check(!h.blocked("blorf", target: "blur", field: chat, at: 500), "the field is gone: forgotten")
         u.forget(field: chat)
         check(!u.blocked("зорик", target: "зорбик", field: chat, at: 600), "forgotten field")
 

@@ -1374,6 +1374,10 @@ def write_token(path, token):
     finally: os.close(fd)
     os.replace(tmp, path)
 
+# Routes that work while the model is still loading (they read no model, or say "loading" themselves).
+LOADING_GET = {"/health", "/voice/models", "/training/status"}
+LOADING_POST = {"/complete", "/prefill", "/sleep", "/wake", "/strength", "/model", "/models/download", "/models/cancel",
+                "/voice/models/download", "/voice/models/cancel"}
 
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -1437,6 +1441,9 @@ class H(BaseHTTPRequestHandler):
         if self.foreign(): self.close_connection = True; return self.send({"error": "forbidden"}, 403)
         if self.path != "/health" and not self.authorized():
             self.close_connection = True; return self.send({"error": "forbidden"}, 403)
+        # the server answers before the model is in memory: until then only these routes are served, the rest say
+        # "loading" (as when the port was not open yet), so nothing reads a model that is not there
+        if globals().get("model", True) is None and self.path not in LOADING_GET: return self.send({"ok": False, "error": "loading", "loading": True}, 503)
         if self.path.split("?", 1)[0] == "/people":
             from urllib.parse import urlsplit, parse_qs
             q = parse_qs(urlsplit(self.path).query).get("q", [""])[0]
@@ -1505,6 +1512,7 @@ class H(BaseHTTPRequestHandler):
             return self.send({"error": "bad content-length"}, 400)
         try: req = json.loads(self.rfile.read(n) or b"{}")
         except Exception: return self.send({"error": "bad json"}, 400)
+        if globals().get("model", True) is None and self.path not in LOADING_POST: return self.send({"ok": False, "error": "loading", "loading": True}, 503)
         if self.path == "/futures": return self.send(futures(req))
         if self.path == "/complete":
             try: WANT[0] = ahead_key(req)   # long round: a look-ahead for exactly this text keeps running

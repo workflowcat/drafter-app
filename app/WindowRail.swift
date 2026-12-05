@@ -58,7 +58,7 @@ struct RailButton: View {
                 Image(systemName: place.symbol)
                     .font(.system(size: 14, weight: on ? .semibold : .regular))
                 Text(place.short)
-                    .font(NativeFont.text(9.5, on ? .medium : .regular))
+                    .font(NativeFont.text(10, on ? .medium : .regular))
                     .lineLimit(1)
             }
             .foregroundStyle(on ? UIInk.blue : hover ? UIInk.ink : UIInk.muted)

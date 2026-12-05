@@ -619,7 +619,7 @@ final class CaptureNote {
     /// paste). The card leaves the fan at once; a failed or unsure paste brings it back (Insert all: the deck again).
     private func putIn(only: Int? = nil) {
         guard let p0 = pack else { close(); return }
-        guard DeckRules.mayInsert(busy: inserting, count: pics.count) else { log("shot: insert already running, press ignored"); return }
+        guard DeckRules.mayInsert(busy: inserting || ShotAgain.busy || ShotSend.inFlight, count: pics.count) else { log("shot: insert already running, press ignored"); return }
         let tEnter = Date()
         let atEnter = Capture.keyApp()?.bundleIdentifier ?? "?"
         // its picture file as written now (the files are rewritten only once it went in)
@@ -715,7 +715,7 @@ final class CaptureNote {
                         if steps.count > 1 { Pill.shared.hide() }
                         let ms = { (d: Date) in Int(d.timeIntervalSince(tEnter) * 1000) }
                         log("shot: put in timing: deck gone \(goneMs) ms, first paste \(ms(tGo)) ms, last paste \(ms(Date())) ms after ↵, \(steps.count) steps")
-                        DispatchQueue.main.asyncAfter(deadline: .now() + InsertOutcomeRules.soon) { keySoon = Capture.keyApp()?.processIdentifier }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + InsertOutcomeRules.soon) { keySoon = Capture.keyPid() }
                     }, stopped: { n, secure in
                         if steps.count > 1 { Pill.shared.hide() }
                         fail("stopped before paste \(n + 1)", InsertOutcomeRules.stopped(secure: secure), n, 0)
@@ -741,9 +741,7 @@ final class CaptureNote {
                     var said = false
                     func look() {
                         let el = Date().timeIntervalSince(t1), front = Capture.keyApp()
-                        // the user went on to another app while it waits: there, when that app takes a deck the same way
-                        if way != .terminal, let f = front, f.processIdentifier != origin?.processIdentifier,
-                           ShotPack.fieldWay(bundle: f.bundleIdentifier ?? "", ai: Keys.aiApps) == way { origin = f }
+                        // the target stays the one chosen at ↵: an app that takes the front during the wait never gets the deck
                         let w = whyNot(), waited = Int(el * 1000)
                         switch InsertOutcomeRules.next(why: w, secure: IsSecureEventInputEnabled(),
                                                        never: InsertRules.neverInto(front?.bundleIdentifier), elapsed: el) {

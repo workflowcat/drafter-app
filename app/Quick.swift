@@ -649,7 +649,7 @@ final class Quick {
             let takeAt = zip(all, rows).first { KeyRules.lastTake([$0.1]) != nil }.flatMap { $0.0["t"] as? Double }
             DispatchQueue.main.async {
                 let pick = InsertOutcomeRules.again(voiceAt: text == nil ? nil : (takeAt ?? 0), shotAt: ShotAgain.at)
-                if pick == .shot { ShotAgain.put(); return }
+                if pick == .shot { ShotAgain.put(from: from); return }
                 guard let text else { Pill.shared.flash("No voice take or screenshot yet"); log("voice again: no take"); return }
                 let how = self.put(QuickItem(kind: .voice, text: text, app: "", at: 0), text, keep: true, from: from)
                 log("voice again: \(text.count) chars, \(how ?? "copied")")

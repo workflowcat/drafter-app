@@ -437,7 +437,7 @@ def _machine_ram():
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import catalog
         m = catalog.machine()
-        return m.get("ram_gb"), m.get("free_gb")
+        return m.get("total_gb"), m.get("free_gb")
     except Exception:
         return None, None
 

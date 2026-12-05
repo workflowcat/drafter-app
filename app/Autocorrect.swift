@@ -176,8 +176,8 @@ enum Autocorrect {
     static func keepIfStands(_ word: String, el: AXUIElement, after: Double = 2) {
         DispatchQueue.main.asyncAfter(deadline: .now() + after) {
             guard let s = Focus.spot(skip: Drafter.shared.settings.skip).0, CFEqual(s.el, el) else {
-                takeBacks.settle(old: word, field: field(el), stands: false)
-                log("autocorrect take-back not counted: field changed"); return
+                takeBacks.hold(old: word, field: field(el))
+                log("autocorrect take-back not counted: field changed (the word stays the user's there)"); return
             }
             let ok = stands(word, in: s.before)
             // once per word and field in a run: the word is never corrected there again, so a second count needs another field or run

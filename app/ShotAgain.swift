@@ -9,6 +9,8 @@ import Carbon
 enum ShotAgain {
     private struct Last { let pack: ShotPack; let pngs: [Data]; let urls: [URL]; let path: String; let md: String; let at: Double }
     private static var last: Last?
+    /// An "again" put is waiting for a field or pasting (the deck's ↵ waits for it, and it for the deck).
+    private(set) static var busy = false
 
     /// ↵ on the deck (Insert all): this deck is the one "again" puts in, whether it landed or not.
     static func remember(pack: ShotPack, pngs: [Data], urls: [URL], path: String, md: String) {
@@ -23,12 +25,16 @@ enum ShotAgain {
         return l.at
     }
 
-    static func put() {
+    /// `from`: the app in front at the key press (read before anything else ran).
+    static func put(from: NSRunningApplication? = nil) {
         guard let l = last, at != nil else { Pill.shared.flash("No screenshot put yet"); log("shot again: none"); return }
+        guard !busy, !ShotSend.inFlight, !CaptureNote.shared.inserting else { Pill.shared.flash("Still inserting…"); log("shot again: an insert is running, press ignored"); return }
+        busy = true
         let t0 = Date()
         var said = false
+        // the app in front at the press is the target for the whole wait: one that takes the front later never gets it
+        let target = from ?? Capture.keyApp(), bundle = target?.bundleIdentifier ?? ""
         func look() {
-            let target = Capture.keyApp(), bundle = target?.bundleIdentifier ?? ""
             let way = ShotPack.fieldWay(bundle: bundle, ai: Keys.aiApps)
             let why = way == .terminal ? (Capture.terminalTarget(target) ? nil : "terminal not in front") : Capture.targetWhyNot(target)
             let put = l.pack.fieldPut(way, path: l.path, md: l.md)
@@ -37,6 +43,7 @@ enum ShotAgain {
             let clip = { put.picture ? ShotSend.clipboard(l.pngs, urls: l.urls, text: put.text ?? "") : History.copy(put.text ?? "") }
             let el = Date().timeIntervalSince(t0), waited = Int(el * 1000)
             let fail = { (detail: String, cause: InsertOutcomeRules.Cause, pasted: Int) in
+                busy = false
                 clip()
                 Pill.shared.flash(cause == .secureInput ? "Secure input or a password field · the screenshot is on the clipboard"
                                   : cause == .noField ? "No text field · the screenshot is on the clipboard, ⌘V to paste"
@@ -54,13 +61,14 @@ enum ShotAgain {
                 let before = PutBack.before(target)
                 var keySoon: Int32?
                 ShotSend.paste(steps: steps, pngs: l.pngs, urls: l.urls, pasted: {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + InsertOutcomeRules.soon) { keySoon = Capture.keyApp()?.processIdentifier }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + InsertOutcomeRules.soon) { keySoon = Capture.keyPid() }
                 }, stopped: { n, secure in
                     fail("stopped before paste \(n + 1)", InsertOutcomeRules.stopped(secure: secure), n)
                 }) {
                     PutBack.check(target, windowsBefore: before, who: "shot again", after: 0,
                                   field: way == .terminal ? { Capture.terminalTarget(target) } : nil, keySoon: { keySoon }, steps: steps.count,
-                                  clip: clip, ok: {
+                                  clip: clip, failed: { busy = false }, ok: {
+                        busy = false
                         log("shot again: put in (\(way)) to \(bundle.isEmpty ? "?" : bundle), \(l.pngs.count) pictures, \(put.text?.count ?? 0) chars, waited \(waited) ms")
                     })
                 }

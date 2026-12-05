@@ -30,7 +30,7 @@ def test_keep_fast_for_careful():
 
 
 def test_complete_while_booting():
-    ns = lift("complete", ns={
+    ns = lift("complete", **{
         "model": None,
         "builder": None,
         "BOOT": {"state": "loading", "step": "loading model", "pct": 20, "error": ""},

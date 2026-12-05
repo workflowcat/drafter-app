@@ -70,6 +70,8 @@ enum InsertOutcomeRules {
     /// two that can are looked at again until `waitFor` has passed, then give up with their own cause.
     static func next(why: String?, secure: Bool, never: Bool, elapsed: Double) -> Next {
         if secure || never { return .giveUp(.secureInput) }
+        // a look that ran late (a stalled main thread) never pastes long after the wait is over
+        if elapsed + 0.001 >= waitFor { return .giveUp(why.map(cause) ?? .noField) }
         guard let why else { return .go }
         let c = cause(why)
         guard waits(c) else { return .giveUp(c) }

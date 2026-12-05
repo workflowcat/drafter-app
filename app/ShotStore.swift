@@ -184,14 +184,21 @@ enum ShotSend {
     /// the user's clipboard is back. No Return anywhere; secure input stops it. `stopped` (pastes that went out, secure
     /// input or not): a later step did not go (InsertRules.stepMayGo); it is called in place of `done`, and without
     /// it the stop is logged here.
+    private static var owed: [NSPasteboardItem]?, turn = 0, ownedCount = -1
+    /// A deck paste still holds the clipboard (ShotAgain waits for it).
+    static var inFlight: Bool { owed != nil }
     static func paste(steps: [DeckRules.Step], pngs: [Data], urls: [URL], pasted: (() -> Void)? = nil,
                       stopped: ((Int, Bool) -> Void)? = nil, done: (() -> Void)? = nil) {
         let pb = NSPasteboard.general
-        let saved = pb.pasteboardItems?.map { item -> NSPasteboardItem in
+        // a paste that starts while another still holds the clipboard owes the user the same clipboard, not Drafter's
+        // own picture (review, 6 December 2026)
+        let saved = (pb.changeCount == ownedCount ? owed : nil) ?? pb.pasteboardItems?.map { item -> NSPasteboardItem in
             let c = NSPasteboardItem()
             for t in item.types { if let d = item.data(forType: t) { c.setData(d, forType: t) } }
             return c
         } ?? []
+        owed = saved; turn += 1
+        let myTurn = turn
         var mine = pb.changeCount
         // insert audit 2026-11-23: the app with the keys at the first paste; a later step goes only while it still has
         // them (a switch between steps pasted the rest into the other app; InsertRules.stepMayGo)
@@ -202,6 +209,7 @@ enum ShotSend {
                 if !saved.isEmpty { pb.writeObjects(saved) }
                 History.skipChange(pb.changeCount)
             }
+            if myTurn == turn { owed = nil }
             then?()
         }
         func run(_ i: Int) {
@@ -223,7 +231,7 @@ enum ShotSend {
                 Focus.pasted?(t)   // the paste trail (PasteWatch.own)
             }
             pb.setString("1", forType: History.ownType)
-            mine = pb.changeCount
+            mine = pb.changeCount; ownedCount = mine
             Focus.commandV()
             if i == steps.count - 1 { run(i + 1) }
             else { DispatchQueue.main.asyncAfter(deadline: .now() + DeckRules.gap(after: s)) { run(i + 1) } }

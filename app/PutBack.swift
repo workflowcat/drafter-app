@@ -52,7 +52,7 @@ enum PutBack {
         let pid = t?.processIdentifier ?? 0
         var soon: Int32?
         if keySoon == nil {
-            DispatchQueue.main.asyncAfter(deadline: .now() + InsertOutcomeRules.soon) { soon = Capture.keyApp()?.processIdentifier }
+            DispatchQueue.main.asyncAfter(deadline: .now() + InsertOutcomeRules.soon) { soon = Capture.keyPid() }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + (after ?? Focus.restoreDelay + 0.15)) {
             let at = keySoon.map { $0() } ?? soon, now = Capture.keyApp()

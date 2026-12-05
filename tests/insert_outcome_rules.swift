@@ -59,6 +59,7 @@ struct InsertOutcomeRulesTest {
         check(R.next(why: "no field (no focus)", secure: false, never: false, elapsed: R.waitFor) == .giveUp(.noField), "no field after the wait: give up")
         check(R.next(why: "front app moved", secure: false, never: false, elapsed: 9) == .giveUp(.frontChanged), "front changed after the wait")
         check(R.next(why: nil, secure: false, never: false, elapsed: 1.2) == .go, "the field came up during the wait")
+        check(R.next(why: nil, secure: false, never: false, elapsed: R.waitFor) == .giveUp(.noField), "a look that ran late never pastes")
         check(R.waitFor <= 2 && R.waitStep > 0 && R.waitFor / R.waitStep <= 30, "bounded: 2 s and 30 looks at most")
         // never a paste under secure input, into a password field, a password app or a skipped app; and no wait there
         check(R.next(why: nil, secure: true, never: false, elapsed: 0) == .giveUp(.secureInput), "secure input wins over a field")

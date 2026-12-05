@@ -52,7 +52,7 @@ def test_meeting_templates():
 
 
 def test_training_status():
-    ns = lift("training_status", ns={"Path": pathlib.Path})
+    ns = lift("training_status", **{"Path": pathlib.Path})
     with tempfile.TemporaryDirectory() as tmp:
         d = pathlib.Path(tmp)
         st = ns["training_status"](d)

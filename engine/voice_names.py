@@ -118,7 +118,7 @@ def snap_text(text, terms, heard=None, common=None, fuzzy=None):
     if not terms:
         return out
     if fuzzy is None: fuzzy = fuzzy_on()
-    common_words = _load_common() if common is None else common
+    common_words = (_load_common() if fuzzy else set()) if common is None else common
     by_first = {}
     exact_lower = {}
     for t in terms:

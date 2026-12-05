@@ -92,6 +92,13 @@ enum TakeBackRules {
             return counted.insert("\(field) \(o)").inserted
         }
 
+        /// The word could not be looked at again (the user left the field): it stays theirs in this field for the run,
+        /// and does not count towards the keep list.
+        mutating func hold(old: String, field: Int) {
+            let o = TakeBackRules.key(old)
+            if unsure[field]?.remove(o) != nil { kept[field, default: []].insert(o) }
+        }
+
         /// Asked by every correcting path: must `word` be left as it is in this field? `target` is what the path
         /// would put in its place.
         func blocked(_ word: String, target: String, field: Int, at: Double) -> Bool {
@@ -105,6 +112,7 @@ enum TakeBackRules {
         /// The field is gone (the app keeps a bounded list of them).
         mutating func forget(field: Int) {
             kept[field] = nil; unsure[field] = nil
+            counted = counted.filter { !$0.hasPrefix("\(field) ") }
             fixes.removeAll { $0.field == field }; refusals.removeAll { $0.field == field }
         }
     }

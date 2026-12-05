@@ -38,6 +38,7 @@ enum Reader {
                 }
                 _ = Autocorrect.refresh()
                 edits = ReaderRules.shifted(edits.filter { e in
+                    !Autocorrect.keptHere(e.old, target: e.new, el: s.el) &&   // a word the user put back in this field
                     ReaderRules.keep(e, known: { w in
                         Autocorrect.known(w) || Spell.known(w, w.unicodeScalars.contains { KeyLayout.cyr.contains($0) } ? "uk" : "en")
                     })
