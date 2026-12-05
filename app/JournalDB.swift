@@ -86,13 +86,15 @@ final class JournalDBRead {
         guard sqlite3_prepare_v2(db, "SELECT line FROM rows WHERE store=? AND removed_at IS NULL ORDER BY seq DESC LIMIT ?", -1, &st, nil) == SQLITE_OK else {
             closeLocked(); return nil
         }
-        defer { sqlite3_finalize(st) }
+        var done = false
+        defer { if !done { sqlite3_finalize(st) } }
         bind(st, 1, store); sqlite3_bind_int64(st, 2, Int64(n))
         var rows: [[String: Any]] = []
         while true {
             let r = sqlite3_step(st)
             if r == SQLITE_DONE { break }
-            guard r == SQLITE_ROW else { closeLocked(); return nil }
+            // finalize before the close: sqlite3_close on a connection with a live statement answers busy and the handle leaks
+            guard r == SQLITE_ROW else { sqlite3_finalize(st); done = true; closeLocked(); return nil }
             let len = Int(sqlite3_column_bytes(st, 0))
             guard let p = sqlite3_column_blob(st, 0) else { continue }
             if let row = JSONLFollow.parse(Data(bytes: p, count: len)) { rows.append(row) }

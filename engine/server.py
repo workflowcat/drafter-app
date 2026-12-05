@@ -267,12 +267,16 @@ def boot_model():
         m.warm(b.head_ids)
         BOOT.update(step="indexing pieces", pct=90)
         m.pieces()
+        with BUILDERS_LOCK: builders[FMT] = b   # builder_for(FMT) is this one; set before the engine says ready
         model, builder = m, b
         BOOT.update(state="ready", step="ready", pct=100, error="")
         print(f"drafter engine: {REPO} ({(CURRENT['entry'] or {}).get('id', 'not in the catalog')}, {_why}) loaded in {model.load_s:.1f}s, head {len(builder.head_ids)} tokens, port {PORT}", flush=True)
     except Exception as e:
         BOOT.update(state="error", step="failed", pct=0, error=f"{type(e).__name__}: {str(e)[:160]}")
         print(f"drafter engine: boot failed ({BOOT['error']})", flush=True)
+        # a failed load ends the process, as it did before the non-blocking boot: the app starts the engine again
+        # (app/Engine.swift, a few tries). Staying up in "error" left the engine dead until Drafter was restarted by hand.
+        if __name__ == "__main__": time.sleep(1.0); os._exit(1)
 
 # Cadence round (2026-11-17, engine/cadence.py): the fast model (the live 1.7B + the user's layer) beside the picked bigger
 # one, loaded when a request asks for it (setting comboModels) and memory allows, dropped when the switch goes off, on
@@ -701,13 +705,14 @@ def mid_result(req, res):
 
 
 BUILDERS_LOCK = threading.Lock()
-builders = {FMT: builder}
+builders = {}   # boot_model puts the live one in under FMT (it does not exist yet at import: the boot is not blocking)
 
 
 def builder_for(fmt):
     """Test switch (bench/replay.py): another prompt shape on the same model, built and warmed on first use."""
     with BUILDERS_LOCK:
-        if fmt not in builders:
+        if builders.get(fmt) is None:
+            if model is None: return None   # still loading
             builders[fmt] = Builder(model, fmt)
         return builders[fmt]
 

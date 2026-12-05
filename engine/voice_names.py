@@ -4,8 +4,11 @@ Parakeet TDT does not accept a Whisper-style initial prompt, so custom names,
 product terms, and jargon from data/words.json and data/names.json can land
 with 1-letter misspellings. This module snaps them locally in <1 ms:
   1. Exact case-insensitive `heard -> meant` replacements (word-boundary safe).
-  2. High-precision Damerau-Levenshtein snapping for terms >= 5 chars sharing
-     the same first letter, skipping common English words and ambiguous ties.
+  2. A term said in another letter case gets the term's own case.
+  3. Off unless DRAFTER_VOICE_SNAP_FUZZY=1: Damerau-Levenshtein snapping for terms >= 5 chars sharing
+     the same first letter, skipping common English words and ambiguous ties. It is off because its only guard
+     against real words is the English word list: it turned "drafted" into a term one letter away and every
+     Ukrainian case form of a name back into the nominative (review, 6 December 2026). Latin words only when on.
 """
 import json
 import os
@@ -97,7 +100,11 @@ def load_vocab(data=None):
     return terms, heard
 
 
-def snap_text(text, terms, heard=None, common=None):
+def fuzzy_on():
+    return os.environ.get("DRAFTER_VOICE_SNAP_FUZZY") == "1"
+
+
+def snap_text(text, terms, heard=None, common=None, fuzzy=None):
     """Applies heard->meant overrides and conservative fuzzy snapping against single-word custom terms."""
     if not text or not text.strip():
         return text
@@ -110,6 +117,7 @@ def snap_text(text, terms, heard=None, common=None):
 
     if not terms:
         return out
+    if fuzzy is None: fuzzy = fuzzy_on()
     common_words = _load_common() if common is None else common
     by_first = {}
     exact_lower = {}
@@ -128,7 +136,7 @@ def snap_text(text, terms, heard=None, common=None):
         wl = word.lower()
         if wl in exact_lower:
             return pre + exact_lower[wl] + post
-        if len(wl) < 5 or wl in common_words:
+        if not fuzzy or len(wl) < 5 or wl in common_words or not wl.isascii():
             return m.group(0)
         cands = by_first.get(wl[0])
         if not cands:

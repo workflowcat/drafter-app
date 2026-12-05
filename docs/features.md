@@ -118,7 +118,8 @@ Open it from the menu bar pen.
   readiness (`GET /training/status`) and lets you copy the train command. See [your data](your-data.md) and
   [training](training.md).
 - Custom vocabulary snapping for fast voice takes (`engine/voice_names.py`): applies `data/words.json` and
-  `data/names.json` to Parakeet output locally, not just Whisper.
+  `data/names.json` to Parakeet output locally, not just Whisper. Exact "heard as" replacements and the term's own letter
+  case only; the fuzzy one-letter-away pass is off unless `DRAFTER_VOICE_SNAP_FUZZY=1` (it rewrote real words).
 - Meeting note templates (`auto`, `one_on_one`, `standup`, `client`, `technical`) on `/note`.
 - In-app voice model downloads (`GET /voice/models`, `POST /voice/models/download`), native Start-at-Login
   (`SMAppService.mainApp`), and a live try-it sandbox in Welcome.

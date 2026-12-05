@@ -19,13 +19,26 @@ def test_voice_names_exact_and_fuzzy():
     # Exact heard override (case-insensitive)
     assert voice_names.snap_text("Open draft her now", terms, heard, common) == "Open Drafter now"
     # Fuzzy 1-letter edit on 7-char term, preserving punctuation
-    assert voice_names.snap_text("We use Draftor, and Parakeat!", terms, heard, common) == "We use Drafter, and Parakeet!"
+    assert voice_names.snap_text("We use Draftor, and Parakeat!", terms, heard, common, fuzzy=True) == "We use Drafter, and Parakeet!"
     # Fuzzy 2-letter edit on >=8-char term
-    assert voice_names.snap_text("Deployed to Cloudfare workers", terms, heard, common) == "Deployed to Cloudflare workers"
+    assert voice_names.snap_text("Deployed to Cloudfare workers", terms, heard, common, fuzzy=True) == "Deployed to Cloudflare workers"
     # Common English word is never rewritten
-    assert voice_names.snap_text("The draft is in the cloud", terms, heard, common) == "The draft is in the cloud"
+    assert voice_names.snap_text("The draft is in the cloud", terms, heard, common, fuzzy=True) == "The draft is in the cloud"
     # Ambiguous tie is left untouched
-    assert voice_names.snap_text("Ask Barto", ["Barta", "Barti"], {}, common) == "Ask Barto"
+    assert voice_names.snap_text("Ask Barto", ["Barta", "Barti"], {}, common, fuzzy=True) == "Ask Barto"
+
+
+
+def test_voice_names_fuzzy_is_off_by_default():
+    """Only the exact replacements and the term's own letter case, unless DRAFTER_VOICE_SNAP_FUZZY=1: the fuzzy pass
+    rewrote correctly heard words one letter away from a term and Ukrainian case forms of names (review, 6 December 2026)."""
+    terms = ["Drafter", "Stripe", "Notion", "Олена", "Пилипенко"]
+    heard = {"draft her": "Drafter"}
+    for said in ["I drafted it yesterday", "Two stripes and three notions", "Скажи Олені про це", "Лист від Пилипенка"]:
+        assert voice_names.snap_text(said, terms, heard, set()) == said, said
+    assert voice_names.snap_text("open draft her and drafter", terms, heard, set()) == "open Drafter and Drafter"
+    # switched on, a Cyrillic word still never snaps: the word list that guards real words is English only
+    assert voice_names.snap_text("Скажи Олені", terms, heard, set(), fuzzy=True) == "Скажи Олені"
 
 
 def test_meeting_templates():
@@ -55,6 +68,7 @@ def test_training_status():
 
 if __name__ == "__main__":
     test_voice_names_exact_and_fuzzy()
+    test_voice_names_fuzzy_is_off_by_default()
     test_meeting_templates()
     test_training_status()
     print("round4 features: all checks passed")
