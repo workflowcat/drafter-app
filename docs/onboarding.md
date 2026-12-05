@@ -7,11 +7,11 @@ leaves your Mac unless you connect a model or turn on an integration yourself.
 ## Get the code
 
 ```bash
-git clone https://github.com/workflowcat/drafter-team.git
+git clone https://github.com/workflowcat/drafter-app.git
 ```
 
 ```bash
-cd drafter-team
+cd drafter-app
 ```
 
 ## The fast way: ask Claude
@@ -57,7 +57,7 @@ which permissions to grant. It asks before each download and never sends your te
    cannot break it.
 
    A teammate may hand you a prebuilt `Drafter.app` (from `scripts/package_app.sh`). Then clone into the folder it
-   names (`~/drafter-team` by default), run `scripts/setup.sh --models` without `--app`, and unzip the app into
+   names (`~/drafter-app` by default), run `scripts/setup.sh --models` without `--app`, and unzip the app into
    `~/Applications`. No Command Line Tools needed.
 
 4. **Open Drafter.**

@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$(pwd)
-home='~/drafter-team'
+home='~/drafter-app'
 dry=0
 usage() {
   cat <<'EOF_USAGE'
@@ -12,7 +12,7 @@ Usage: scripts/package_app.sh [--home <folder>] [--dry-run]
 
 Builds build/dist/Drafter.app and packs it as build/dist/Drafter-macos-arm64.zip (build/ is not in git).
 
-  --home <folder>   the clone the app runs its engine from on a teammate's Mac (default: ~/drafter-team). They clone
+  --home <folder>   the clone the app runs its engine from on a teammate's Mac (default: ~/drafter-app). They clone
                     the repo there and run scripts/setup.sh --models (no --app), then unzip the app into ~/Applications.
   --dry-run         print the steps, build nothing
 

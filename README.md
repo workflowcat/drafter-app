@@ -6,7 +6,7 @@ Turn on voice and hold Right Option to dictate. It can also record a call or a l
 It learns how you write from what you type, and you can train a small layer on your own text.
 Nothing needs a network or an account. A cloud model is something you connect yourself, and only if you want one.
 
-Source: https://github.com/workflowcat/drafter-team
+Source: https://github.com/workflowcat/drafter-app
 
 ## Start here
 
@@ -52,8 +52,8 @@ deletes the key. [Privacy](docs/privacy.md) lists what each switch sends.
 ## Install
 
 ```sh
-git clone https://github.com/workflowcat/drafter-team.git
-cd drafter-team
+git clone https://github.com/workflowcat/drafter-app.git
+cd drafter-app
 python3 scripts/doctor.py                # what this Mac has and what is missing
 scripts/setup.sh --models --app          # add --voice for dictation and calls
 ```

@@ -6,7 +6,7 @@ For people: README.md and docs/. This file is for coding agents working in this 
 
 ## This repository
 The Drafter core: typing, voice, calls and notes, the window and its UI. Work here goes to the core and the UI; tools
-of one person stay in their own config or their own fork. It lives on GitHub only (https://github.com/workflowcat/drafter-team, public):
+of one person stay in their own config or their own fork. It lives on GitHub only (https://github.com/workflowcat/drafter-app, public):
 branch, open a pull request or push to `origin`; never force. Nothing private may land here: names, hosts, paths and
 text of a real person go in `data/drafter.local.json`, which is never tracked (`tests/test_no_private.py`).
 When a feature is added, removed or its default changes, update `docs/features.md` in the same change.

@@ -9,7 +9,7 @@ import ScreenCaptureKit
 
 enum Home {
     static let root: URL = {
-        let p = Bundle.main.object(forInfoDictionaryKey: "DrafterHome") as? String ?? NSHomeDirectory() + "/drafter-team"
+        let p = Bundle.main.object(forInfoDictionaryKey: "DrafterHome") as? String ?? NSHomeDirectory() + "/drafter-app"
         return URL(fileURLWithPath: (p as NSString).expandingTildeInPath)   // "~/…" in a packaged app (scripts/package_app.sh)
     }()
     /// The user's data: DRAFTER_DATA, else DrafterData in Info.plist (app/build.sh), else data/ in the clone when it is
