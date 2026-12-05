@@ -325,9 +325,11 @@ enum Snippets {
                 return
             }
             let st = Drafter.shared.settings
-            if st.autocorrect || st.layoutFix, !IsSecureEventInputEnabled(),
+            // the user's word wins (app/TakeBackRules.swift): typed again over its fix, or put back here before
+            if st.autocorrect || st.layoutFix, !IsSecureEventInputEnabled(), !Autocorrect.retyped(at: s),
                let fix = Autocorrect.check(s.before, layout: st.layoutFix, typos: st.autocorrect, typosUk: st.autocorrectUk, ranked: st.typoEngine == "ranked",
-                                           app: s.app.bundleIdentifier ?? "", appKind: AppKind.of(s.app.bundleIdentifier ?? "", title: s.title, ai: Keys.aiApps, chats: Keys.chatApps, browsers: Keys.browsers, aiTitle: Keys.aiTitle)) {
+                                           app: s.app.bundleIdentifier ?? "", appKind: AppKind.of(s.app.bundleIdentifier ?? "", title: s.title, ai: Keys.aiApps, chats: Keys.chatApps, browsers: Keys.browsers, aiTitle: Keys.aiTitle)),
+               !Autocorrect.keptHere(fix.old, target: fix.new, el: s.el, say: true) {
                 settled { Autocorrect.apply(fix, at: s) }
                 return
             }

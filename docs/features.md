@@ -27,12 +27,19 @@ below, which are set in `data/settings.json`. "Cloud" marks a feature that needs
 
 | Feature | Key | Default |
 |---|---|---|
-| Typo fix when a word ends (macOS speller plus your own words) | ⌫ undoes | on (English), off (Ukrainian) |
+| Typo fix when a word ends (macOS speller plus your own words) | ⌫ or typing your word again undoes | on (English), off (Ukrainian) |
 | Wrong keyboard layout (ghbdsn → привіт) fixed, layout switched | Shift Shift by hand | on |
 | "→ word" offer for a word you never write | ⇥ | on |
 | Typography: dashes, quotes, ellipsis, arrows, symbols | | on |
 | Rework a selection: Shorter, Fix, Clearer, Warmer, Formal, List, Translate, your own | ⌥⇥ | off, cloud |
 | Rewrite after a pause: the paragraph before the caret, as a chip | ⇥ on the chip | off, cloud |
+
+Your word wins. When Drafter fixes a word and you want your own, press ⌫ right after the fix, click the chip over the
+dotted word, or just type your word again in its place: no popup, no extra key. That word is then left alone in that
+field until Drafter restarts, by every fixing feature (the typo and layout fix, the "→ word" offer, the Fix chip, edit
+marks), and for a minute Drafter does not pull a near spelling of it to the word you refused. Put the same word back a
+second time, in another field or after a restart, and it joins your keep list (`data/autocorrect-keep.json`) for good.
+A ⌫ within half a second of a fix still counts as fixing your own typo: the fix stays and the space goes.
 
 ## Voice
 

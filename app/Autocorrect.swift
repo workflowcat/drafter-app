@@ -12,6 +12,9 @@
 // and a take-back counts towards the keep list only when the word the user got back still stands 2 s later.
 // Later, until the sentence ends: the dotted underline under the fixed word, its chip, a click or Tab (FixMarks.swift).
 // macOS's own autocorrect is off on this Mac (NSAutomaticSpellingCorrectionEnabled 0), so nothing fixes twice.
+// The user's word wins (6 December 2026, app/TakeBackRules.swift): a word put back with Backspace or the chip, or typed
+// again over its correction, is never corrected again in that field this run, by any path; the second time, in another
+// field or run, it joins the keep list. The glue is the last extension in this file.
 import AppKit
 
 enum Autocorrect {
@@ -129,6 +132,7 @@ enum Autocorrect {
         Focus.typeText(f.new)
         if f.kind == "layout uk" { KeyLayout.select(uk: true) } else if f.kind == "layout en" { KeyLayout.select(uk: false) }
         last = Fix(old: f.old, new: f.new, kind: f.kind, revision: Keys.shared.editRevision, el: s.el, at: Date(), wasUk: wasUk)
+        noteFix(old: f.old, new: f.new, before: s.before, el: s.el)
         log("autocorrect \(f.kind) \(f.old.count) -> \(f.new.count) chars" + TypoEngine.tail(f.new))
         FixMarks.shared.add(new: f.new, old: f.old, kind: f.kind, wasUk: wasUk, el: s.el, pid: s.app.processIdentifier, markers: s.viaMarkers)
     }
@@ -160,7 +164,7 @@ enum Autocorrect {
             let word = String(f.old.dropLast())
             restored = word.trimmingCharacters(in: .punctuationCharacters).lowercased()   // the next space leaves it alone
             Fixer.refused = word.lowercased()
-            spared.insert(restored)
+            undone(word, target: f.new, el: f.el, sure: false)   // left alone in this field from now on (TakeBackRules)
             log("autocorrect taken back (\(f.kind)) \(ms)ms" + (f.deliberate ? " after tab" : ""))
             keepIfStands(word, el: f.el)
         }
@@ -171,8 +175,14 @@ enum Autocorrect {
     /// word in the last few lines before the caret. If the user went on deleting into it, it was a typo the user was fixing.
     static func keepIfStands(_ word: String, el: AXUIElement, after: Double = 2) {
         DispatchQueue.main.asyncAfter(deadline: .now() + after) {
-            guard let s = Focus.spot(skip: Drafter.shared.settings.skip).0, CFEqual(s.el, el) else { log("autocorrect take-back not counted: field changed"); return }
-            if stands(word, in: s.before) { keepWord(word) } else { log("autocorrect take-back not counted: edited") }
+            guard let s = Focus.spot(skip: Drafter.shared.settings.skip).0, CFEqual(s.el, el) else {
+                takeBacks.settle(old: word, field: field(el), stands: false)
+                log("autocorrect take-back not counted: field changed"); return
+            }
+            let ok = stands(word, in: s.before)
+            // once per word and field in a run: the word is never corrected there again, so a second count needs another field or run
+            if takeBacks.settle(old: word, field: field(el), stands: ok) { keepWord(word); log("autocorrect take-back counted") }
+            else if !ok { log("autocorrect take-back not counted: edited") }
         }
     }
 
@@ -281,5 +291,50 @@ extension Autocorrect {
         print("layout recall: \(back) of \(tried) of the user's words typed in the other layout came back; missed e.g. \(misses.joined(separator: ", "))")
         for (k, n) in fixes.sorted(by: { $0.value > $1.value }).prefix(80) { print("  \(n)× \(k)") }
         print(bad == 0 ? "all cases ok" : "\(bad) cases failed")
+    }
+}
+
+/// The user's word wins: the app side of app/TakeBackRules.swift. Main thread only, memory only (one run of the app).
+extension Autocorrect {
+    static var takeBacks = TakeBackRules.State()
+    private static var fields: [AXUIElement] = [], firstField = 0
+
+    /// A number for this field, the same while the app keeps the same Accessibility element for it.
+    static func field(_ el: AXUIElement) -> Int {
+        if let i = fields.firstIndex(where: { CFEqual($0, el) }) { return firstField + i }
+        fields.append(el)
+        if fields.count > 48 { fields.removeFirst(); takeBacks.forget(field: firstField); firstField += 1 }
+        return firstField + fields.count - 1
+    }
+
+    /// A correction went in (the fix at Space, a taken "→ word" offer): remembered, so typing the word again undoes it.
+    static func noteFix(old: String, new: String, before: String, el: AXUIElement) {
+        takeBacks.fixed(old: old, new: new, before: before, field: field(el), at: Date().timeIntervalSince1970)
+    }
+
+    /// At Space, before any fix is looked for: the user typed their own word again where its correction stood. That is the
+    /// undo: nothing is changed, and the word counts as taken back once it still stands 2 s later.
+    static func retyped(at s: Spot) -> Bool {
+        let now = Date().timeIntervalSince1970
+        guard let f = takeBacks.retyped(before: s.before, field: field(s.el), at: now) else { return false }
+        undone(f.old, target: f.new, el: s.el, sure: false)
+        FixMarks.shared.clear()
+        last = nil
+        log("autocorrect kept: typed again over the fix, \(Int((now - f.at) * 1000))ms")
+        keepIfStands(f.old, el: s.el)
+        return true
+    }
+
+    /// Every correcting path asks this before it changes or offers to change `word` in this field.
+    static func keptHere(_ word: String, target: String, el: AXUIElement, say: Bool = false) -> Bool {
+        let no = takeBacks.blocked(word, target: target, field: field(el), at: Date().timeIntervalSince1970)
+        if no, say { log("autocorrect left alone: the user's word in this field") }
+        return no
+    }
+
+    /// The user put their word back. `sure`: the chip (counts at once); Backspace and a retype count when the word stands.
+    static func undone(_ old: String, target: String, el: AXUIElement, sure: Bool) {
+        spared.insert(TakeBackRules.key(old))   // typo hold
+        if takeBacks.undo(old: old, new: target, field: field(el), at: Date().timeIntervalSince1970, sure: sure) { keepWord(old) }
     }
 }
