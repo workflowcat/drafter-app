@@ -176,7 +176,8 @@ final class EditMarks {
         guard mine == seq, let sp = span, let el, let now = Focus.focused(), CFEqual(now, el),
               NSWorkspace.shared.frontmostApplication?.processIdentifier == pid, !IsSecureEventInputEnabled() else { return }
         let raw = (j?["marks"] as? [[String: Any]] ?? []).compactMap { m -> EditRules.Mark? in
-            guard let at = m["at"] as? Int, let len = m["len"] as? Int, let old = m["old"] as? String, let new = m["new"] as? String else { return nil }
+            guard let at = m["at"] as? Int, let len = m["len"] as? Int, let old = m["old"] as? String, let new = m["new"] as? String,
+                  !Autocorrect.keptHere(old, target: new, el: el) else { return nil }   // a word the user put back in this field
             return EditRules.Mark(at: at, len: len, old: old, new: new, kind: m["kind"] as? String ?? "", why: m["why"] as? String ?? "")
         }
         // the paragraph must still be there, unchanged

@@ -1,7 +1,8 @@
 // Visible undo for autocorrect (2026-11-01, as on the iPad). A word Drafter fixed keeps a thin dotted underline until
 // the sentence ends (. ! ? or Return), the field or app changes, or two minutes pass. The mouse over it, or the caret
 // in it, shows the user's own word in a small chip above; a click on the chip, or Tab while the caret is in the word, puts the user's
-// word back and keeps it (data/autocorrect-keep.txt: never fixed again). Backspace right after a fix still works too.
+// word back and keeps it (never fixed again in this field this run; on the keep list, data/autocorrect-keep.json, the
+// second time: app/TakeBackRules.swift). Backspace right after a fix still works too.
 // Native fields: the word is a UTF-16 range of the value. Chromium and Electron (Beeper, Claude, Chrome): text markers.
 import AppKit
 import ApplicationServices
@@ -328,8 +329,7 @@ final class FixMarks {
         if after > 0 { FixMarks.arrowRight(after) }
         // the keyboard goes back only when nothing was typed after the fix but its space
         if m.kind.hasPrefix("layout"), after <= 1 { KeyLayout.select(uk: m.wasUk) }
-        Autocorrect.spared.insert(m.old.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: .punctuationCharacters).lowercased())   // typo hold
-        Autocorrect.keepWord(m.old)
+        Autocorrect.undone(m.old, target: m.word, el: m.el, sure: true)   // typo hold, this field for the run, one towards the keep list
         Autocorrect.last = nil
         drop(m)
         log("autocorrect undone by \(how) (\(m.kind))")

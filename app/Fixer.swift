@@ -36,6 +36,7 @@ enum Fixer {
         refused = ""
         guard Autocorrect.refresh() else { return false }
         if Autocorrect.known(old) || Autocorrect.nameStarts(old) { return false }
+        if Autocorrect.keptHere(old, target: new, el: s.el) { return false }   // the user put this word back in this field
         // the word start may be right after all: a word the Mac knows, or one that starts with these letters
         let lang = old.unicodeScalars.contains { KeyLayout.cyr.contains($0) } ? "uk" : "en"
         if Spell.known(old, lang) || Spell.starts(old, lang) { return false }
@@ -111,6 +112,7 @@ enum Fixer {
         Focus.typeText(p.new)
         if p.kind == "layout uk" { KeyLayout.select(uk: true) } else if p.kind == "layout en" { KeyLayout.select(uk: false) }
         log("fix offer \(p.src) \(p.kind) taken \(ms)ms" + p.feat)
+        Autocorrect.noteFix(old: p.old, new: p.new, before: s.before, el: s.el)
         if p.src == "space" {
             // as an automatic fix: Backspace right after brings the user's word back, the word keeps its dotted line
             Autocorrect.last = Autocorrect.Fix(old: p.old, new: p.new, kind: p.kind, revision: Keys.shared.editRevision, el: s.el, at: Date(), wasUk: wasUk, deliberate: true)

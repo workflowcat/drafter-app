@@ -43,6 +43,7 @@ enum Proof {
             guard let at = e["at"] as? Int, let len = e["len"] as? Int, let old = e["old"] as? String, let new = e["new"] as? String,
                   (!old.split(whereSeparator: { $0.isWhitespace }).contains(where: { Autocorrect.known(String($0)) }) ||
                    CorrectionRules.spacing(old, new, word: { Autocorrect.known($0) || Spell.known($0, "en") || Spell.known($0, "uk") })),
+                  !Autocorrect.keptHere(old, target: new, el: el),   // a word the user put back in this field
                   at >= 0, at + len <= text16, (p.text as NSString).substring(with: NSRange(location: at, length: len)) == old else { return nil }
             return (at, len, old, new)
         }.sorted { $0.at > $1.at }
