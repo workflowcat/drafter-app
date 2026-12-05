@@ -51,7 +51,8 @@ locally (Parakeet and Whisper). A take is one dictation.
 | Start and stop a take | Right Option | off until turned on |
 | Push to talk | hold Right Option | |
 | Put the take in at the caret: the words wait in the strip until you press it | ↵ | on (`voiceInsert` "enter"; "live" types the words as you speak) |
-| The last take in again | Right Option twice | on |
+| The last insert in again: the last take, or the screenshots you last put in when that is newer (kept 10 minutes) | Right Option twice | on |
+| A take with no text field in front waits up to 1.5 s for one, then goes to the clipboard and the strip says so; never under secure input, in a password field or a skipped app | | on |
 | Drop the take (it stays in the journal) | Esc | |
 | Pin the language for this take: UK or EN | Left Option during a take | |
 | Voice levels per app: Raw, Clean, Polished, or your own mode | say "mode email", or type `;mode` | Clean |
@@ -116,6 +117,8 @@ Open it from the menu bar pen.
 | Feature | Key | Default |
 |---|---|---|
 | Screenshot to a capture deck, with a spoken caption per shot | ⇧⌘5 once macOS's own is off | on |
+| ↵ puts the deck into the app you are in now; with no text field there yet it waits up to 1.5 s for one, then the pictures go to the clipboard and the strip says why; never under secure input, in a password field or a skipped app | ↵ on the deck | on |
+| The screenshots you last put in, in again | Right Option twice | on (with voice on Right Option) |
 | Scrolling capture | S in the capture overlay | |
 
 ## Learning your writing

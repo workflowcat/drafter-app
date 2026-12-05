@@ -181,8 +181,11 @@ enum ShotSend {
     /// The deck into the front app, step by step (DeckRules.steps). The user's clipboard is saved once, each step goes on it
     /// and is pasted, the next one follows after DeckRules.gap, and the user's clipboard comes back DeckRules.pictureHold
     /// after the last ⌘V (unless something else was copied meanwhile). `pasted`: right after the last ⌘V; `done`: once
-    /// the user's clipboard is back. No Return anywhere; secure input stops it.
-    static func paste(steps: [DeckRules.Step], pngs: [Data], urls: [URL], pasted: (() -> Void)? = nil, done: (() -> Void)? = nil) {
+    /// the user's clipboard is back. No Return anywhere; secure input stops it. `stopped` (pastes that went out, secure
+    /// input or not): a later step did not go (InsertRules.stepMayGo); it is called in place of `done`, and without
+    /// it the stop is logged here.
+    static func paste(steps: [DeckRules.Step], pngs: [Data], urls: [URL], pasted: (() -> Void)? = nil,
+                      stopped: ((Int, Bool) -> Void)? = nil, done: (() -> Void)? = nil) {
         let pb = NSPasteboard.general
         let saved = pb.pasteboardItems?.map { item -> NSPasteboardItem in
             let c = NSPasteboardItem()
@@ -193,19 +196,22 @@ enum ShotSend {
         // insert audit 2026-11-23: the app with the keys at the first paste; a later step goes only while it still has
         // them (a switch between steps pasted the rest into the other app; InsertRules.stepMayGo)
         let startPid = Capture.keyPid()
-        func give() {
+        func give(_ then: (() -> Void)?) {
             if pb.changeCount == mine {
                 pb.clearContents()
                 if !saved.isEmpty { pb.writeObjects(saved) }
                 History.skipChange(pb.changeCount)
             }
-            done?()
+            then?()
         }
         func run(_ i: Int) {
-            guard i < steps.count else { pasted?(); DispatchQueue.main.asyncAfter(deadline: .now() + DeckRules.pictureHold) { give() }; return }
-            guard InsertRules.stepMayGo(startPid: startPid, keyPid: Capture.keyPid(), ownPid: getpid(),
-                                        secure: IsSecureEventInputEnabled()) else {
-                log("shot: put in stopped at step \(i + 1) of \(steps.count): the keys moved or secure input"); give(); return
+            guard i < steps.count else { pasted?(); DispatchQueue.main.asyncAfter(deadline: .now() + DeckRules.pictureHold) { give(done) }; return }
+            let secure = IsSecureEventInputEnabled()
+            guard InsertRules.stepMayGo(startPid: startPid, keyPid: Capture.keyPid(), ownPid: getpid(), secure: secure) else {
+                if let stopped { give { stopped(i, secure) }; return }
+                log(InsertOutcomeRules.line(who: "shot", cause: InsertOutcomeRules.stopped(secure: secure), to: nil,
+                                            front: Capture.keyApp()?.bundleIdentifier, step: i, steps: steps.count, kept: false))
+                give(done); return
             }
             let s = steps[i]
             switch s {
@@ -244,8 +250,12 @@ enum ShotSend {
     }
     /// The next paste of one put-in: the same app still has the keys, no secure input (InsertRules.stepMayGo).
     private static func mayGo(_ start: Int32?) -> Bool {
-        let ok = InsertRules.stepMayGo(startPid: start, keyPid: Capture.keyPid(), ownPid: getpid(), secure: IsSecureEventInputEnabled())
-        if !ok { log("shot: paste stopped, the keys moved or secure input") }
+        let secure = IsSecureEventInputEnabled()
+        let ok = InsertRules.stepMayGo(startPid: start, keyPid: Capture.keyPid(), ownPid: getpid(), secure: secure)
+        if !ok {
+            log(InsertOutcomeRules.line(who: "shot", cause: InsertOutcomeRules.stopped(secure: secure), to: nil,
+                                        front: Capture.keyApp()?.bundleIdentifier, kept: false))
+        }
         return ok
     }
 

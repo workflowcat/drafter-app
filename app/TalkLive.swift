@@ -227,6 +227,8 @@ extension Talk {
         } else {
             let pb = NSPasteboard.general; pb.clearContents(); pb.setString(text, forType: .string)
             Pill.shared.flash("Copied to clipboard")
+            log(InsertOutcomeRules.line(who: "voice", cause: InsertOutcomeRules.cause(why), to: Focus.lastApp?.bundleIdentifier,
+                                        front: Capture.keyApp()?.bundleIdentifier, detail: why))
         }
     }
 }

@@ -59,7 +59,7 @@ enum KeyMap {
         KeyDef(id: "voiceHold", keys: "hold Right Option", job: "voice", surface: .global, setting: "voice", on: false,
                help: "push to talk", section: "voice"),
         KeyDef(id: "voiceAgain", keys: "Right Option twice", job: "voice", surface: .global, setting: "againTap",
-               help: "insert the last voice note again", section: "voice"),
+               help: "insert the last voice note, or the last screenshots put in, again", section: "voice"),
         KeyDef(id: "voiceChord", keys: "Right Option + a key", job: "voice", surface: .global, setting: "voice", on: false,
                help: "a key while Right Option is held, before any words: no take, the key goes to the app", section: "voice"),
         KeyDef(id: "voiceLong", keys: "⇧ Right Option", job: "voice", surface: .global, setting: "voice", on: false,
