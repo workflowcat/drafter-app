@@ -635,17 +635,28 @@ final class Quick {
         return how
     }
 
-    /// A double tap of Right Option (`againTap`, keys round two) or the `againKey` chord: the newest voice take goes in again at the caret, through `put` (never
-    /// into skipped apps, password fields or under secure input: there it goes to the clipboard).
+    /// A double tap of Right Option (`againTap`, keys round two) or the `againKey` chord: the last insert goes in again
+    /// at the caret: the newest voice take through `put`, or the last deck put when that is newer (ShotAgain,
+    /// InsertOutcomeRules.again). Never into skipped apps, password fields or under secure input: there it goes to the
+    /// clipboard.
     func voiceAgain() {
         let from = PutBack.remember()
         DispatchQueue.global(qos: .userInitiated).async {
-            let rows = History.read(History.takesFile, last: 20).map { (text: $0["text"] as? String ?? "", outcome: $0["outcome"] as? String ?? "") }
+            let all = History.read(History.takesFile, last: 20)
+            let rows = all.map { (text: $0["text"] as? String ?? "", outcome: $0["outcome"] as? String ?? "") }
             let text = KeyRules.lastTake(rows)
+            // when that take was made: the first row lastTake does not skip
+            let takeAt = zip(all, rows).first { KeyRules.lastTake([$0.1]) != nil }.flatMap { $0.0["t"] as? Double }
             DispatchQueue.main.async {
-                guard let text else { Pill.shared.flash("No voice take yet"); log("voice again: no take"); return }
+                let pick = InsertOutcomeRules.again(voiceAt: text == nil ? nil : (takeAt ?? 0), shotAt: ShotAgain.at)
+                if pick == .shot { ShotAgain.put(); return }
+                guard let text else { Pill.shared.flash("No voice take or screenshot yet"); log("voice again: no take"); return }
                 let how = self.put(QuickItem(kind: .voice, text: text, app: "", at: 0), text, keep: true, from: from)
                 log("voice again: \(text.count) chars, \(how ?? "copied")")
+                if how == nil {
+                    log(InsertOutcomeRules.line(who: "voice again", cause: InsertOutcomeRules.cause(Capture.targetWhyNot(Capture.keyApp())),
+                                                to: from?.bundleIdentifier, front: Capture.keyApp()?.bundleIdentifier))
+                }
             }
         }
     }

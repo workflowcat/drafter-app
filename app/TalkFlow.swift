@@ -167,30 +167,45 @@ extension Talk {
         guard !insertBusy, !insertQueue.isEmpty else { return }
         let (text, segment) = insertQueue.removeFirst()
         insertBusy = true
+        insertTry(text, segment, since: Date())
+    }
+
+    /// One look at the field for a take that is ready. No focused field, or Drafter itself in front: looked at again
+    /// for a short, bounded time (InsertOutcomeRules.next: the user is still clicking into the field, or an Electron app is
+    /// waking up), then the clipboard. Secure input, a password field and a skipped app never wait.
+    private func insertTry(_ text: String, _ segment: Bool, since: Date) {
         let front = NSWorkspace.shared.frontmostApplication, st = Drafter.shared.settings
+        let waited = Int(Date().timeIntervalSince(since) * 1000)
         func done(after: Double) {
             DispatchQueue.main.asyncAfter(deadline: .now() + after) { self.insertBusy = false; self.insertNext() }
         }
-        func onClipboard(_ notPut: String) {
+        func onClipboard(_ notPut: String, _ cause: InsertOutcomeRules.Cause, detail: String) {
             guard case .clipboard(let why) = PutCheckRules.outcome(notPutWhy: notPut) else { return }
             History.copy(text)
             if segment { Pill.shared.segmentDone(ok: false, reason: why) } else { flowEvent(.inserted(false)); Pill.shared.copied(why) }
             log("voice flow: \(text.count) chars to the clipboard (\(why))\(segment ? " (segment)" : "")")
+            log(InsertOutcomeRules.line(who: "voice", cause: cause, to: front?.bundleIdentifier, front: Capture.keyApp()?.bundleIdentifier,
+                                        waitedMs: waited, detail: detail))
         }
         let (spot, why) = Focus.spot(skip: st.skip)
-        func early(_ why: String) { onClipboard(why); done(after: 0.05) }
-        if IsSecureEventInputEnabled() || why == "secure input" { early("Secure input is on here"); return }
-        if why == "password field" { early("A password field: not put in"); return }
-        if st.skip.contains(front?.bundleIdentifier ?? "") || why == "skipped app" { early("Drafter is off in this app"); return }
-        if front?.processIdentifier == getpid() { early("No text field here"); return }
-        if spot == nil, !Focus.pasteTarget(why) { early("No text field here"); return }
+        func early(_ say: String, _ cause: InsertOutcomeRules.Cause, detail: String = "") { onClipboard(say, cause, detail: detail); done(after: 0.05) }
+        if let b = InsertOutcomeRules.voiceBlock(secure: IsSecureEventInputEnabled(), why: why, skipped: st.skip.contains(front?.bundleIdentifier ?? ""),
+                                                 own: front?.processIdentifier == getpid(), spot: spot != nil, pasteTarget: Focus.pasteTarget(why)) {
+            if InsertOutcomeRules.next(why: b.cause.rawValue, secure: b.cause == .secureInput, never: InsertRules.neverInto(front?.bundleIdentifier),
+                                       elapsed: Date().timeIntervalSince(since)) == .again {
+                DispatchQueue.main.asyncAfter(deadline: .now() + InsertOutcomeRules.waitStep) { self.insertTry(text, segment, since: since) }
+                return
+            }
+            early(b.say, b.cause, detail: why); return
+        }
+        if waited > 0 { log("voice flow: a field came up in \(front?.bundleIdentifier ?? "?") after \(waited) ms") }
         // shaped and styled for the app it goes into, now (a draft armed in one app may go into another)
         let clean = render(text, app: front, spot: spot)
         let lc = levelChoice(bundle: front?.bundleIdentifier ?? "")
         func go(_ out: String) {
             guard let how = Quick.shared.put(QuickItem(kind: .voice, text: out, app: front?.localizedName ?? "", at: Date().timeIntervalSince1970),
                                              out + " ", keep: true, from: front) else {
-                early("No text field here"); return
+                early("No text field here", .noField, detail: "the put found no field"); return
             }
             Entities.dictated(text)                               // names in the note wait for ⌥Tab (app/Entities.swift)
             if segment { Pill.shared.segmentDone(ok: true, reason: "") } else { Pill.shared.inserted() }
@@ -210,7 +225,13 @@ extension Talk {
                 }
                 log(PutCheckRules.count(&putTally, app: app, v) + " · " + PutCheckRules.detail(text: out, before: was, after: now?.value)
                     + (second ? " · 2nd check" : ""))
-                if !PutCheckRules.landed(v) { log(PutCheckRules.unsureLine(app: app)); return }
+                if !PutCheckRules.landed(v) {
+                    log(PutCheckRules.unsureLine(app: app))
+                    // the one reason line; nothing on the clipboard and no pill (PutCheckRules.outcome), the take is in History
+                    log(InsertOutcomeRules.line(who: "voice", cause: .mismatch, to: app, front: Capture.keyApp()?.bundleIdentifier,
+                                                detail: "\(how), 2 reads", kept: false))
+                    return
+                }
                 log("voice flow: \(text.count) chars in the field (\(how), \(v.rawValue))\(segment ? " (segment)" : "")")
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + wait) { check(false) }

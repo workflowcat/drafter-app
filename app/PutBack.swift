@@ -42,18 +42,32 @@ enum PutBack {
     /// After a paste into `t`, once the app had time to take it (and the clipboard came back): still the same app with
     /// the keys, no window lost, a field still there. Unsure: clip() puts it on the clipboard, the pill says so.
     /// `after` nil: Focus.restoreDelay + 0.15 (a paste's clipboard is back by then).
+    /// The app with the keys is also read InsertOutcomeRules.soon after this call (so: right after the ⌘V): the target
+    /// had them then and the user moved on before the check: it went in (InsertOutcomeRules.afterPaste; 5 of 150 deck
+    /// puts were called lost that way). `keySoon`: the caller's own reading, when the ⌘V went out before this call.
+    /// One reason line when it did not land (InsertOutcomeRules.line).
     static func check(_ t: NSRunningApplication?, windowsBefore: Int, who: String, after: Double? = nil,
-                      field: (() -> Bool)? = nil, clip: @escaping () -> Void, failed: (() -> Void)? = nil, ok: (() -> Void)? = nil) {
+                      field: (() -> Bool)? = nil, keySoon: (() -> Int32?)? = nil, steps: Int = 0,
+                      clip: @escaping () -> Void, failed: (() -> Void)? = nil, ok: (() -> Void)? = nil) {
         let pid = t?.processIdentifier ?? 0
+        var soon: Int32?
+        if keySoon == nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + InsertOutcomeRules.soon) { soon = Capture.keyApp()?.processIdentifier }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + (after ?? Focus.restoreDelay + 0.15)) {
+            let at = keySoon.map { $0() } ?? soon, now = Capture.keyApp()
             let hasField = field?() ?? (Capture.targetWhyNot(t) == nil)
-            if let why = PutRules.landed(target: pid, keyApp: Capture.keyApp()?.processIdentifier, windowsBefore: windowsBefore,
-                                         windowsAfter: Capture.windowCount(pid), field: hasField) {
+            if let why = InsertOutcomeRules.afterPaste(target: pid, keySoon: at, keyLater: now?.processIdentifier, windowsBefore: windowsBefore,
+                                                       windowsAfter: Capture.windowCount(pid), field: hasField) {
                 clip()
                 Pill.shared.flash(PutRules.unsurePill)
-                log("\(who): put in unsure (\(why)), \(t?.bundleIdentifier ?? "?"), on the clipboard")
+                log(InsertOutcomeRules.line(who: who, cause: InsertOutcomeRules.cause(why), to: t?.bundleIdentifier, front: now?.bundleIdentifier,
+                                            step: steps, steps: steps, detail: why))
                 failed?()
                 return
+            }
+            if InsertOutcomeRules.movedOn(target: pid, keySoon: at, keyLater: now?.processIdentifier) {
+                log("\(who): put in, then the user moved on to \(now?.bundleIdentifier ?? "?") (\(t?.bundleIdentifier ?? "?") had the keys at the paste)")
             }
             ok?()
         }

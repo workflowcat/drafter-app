@@ -20,6 +20,7 @@
 // Keys come through the event tap (Quick.tap); the strip never becomes key. ⌘ chords the deck does not use
 // (DeckRules.takes) go on to the app below; ⌘↵ is ↵.
 import AppKit
+import Carbon
 import QuartzCore
 
 final class CaptureNote {
@@ -662,9 +663,14 @@ final class CaptureNote {
             // where it goes (PutRules.goesHere): the app the user moved to themselves, else the app the shot was taken in
             let moved = SwitchWatch.shared.moved
             if one == nil { SwitchWatch.shared.stop() }   // one card: the deck stays up, the watch goes on
-            let here = Capture.keyApp(), toHere = PutRules.goesHere(front: PutBack.front(shotIn), moved: moved)
-            let origin = toHere ? here : shotIn
-            if toHere { log("shot: the user moved to \(here?.bundleIdentifier ?? "?") themselves, put in there (shot in \(shotIn?.bundleIdentifier ?? "?"))") }
+            // (InsertOutcomeRules.goesHere: also when no switch was seen, as on a second ↵ after the deck came back)
+            let here = Capture.keyApp(), toHere = InsertOutcomeRules.goesHere(front: PutBack.front(shotIn), moved: moved)
+            var origin = toHere ? here : shotIn
+            if toHere, PutRules.goesHere(front: PutBack.front(shotIn), moved: moved) {
+                log("shot: the user moved to \(here?.bundleIdentifier ?? "?") themselves, put in there (shot in \(shotIn?.bundleIdentifier ?? "?"))")
+            } else if toHere {
+                log("shot: \(here?.bundleIdentifier ?? "?") is in front and no switch was seen, put in there (shot in \(shotIn?.bundleIdentifier ?? "?"))")
+            }
             let way = ShotPack.fieldWay(bundle: origin?.bundleIdentifier ?? "", ai: Keys.aiApps)
             // the screen read only where the put-in uses it (DeckRules.waitsForRead): a terminal's shot.md
             let read: (@escaping () -> Void) -> Void = DeckRules.waitsForRead(terminal: way == .terminal) ? self.withRead : { $0() }
@@ -686,37 +692,73 @@ final class CaptureNote {
                     way == .terminal ? (Capture.terminalTarget(origin) ? nil : "terminal not in front") : Capture.targetWhyNot(origin)
                 }
                 let clip = { put.picture ? ShotSend.clipboard(pngs, urls: urls, text: put.text ?? "") : History.copy(put.text ?? "") }
+                // "Right Option twice" puts this deck in again while it is the newest insert (ShotAgain)
+                if one == nil { ShotAgain.remember(pack: p, pngs: pngs, urls: urls, path: path, md: ShotStore.mdURL(id).path) }
+                /// It did not go in: the clipboard, the strip, one reason line, then the deck (or the card) back.
+                let fail = { (why: String, cause: InsertOutcomeRules.Cause, pasted: Int, waited: Int) in
+                    clip()
+                    Pill.shared.flash(!put.picture ? "Text on the clipboard · ⌘V to paste"
+                                      : cause == .frontChanged ? PutBack.movedPill(origin, what: "Pictures and captions on the clipboard")
+                                      : cause == .noField ? "No text field · pictures and captions on the clipboard, ⌘V to paste"
+                                      : cause == .secureInput ? "Secure input or a password field · pictures and captions on the clipboard"
+                                      : "Pictures and captions on the clipboard")
+                    log(InsertOutcomeRules.line(who: "shot", cause: cause, to: origin?.bundleIdentifier, front: Capture.keyApp()?.bundleIdentifier,
+                                                step: pasted, steps: steps.count, waitedMs: waited, detail: why))
+                    finish(false)
+                }
                 let go = {
                     // where it goes, read again after the paste (PutBack.check): "sent to field" only when it still looks right
                     let target = Capture.keyApp(), before = PutBack.before(target), tGo = Date()
+                    var keySoon: Int32?   // who has the keys just after the last ⌘V (InsertOutcomeRules.afterPaste)
                     if steps.count > 1 { Pill.shared.show("Inserting…", seconds: 10) }
                     ShotSend.paste(steps: steps, pngs: pngs, urls: urls, pasted: {
                         if steps.count > 1 { Pill.shared.hide() }
                         let ms = { (d: Date) in Int(d.timeIntervalSince(tEnter) * 1000) }
                         log("shot: put in timing: deck gone \(goneMs) ms, first paste \(ms(tGo)) ms, last paste \(ms(Date())) ms after ↵, \(steps.count) steps")
+                        DispatchQueue.main.asyncAfter(deadline: .now() + InsertOutcomeRules.soon) { keySoon = Capture.keyApp()?.processIdentifier }
+                    }, stopped: { n, secure in
+                        if steps.count > 1 { Pill.shared.hide() }
+                        fail("stopped before paste \(n + 1)", InsertOutcomeRules.stopped(secure: secure), n, 0)
                     }) {
                         PutBack.check(target, windowsBefore: before, who: "shot", after: 0,
-                                      field: way == .terminal ? { Capture.terminalTarget(target) } : nil, clip: clip, failed: { finish(false) }) {
+                                      field: way == .terminal ? { Capture.terminalTarget(target) } : nil, keySoon: { keySoon }, steps: steps.count,
+                                      clip: clip, failed: { finish(false) }) {
                             if one == nil { ShotStore.sent(id, .field) }
                             finish(true)
                             log("shot: deck put in (\(way)) to \(target?.bundleIdentifier ?? "?"), \(pngs.count) pictures, \(p.captions.filter { !$0.isEmpty }.count) captions, \(put.text?.count ?? 0) chars, \(Int(Date().timeIntervalSince(self.t0) * 1000)) ms after the first shot")
                         }
                     }
                 }
-                let fail = { (why: String) in
-                    clip()
-                    Pill.shared.flash(!put.picture ? "Text on the clipboard · ⌘V to paste"
-                                      : why.hasPrefix("front app moved") ? PutBack.movedPill(origin, what: "Pictures and captions on the clipboard")
-                                      : "Pictures and captions on the clipboard")
-                    finish(false)
-                    log("shot: put in failed (\(why)), origin \(origin?.bundleIdentifier ?? "?"), front \(Capture.keyApp()?.bundleIdentifier ?? "?"), on the clipboard")
-                }
                 let why = whyNot()
                 // the front app at each point, and accessibility asks while the deck was up (17 November 2026: lost shots)
                 log("shot: put in fronts: deck open \(openFront), ↵ \(atEnter), deck closed \(atClose), now \(Capture.keyApp()?.bundleIdentifier ?? "?"), shot in \(shotIn?.bundleIdentifier ?? "?"), to \(origin?.bundleIdentifier ?? "?"), accessibility asks +\(Focus.asks - openAsks), switch by \(moved)")
                 switch PutRules.way(why: why, targetAlive: PutBack.alive(origin), moved: moved) {
                 case .go: go()
-                case .clipboard: fail(why.map { $0 == "front app moved" ? "\($0) by \(moved)" : $0 } ?? "")
+                case .clipboard:
+                    // no focused field, or the front app changed: a short, bounded wait for a field in the app the user is in
+                    // now (InsertOutcomeRules.next), then in. Secure input, a password field, a skipped app: never, at once.
+                    let t1 = Date()
+                    var said = false
+                    func look() {
+                        let el = Date().timeIntervalSince(t1), front = Capture.keyApp()
+                        // the user went on to another app while it waits: there, when that app takes a deck the same way
+                        if way != .terminal, let f = front, f.processIdentifier != origin?.processIdentifier,
+                           ShotPack.fieldWay(bundle: f.bundleIdentifier ?? "", ai: Keys.aiApps) == way { origin = f }
+                        let w = whyNot(), waited = Int(el * 1000)
+                        switch InsertOutcomeRules.next(why: w, secure: IsSecureEventInputEnabled(),
+                                                       never: InsertRules.neverInto(front?.bundleIdentifier), elapsed: el) {
+                        case .go:
+                            if said { Pill.shared.hide() }
+                            if waited > 0 { log("shot: a field came up in \(origin?.bundleIdentifier ?? "?") after \(waited) ms, put in") }
+                            go()
+                        case .again:
+                            if !said { said = true; Pill.shared.show("Waiting for a text field…", seconds: InsertOutcomeRules.waitFor + 0.5) }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + InsertOutcomeRules.waitStep) { look() }
+                        case .giveUp(let c):
+                            fail(w.map { $0 == "front app moved" ? "\($0) by \(moved)" : $0 } ?? "", c, 0, waited)
+                        }
+                    }
+                    look()
                 case .bringBack:
                     // Drafter, or a switch the user did not make, took the front while the user talked: their app back once, then
                     // retry. Never over an app the user moved to themselves.
@@ -726,7 +768,10 @@ final class CaptureNote {
                     let t1 = Date()
                     func poll(_ left: Int) {
                         if whyNot() == nil { log("shot: origin brought back for put in, \(Int(Date().timeIntervalSince(t1) * 1000)) ms"); go(); return }
-                        guard left > 0 else { fail("\(why ?? ""), then \(whyNot() ?? "")"); return }
+                        guard left > 0 else {
+                            let then = whyNot()
+                            fail("\(why ?? ""), then \(then ?? "")", InsertOutcomeRules.cause(then ?? why), 0, Int(Date().timeIntervalSince(t1) * 1000)); return
+                        }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { poll(left - 1) }
                     }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { poll(19) }
