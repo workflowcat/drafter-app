@@ -333,63 +333,98 @@ enum QuickRules {
         var shape: ClipShape? = nil
         var formatted = false            // a text kept with its formatting: ← → steps to "Text", ↵ puts the form shown
     }
-    /// One glyph button on the picker's foot: the key small under the glyph, the word its tip and VoiceOver name.
+    /// One button or key hint on the picker. `primary`: the one main button (Copy, Soft 2); `ink`: Insert beside it.
     struct PickerButton: Equatable {
         let id: String, glyph: String, key: String, word: String
         var primary = false
+        var ink = false
     }
 
-    /// The chosen row's buttons, in groups (hairlines between). Every button is a key the picker already has; the pill
-    /// only shows them. quick: the held chord (⌘ let go puts, V next, ← → forms, a letter searches, esc).
+    /// The chosen row's buttons, in groups. Every button is a key the picker already has; the foot only shows them.
+    /// Soft 2 (7 December 2026, the owner): the first group is Copy (main, ⌘C) then Insert (ink, ↵); the word is
+    /// "Insert", never "Paste" or "Put in". Rework (⇥), Pin (⌘P) and Remove (⌘⌫) left the panel with their keys.
+    /// quick: the held chord (⌘ let go inserts, V next, ← → forms, a letter searches, esc).
     static func buttons(_ r: PickerRow?, quick: Bool, rework: Bool = false, result: Bool = false) -> [[PickerButton]] {
         if quick {
             var step = [PickerButton(id: "next", glyph: "chevron-down", key: "V", word: "Next copy")]
             if (r?.forms ?? 0) > 0 { step.append(PickerButton(id: "form", glyph: "arrows-left-right", key: "← →", word: "Written form")) }
-            return [[PickerButton(id: "put", glyph: "corner-down-left", key: "⌘", word: "Let go to paste", primary: r != nil)], step,
+            return [[PickerButton(id: "put", glyph: "corner-down-left", key: "⌘", word: "Let go to insert", ink: r != nil)], step,
                     [PickerButton(id: "search", glyph: "search", key: "A–Z", word: "Search everything"),
                      PickerButton(id: "close", glyph: "close", key: "esc", word: "Close")]]
         }
-        if rework {
+        if rework {   // no way in since Soft 2 (⇥ left the panel); kept until the rework code goes (build step 17)
             let back = PickerButton(id: "back", glyph: "arrow-back-up", key: "⌫", word: "Back to the text")
             let list = PickerButton(id: "list", glyph: "arrow-left", key: "esc", word: "Back to the list")
             if result {
-                return [[PickerButton(id: "put", glyph: "corner-down-left", key: "↵", word: "Paste the new text", primary: true),
-                         PickerButton(id: "copy", glyph: "copy", key: "⌘C", word: "Copy the new text")], [back, list]]
+                return [[PickerButton(id: "copy", glyph: "copy", key: "⌘C", word: "Copy the new text", primary: true),
+                         PickerButton(id: "put", glyph: "corner-down-left", key: "↵", word: "Insert the new text", ink: true)], [back, list]]
             }
             return [[PickerButton(id: "run", glyph: "sparkle", key: "↵", word: "Rewrite", primary: true)], [list]]
         }
         guard let r else { return [[PickerButton(id: "close", glyph: "close", key: "esc", word: "Close")]] }
-        let keep = [PickerButton(id: "pin", glyph: "bookmark", key: "⌘P", word: r.pinned ? "Unpin" : "Pin"),
-                    PickerButton(id: "remove", glyph: "trash", key: "⌘⌫", word: "Remove from history")]
-        if r.image && !r.picture { return [keep] }   // only its size was kept: nothing to put
+        if r.image && !r.picture { return [] }   // only its size was kept: nothing to copy or insert
+        let copy = PickerButton(id: "copy", glyph: "copy", key: "⌘C", word: "Copy", primary: true)
         var out: [[PickerButton]] = []
         switch r.clip {
         case .image:
-            out.append([PickerButton(id: "put", glyph: "corner-down-left", key: "↵", word: r.shape == .pdf ? "Paste PDF" : "Paste", primary: true),
-                        PickerButton(id: "withText", glyph: "text", key: "⇧↵", word: "Paste with its text"),
-                        PickerButton(id: "copy", glyph: "copy", key: "⌘C", word: "Copy")])
+            out.append([copy, PickerButton(id: "put", glyph: "corner-down-left", key: "↵", word: r.shape == .pdf ? "Insert PDF" : "Insert", ink: true)])
+            out.append([PickerButton(id: "withText", glyph: "text", key: "⇧↵", word: "Insert with its text")])
         case .file:
-            out.append([PickerButton(id: "put", glyph: "corner-down-left", key: "↵", word: r.shape == .files ? "Paste files" : "Paste file", primary: true)])
+            // a file's ⌘C copies the file itself (ClipRules: copyFile), so that is the main Copy here
+            out.append([PickerButton(id: "copyFile", glyph: "copy", key: "⌘C", word: "Copy", primary: true),
+                        PickerButton(id: "put", glyph: "corner-down-left", key: "↵", word: r.shape == .files ? "Insert files" : "Insert file", ink: true)])
         default:
-            if r.formatted {
-                out.append([PickerButton(id: "put", glyph: "corner-down-left", key: "↵", word: "Paste the form shown", primary: true),
-                            PickerButton(id: "copy", glyph: "copy", key: "⌘C", word: "Copy")])
-            } else {
-                out.append([PickerButton(id: "put", glyph: "corner-down-left", key: "↵", word: "Paste", primary: true),
-                            PickerButton(id: "copy", glyph: "copy", key: "⌘C", word: "Copy")])
-            }
+            out.append([copy, PickerButton(id: "put", glyph: "corner-down-left", key: "↵", word: "Insert", ink: true)])
             var change: [PickerButton] = []
             if r.forms > 0 { change.append(PickerButton(id: "form", glyph: "arrows-left-right", key: "← →", word: "Written form")) }
-            change.append(PickerButton(id: "rewrite", glyph: "sparkle", key: "⇥", word: "Rewrite"))
             if r.clip == .text { change.append(PickerButton(id: "pick", glyph: "scissors", key: "⌘E", word: "Pick parts")) }
-            out.append(change)
+            if !change.isEmpty { out.append(change) }
         }
         let own = r.clip == .text ? r.target.map { ClipRules.actions(.text, target: $0) } ?? [] : ClipRules.actions(r.clip)
-        let kind = own.filter { $0.id != "paste" && $0.id != "withText" }.map { PickerButton(id: $0.id, glyph: actionGlyph($0.id), key: $0.key, word: $0.word.prefix(1).uppercased() + $0.word.dropFirst()) }
+        let kind = own.filter { !["paste", "withText", "copyFile"].contains($0.id) }
+            .map { PickerButton(id: $0.id, glyph: actionGlyph($0.id), key: $0.key, word: $0.word.prefix(1).uppercased() + $0.word.dropFirst()) }
         if !kind.isEmpty { out.append(kind) }
-        out.append(keep)
         return out
     }
+
+    // MARK: Soft 2 (7 December 2026)
+
+    /// The keys the owner cut from the full panel with Rework, Pin and Remove: ⇥ (rework), ⌘P (pin), ⌘⌫ (remove) and
+    /// ⌘Z (it only brought a removed row back). The panel takes them and does nothing, so a habit never reaches the app
+    /// below (⌘⌫ there would delete a line).
+    static func cutKey(code: Int64, cmd: Bool, alt: Bool, ctrl: Bool, shift: Bool) -> Bool {
+        if ctrl || alt { return false }
+        if code == 48 { return !cmd && !shift }
+        return cmd && !shift && [35, 51, 6].contains(code)
+    }
+    /// The ⌘ keys the full panel keeps for itself (the rest close it and go to the app): ↵ and keypad enter (put and
+    /// stay), ⌘C, ⌘1-⌘4 (kinds), and the cut ⌘Z ⌘P ⌘⌫, swallowed.
+    static let panelCommandCodes: [Int64] = [36, 76, 8, 6, 35, 51, 18, 19, 20, 21]
+
+    /// The kind chip of a row: voice for a take, text for a typed message, and for a copy what it is (a link, a
+    /// picture as screen, else clip).
+    static func chipKind(_ k: QuickKind, clip: ClipKind, image: Bool) -> String {
+        switch k {
+        case .voice: return "voice"
+        case .typed: return "text"
+        case .copied: return clip == .link ? "link" : (clip == .image || image) ? "screen" : "clip"
+        }
+    }
+    /// The words of the kinds filter (⌘1 all, ⌘2 copied, ⌘3 typed, ⌘4 voice).
+    static func kindWord(_ k: QuickKind?) -> String {
+        switch k { case nil: return "All kinds"; case .copied?: return "Copied"; case .typed?: return "Typed"; case .voice?: return "Voice" }
+    }
+    /// How big the chosen text is drawn in the pane: your words at 32/44 while they are short, then 26/36, then 18/27.
+    static func paneSize(chars: Int) -> (size: Double, line: Double, weight: Int) {
+        if chars <= 90 { return (32, 44, 600) }
+        if chars <= 220 { return (26, 36, 600) }
+        return (18, 27, 500)
+    }
+    /// The foot's left words: the notice when there is one, else how many rows are shown.
+    static func footWords(found: Int, notice: String) -> String {
+        notice.isEmpty ? "\(found) found" : notice
+    }
+
     /// The line glyph of a row's own action (ClipRules.actions ids).
     static func actionGlyph(_ id: String) -> String {
         switch id {

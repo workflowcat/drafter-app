@@ -271,44 +271,72 @@ struct QuickRuleChecks {
 
         func ids(_ g: [[QuickRules.PickerButton]]) -> [[String]] { g.map { $0.map(\.id) } }
         let text = QuickRules.PickerRow()
-        check(ids(QuickRules.buttons(text, quick: false)) == [["put", "copy"], ["rewrite", "pick"], ["pin", "remove"]], "a text: paste, copy | rewrite, pick | pin, remove")
+        // Soft 2 (7 December 2026): Copy (main) then Insert (ink) first; Rework, Pin and Remove are gone from the panel
+        check(ids(QuickRules.buttons(text, quick: false)) == [["copy", "put"], ["pick"]], "a text: copy, insert | pick parts")
+        check(QuickRules.buttons(text, quick: false)[0].map(\.word) == ["Copy", "Insert"], "the words are Copy and Insert")
+        check(QuickRules.buttons(text, quick: false)[0].map(\.key) == ["⌘C", "↵"], "Copy is ⌘C, Insert is ↵")
+        check(QuickRules.buttons(text, quick: false)[0][0].primary && QuickRules.buttons(text, quick: false)[0][1].ink, "Copy main, Insert ink")
         var formed = text; formed.forms = 3
-        check(ids(QuickRules.buttons(formed, quick: false))[1] == ["form", "rewrite", "pick"], "a text with forms: ← → first in its group")
+        check(ids(QuickRules.buttons(formed, quick: false))[1] == ["form", "pick"], "a text with forms: ← → first in its group")
         var linkIn = text; linkIn.target = .link
         check(ids(QuickRules.buttons(linkIn, quick: false))[2] == ["open", "markdown", "untracked"], "a text holding a link: the link's keys")
         let link = QuickRules.PickerRow(clip: .link)
-        check(ids(QuickRules.buttons(link, quick: false)) == [["put", "copy"], ["rewrite"], ["open", "markdown", "untracked"], ["pin", "remove"]], "a link: no Pick parts")
+        check(ids(QuickRules.buttons(link, quick: false)) == [["copy", "put"], ["open", "markdown", "untracked"]], "a link: no Pick parts")
         let file = QuickRules.PickerRow(clip: .file)
-        check(ids(QuickRules.buttons(file, quick: false)) == [["put"], ["reveal", "copyFile", "path"], ["pin", "remove"]], "a file: paste, reveal, copy file, copy path")
-        check(QuickRules.buttons(file, quick: false)[1].map(\.key) == ["⌘R", "⌘C", "⌥⌘C"], "a file's keys as ClipRules has them")
+        check(ids(QuickRules.buttons(file, quick: false)) == [["copyFile", "put"], ["reveal", "path"]], "a file: copy (the file), insert | reveal, copy path")
+        check(QuickRules.buttons(file, quick: false).flatMap { $0 }.map(\.key) == ["⌘C", "↵", "⌘R", "⌥⌘C"], "a file's keys as ClipRules has them")
         let pic = QuickRules.PickerRow(clip: .image, image: true, picture: true)
-        check(ids(QuickRules.buttons(pic, quick: false)) == [["put", "withText", "copy"], ["text", "save"], ["pin", "remove"]], "a picture: paste, with text, copy | copy text, save")
+        check(ids(QuickRules.buttons(pic, quick: false)) == [["copy", "put"], ["withText"], ["text", "save"]], "a picture: copy, insert | with text | copy text, save")
         let sized = QuickRules.PickerRow(clip: .image, image: true, picture: false)
-        check(ids(QuickRules.buttons(sized, quick: false)) == [["pin", "remove"]], "a picture kept as its size only: pin and remove")
+        check(QuickRules.buttons(sized, quick: false).isEmpty, "a picture kept as its size only: nothing to do")
         check(ids(QuickRules.buttons(nil, quick: false)) == [["close"]], "nothing chosen: close")
         // clip kinds round (17 November 2026): formatted text: ↵ puts the form shown ("With formatting", or "Text" via ← →); several files; a PDF
         var rich = text; rich.formatted = true; rich.shape = .rich
-        check(ids(QuickRules.buttons(rich, quick: false))[0] == ["put", "copy"], "formatted text: paste the form shown, copy; no ⇧↵ (key map F3)")
-        check(QuickRules.buttons(rich, quick: false)[0].map(\.key) == ["↵", "⌘C"], "formatted text: ↵ only, ⇧↵ is for pictures")
+        check(ids(QuickRules.buttons(rich, quick: false))[0] == ["copy", "put"], "formatted text: copy, insert the form shown; no ⇧↵ (key map F3)")
+        check(QuickRules.buttons(rich, quick: false)[0].map(\.key) == ["⌘C", "↵"], "formatted text: ↵ only, ⇧↵ is for pictures")
         var richForms = rich; richForms.forms = 1
         check(QuickRules.buttons(richForms, quick: false).joined().contains { $0.key == "← →" }, "formatted text: its \"Text\" form is on ← →")
         var files = file; files.shape = .files
-        check(QuickRules.buttons(files, quick: false)[0].first?.word == "Paste files", "several files: paste files")
+        check(QuickRules.buttons(files, quick: false)[0].last?.word == "Insert files", "several files: insert files")
         var pdf = pic; pdf.shape = .pdf
-        check(QuickRules.buttons(pdf, quick: false)[0].first?.word == "Paste PDF", "PDF data: paste PDF")
+        check(QuickRules.buttons(pdf, quick: false)[0].last?.word == "Insert PDF", "PDF data: insert PDF")
         let shaped = QuickItem(kind: .copied, text: "#1E90FF", app: "Sample", at: 1, shape: .color, note: "#1E90FF")
         check(shaped.shape == .color && shaped.id == QuickItem(kind: .copied, text: "#1E90FF", app: "Sample", at: 1).id, "a shape keeps the row's id")
         check(QuickItem(kind: .copied, text: "plain", app: "Sample", at: 1).shape == nil, "an old row has no shape")
-        check(QuickRules.buttons(text, quick: false).flatMap { $0 }.filter(\.primary).map(\.id) == ["put"], "one main button")
+        for r in [text, formed, linkIn, link, file, pic, rich, files, pdf] {
+            let all = QuickRules.buttons(r, quick: false).flatMap { $0 }
+            check(all.filter(\.primary).count == 1 && all.filter(\.ink).count == 1, "one main and one ink button for \(r.clip)")
+            check(all.first?.primary == true && all.dropFirst().first?.ink == true, "Copy first, Insert beside it for \(r.clip)")
+            check(!all.contains { ["rewrite", "pin", "remove"].contains($0.id) || ["⇥", "⌘P", "⌘⌫", "⌘Z"].contains($0.key) }, "no rework, pin or remove for \(r.clip)")
+            check(!all.contains { $0.word.contains("Paste") || $0.word.contains("Put in") }, "the word is Insert for \(r.clip)")
+        }
         var pinnedRow = text; pinnedRow.pinned = true
-        check(QuickRules.buttons(pinnedRow, quick: false).last?.first?.word == "Unpin", "a pinned row says unpin")
+        check(QuickRules.buttons(pinnedRow, quick: false) == QuickRules.buttons(text, quick: false), "a pinned row has no pin button")
         check(ids(QuickRules.buttons(text, quick: true)) == [["put"], ["next"], ["search", "close"]], "quick: let go, next, search, close")
         check(ids(QuickRules.buttons(formed, quick: true))[1] == ["next", "form"], "quick with forms: ← → too")
-        check(QuickRules.buttons(text, quick: true)[0][0].key == "⌘" && QuickRules.buttons(nil, quick: true)[0][0].primary == false, "quick: ⌘ under the paste")
+        check(QuickRules.buttons(text, quick: true)[0][0].key == "⌘" && QuickRules.buttons(nil, quick: true)[0][0].primary == false, "quick: ⌘ under the insert")
+        check(QuickRules.buttons(text, quick: true)[0][0].word == "Let go to insert", "quick: let go to insert")
         check(ids(QuickRules.buttons(text, quick: false, rework: true)) == [["run"], ["list"]], "rewrite menu")
-        check(ids(QuickRules.buttons(text, quick: false, rework: true, result: true)) == [["put", "copy"], ["back", "list"]], "rewrite result")
+        check(ids(QuickRules.buttons(text, quick: false, rework: true, result: true)) == [["copy", "put"], ["back", "list"]], "rewrite result (no way in since Soft 2)")
+        // Soft 2: the keys that left the panel are taken and do nothing; nothing else is
+        check(QuickRules.cutKey(code: 48, cmd: false, alt: false, ctrl: false, shift: false), "⇥ is cut")
+        check(QuickRules.cutKey(code: 35, cmd: true, alt: false, ctrl: false, shift: false), "⌘P is cut")
+        check(QuickRules.cutKey(code: 51, cmd: true, alt: false, ctrl: false, shift: false), "⌘⌫ is cut")
+        check(QuickRules.cutKey(code: 6, cmd: true, alt: false, ctrl: false, shift: false), "⌘Z is cut")
+        for (c, cmd, alt, shift) in [(51, false, false, false), (51, false, true, false), (8, true, false, false), (36, false, false, false),
+                                     (36, true, false, false), (36, false, false, true), (14, true, false, false), (18, true, false, false),
+                                     (48, false, false, true), (35, false, false, false), (6, false, false, false), (31, true, false, false)] {
+            check(!QuickRules.cutKey(code: Int64(c), cmd: cmd, alt: alt, ctrl: false, shift: shift), "key \(c) cmd=\(cmd) alt=\(alt) shift=\(shift) is kept")
+        }
+        check(QuickRules.panelCommandCodes == [36, 76, 8, 6, 35, 51, 18, 19, 20, 21], "the ⌘ keys the panel keeps for itself (unchanged)")
+        check(QuickRules.chipKind(.voice, clip: .text, image: false) == "voice" && QuickRules.chipKind(.typed, clip: .text, image: false) == "text", "chips: voice, text")
+        check(QuickRules.chipKind(.copied, clip: .link, image: false) == "link" && QuickRules.chipKind(.copied, clip: .image, image: true) == "screen"
+              && QuickRules.chipKind(.copied, clip: .text, image: false) == "clip" && QuickRules.chipKind(.copied, clip: .file, image: false) == "clip", "chips: copies")
+        check(QuickRules.kindWord(nil) == "All kinds" && QuickRules.kindWord(.voice) == "Voice", "kind words")
+        check(QuickRules.paneSize(chars: 60).size == 32 && QuickRules.paneSize(chars: 200).size == 26 && QuickRules.paneSize(chars: 900).size == 18, "pane sizes")
+        check(QuickRules.footWords(found: 9, notice: "") == "9 found" && QuickRules.footWords(found: 9, notice: "Back") == "Back", "foot words")
         // every key on a button is one the picker reads (Quick.key and QuickKeys.route)
-        let known: Set<String> = ["↵", "⇧↵", "⌘C", "⌥⌘C", "← →", "⇥", "⌘E", "⌘P", "⌘⌫", "⌘O", "⌘M", "⌘T", "⌘R", "⌘S", "⌫", "esc", "⌘", "V", "A–Z"]
+        let known: Set<String> = ["↵", "⇧↵", "⌘C", "⌥⌘C", "← →", "⌘E", "⌘O", "⌘M", "⌘T", "⌘R", "⌘S", "⌫", "esc", "⌘", "V", "A–Z"]
         for r in [text, formed, linkIn, link, file, pic, sized] {
             for b in QuickRules.buttons(r, quick: false).flatMap({ $0 }) + QuickRules.buttons(r, quick: true).flatMap({ $0 }) {
                 check(known.contains(b.key), "a known key: \(b.key) on \(b.id)")
