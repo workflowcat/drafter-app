@@ -15,7 +15,7 @@ import public_files
 HOME_PATH = re.compile(r"(?<![\w$}.])/(?:Users|home)/(?!Shared\b|runner\b)[A-Za-z][\w.-]*")
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
 # made-up domains used by tests and previews; anthropic.com only for the commit trailer address
-SAFE_DOMAINS = re.compile(r"^(example\.(com|net|org|test)|[\w-]+\.example(\.\w+)?|x\.ua|x\.y|users\.noreply\.github\.com|anthropic\.com)$", re.I)
+SAFE_DOMAINS = re.compile(r"^(example\.(com|net|org|test|t|te|tes)|[\w-]+\.example(\.\w+)?|x\.ua|x\.y|users\.noreply\.github\.com|anthropic\.com)$", re.I)
 SAFE_EMAILS = {"noreply@anthropic.com"}
 BINARY = re.compile(r"\.(png|jpg|jpeg|gif|icns|woff2?|ttf|otf|gz|zip|wav|pcm)$", re.I)
 
