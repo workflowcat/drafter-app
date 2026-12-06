@@ -1,0 +1,214 @@
+// swiftc -parse-as-library app/Soft2Rules.swift tests/soft2_rules.swift -o app/build/soft2-rules-test && app/build/soft2-rules-test
+// Soft 2's pure tables (app/Soft2Rules.swift): every token parses in light and dark and matches the hand-over, text and
+// marks keep their contrast, ledges keep their room and sink by what they lose, the lift never outlines, the type
+// scale, the character's paths, timing, states, calm, sizes and Reduce Motion.
+import Foundation
+import CoreGraphics
+
+@main
+struct Soft2RulesTest {
+    static var failed = 0, checks = 0
+    static func check(_ ok: Bool, _ what: String) { checks += 1; if !ok { failed += 1; print("FAIL " + what) } }
+    static func near(_ a: Double, _ b: Double, _ e: Double = 1e-6) -> Bool { abs(a - b) <= e }
+
+    static func main() {
+        tokens(); contrast(); ledges(); lift(); type(); kinds(); paths(); easing(); character()
+        if failed > 0 { print("\(failed) of \(checks) failed"); exit(1) }
+        print("soft2 rules: all \(checks) passed")
+    }
+
+    static func tokens() {
+        for t in S2Token.allCases {
+            check(S2RGBA.parse(t.css.light) != nil, "\(t.rawValue) light parses")
+            check(S2RGBA.parse(t.css.dark) != nil, "\(t.rawValue) dark parses")
+        }
+        // spot values from the hand-over, 2.1 (newer copy) and 2.2
+        check(S2Token.desk.css == ("#f4e4cc", "#2b2127"), "desk")
+        check(S2Token.bar.css.dark == "#4d3c45", "dark bar is the newer value")
+        check(S2Token.main.css == ("#c93b24", "#ff8a6a"), "main")
+        check(S2Token.selT.css == ("#ffe3d8", "#4f3833") && S2Token.selS.css == ("#f0c3b2", "#1f1418"), "selection")
+        check(S2Token.kcLedge.css == ("#b29d84", "#1a1115"), "key cap ledge")
+        check(S2Token.lightA.css.light == S2Token.lightA.css.dark, "light-a is not overridden in dark")
+        check(S2Token.notch.css == ("#000000", "#000000"), "notch black in both")
+        check(S2Token.s2wKnobLedge.css.dark == S2Token.depth.css.dark, "knob ledge dark is var(--depth)")
+        check(S2Token.ecard.css.light == S2Token.paper.css.light, "entity card light is paper")
+        let drop = S2Token.drop.rgba(dark: false)
+        check(near(drop.r, 110 / 255) && near(drop.a, 0.16), "drop rgba")
+        check(S2RGBA.parse("#abc") == S2RGBA.parse("#aabbcc"), "short hex")
+        check(S2RGBA.parse("#12345") == nil && S2RGBA.parse("rgba(1,2,3)") == nil && S2RGBA.parse("blue") == nil, "bad colours")
+        // the palette lists every 2.1 token once
+        let names = S2Token.palette.map { $0.0 }
+        check(Set(names).count == names.count, "palette has no repeats")
+        check(names.count == 54, "palette has the 47 core + 7 later tokens (\(names.count))")
+        // no blue: no chip, main or selection hue is blue-dominant
+        for t in [S2Token.cVoice, .cText, .cClip, .cScreen, .cLink, .main, .selT, .lightA, .lightB] {
+            for dark in [false, true] {
+                let c = t.rgba(dark: dark)
+                check(!(c.b > c.r + 0.15 && c.b > c.g + 0.15 && c.r < 0.4), "\(t.rawValue) is not blue")
+            }
+        }
+    }
+
+    static func contrast() {
+        // the Rules board: text 4.5:1, marks 3:1
+        for dark in [false, true] {
+            let paper = S2Token.paper.rgba(dark: dark), desk = S2Token.desk.rgba(dark: dark)
+            for t in [S2Token.ink, .g1, .g2] {
+                check(S2RGBA.contrast(t.rgba(dark: dark), paper) >= 4.5, "\(t.rawValue) on paper 4.5:1 dark=\(dark)")
+                check(S2RGBA.contrast(t.rgba(dark: dark), desk) >= 4.5, "\(t.rawValue) on desk 4.5:1 dark=\(dark)")
+            }
+            for k in S2Kind.allCases {
+                check(S2RGBA.contrast(k.fill.rgba(dark: dark), k.glyphColor.rgba(dark: dark)) >= 3, "\(k) glyph on chip 3:1 dark=\(dark)")
+                check(S2RGBA.contrast(k.fill.rgba(dark: dark), paper) >= 3, "\(k) chip on paper 3:1 dark=\(dark)")
+            }
+            check(S2RGBA.contrast(S2Token.main.rgba(dark: dark), S2Token.onMain.rgba(dark: dark)) >= 4.5, "words on main dark=\(dark)")
+            check(S2RGBA.contrast(S2Token.solid.rgba(dark: dark), S2Token.onSolid.rgba(dark: dark)) >= 4.5, "words on ink dark=\(dark)")
+            check(S2RGBA.contrast(S2Token.kcBg.rgba(dark: dark), S2Token.kcFg.rgba(dark: dark)) >= 4.5, "key cap words dark=\(dark)")
+            check(S2RGBA.contrast(S2Token.notch.rgba(dark: dark), S2Token.onNotch.rgba(dark: dark)) >= 4.5, "words on notch")
+            check(S2RGBA.contrast(S2Token.selT.rgba(dark: dark), S2Token.ink.rgba(dark: dark)) >= 4.5, "words on the selection")
+        }
+    }
+
+    static func ledges() {
+        // 2.4: key cap 2, notch key 3, plain and round 3, main and ink 4; pressed main 4 -> 1, sink 3; key cap sinks 2
+        check(S2Ledge.keyCap.rest == 2 && S2Ledge.keyCap.sink == 2 && S2Ledge.keyCap.pressed == 0, "key cap ledge")
+        check(S2Ledge.keyCapNotch.rest == 3 && S2Ledge.keyCapNotch.sink == 3, "notch key cap")
+        check(S2Ledge.plain.rest == 3 && S2Ledge.plain.color == .depth, "plain button")
+        check(S2Ledge.main.rest == 4 && S2Ledge.main.pressed == 1 && S2Ledge.main.sink == 3 && S2Ledge.main.color == .mainLedge, "main button")
+        check(S2Ledge.ink.rest == 4 && S2Ledge.ink.sink == 3 && S2Ledge.ink.color == .solidLedge, "ink button")
+        check(S2Ledge.roundLarge.rest == 4 && S2Ledge.roundLarge.sink == 3, "large round")
+        let all: [S2Ledge] = [.keyCap, .keyCapNotch, .keyCapOnMain, .keyCapOnInk, .plain, .main, .ink, .roundSolid, .roundLarge,
+                              .selection, .selectionFlat, .hostWindow, .card, .timeStamp]
+        for l in all {
+            // the layout never jumps: the room below stays the ledge's resting height, and the face's bottom (drop +
+            // ledge) stays at that same line at every press amount
+            for p in stride(from: 0.0, through: 1.0, by: 0.25) {
+                let a = l.at(p)
+                check(abs(a.ledge + a.drop - l.room) < 1e-9, "ledge + drop == room at \(p) for \(l)")
+                check(a.ledge >= 0 && a.drop >= 0 && a.drop <= l.sink, "ledge in range at \(p)")
+            }
+            check(l.at(-1) == l.at(0) && l.at(2) == l.at(1), "press amount is clamped")
+        }
+        check(S2Drop.panel == S2Drop(ledge: 8, y: 30, blur: 60), "panel drop")
+        check(S2Drop.popover.ledge == 6 && S2Drop.entityCard.y == 24 && S2Drop.menu.ledge == 7 && S2Drop.tip.blur == 22, "drops")
+        // motion: suggested values, nothing moves with Reduce Motion
+        check(S2Motion.buttonDown(reduce: false) == 0.08 && S2Motion.buttonUp(reduce: false) == 0.14, "button timing")
+        check(S2Motion.keyDown(reduce: false) == 0.06 && S2Motion.keyUp(reduce: false) == 0.12, "key timing")
+        for f in [S2Motion.keyDown, S2Motion.keyUp, S2Motion.buttonDown, S2Motion.buttonUp, S2Motion.selection] { check(f(true) == 0, "reduce motion = 0") }
+    }
+
+    static func lift() {
+        check(S2Lift.sel == S2Lift(dy: -3, scale: 1.04, degrees: -0.8, ledge: .selection), "sel")
+        check(S2Lift.flat.dy == 0 && S2Lift.flat.scale == 1.03 && S2Lift.flat.degrees == 0 && S2Lift.flat.ledge.rest == 4, "sel-flat")
+        check(S2Lift.wrapped.scale == 1.025 && S2Lift.wrapped.degrees == -0.6, "wrapped")
+        check(S2Ledge.selection.color == .selS && S2Ledge.selection.rest == 6, "selection ledge is the tinted ledge, not a ring")
+    }
+
+    static func type() {
+        let names = S2Type.scale.map { $0.0 }
+        check(names == ["Your words", "Live in the notch", "Search query", "Notch offer", "Transcript", "Row", "Small, times", "Label"], "scale order")
+        let sizes = S2Type.scale.map { $0.1.size }
+        check(sizes == sizes.sorted(by: >), "scale falls")
+        check(S2Type.paper == S2Type(size: 32, line: 44, weight: 600), "your words 32/44 600")
+        check(S2Type.row.size == 15 && S2Type.row.line == 22 && S2Type.rowChosen.weight == 700, "row 15/22, chosen 700")
+        check(S2Type.label.upper && near(Double(S2Type.label.tracking), 0.06 * 12) && S2Type.label.weight == 800, "label")
+        check(S2Type.keyCap == S2Type(size: 12, line: 16, weight: 700), "key cap 12/16 700")
+        check(S2Type.time.tabular && S2Type.clock.tabular, "numbers are tabular")
+        check(!S2Type.hostDoc.rounded && S2Type.scale.allSatisfy { $0.1.rounded }, "only host text is not rounded")
+        for (n, t) in S2Type.scale { check(t.line >= t.size && (400...800).contains(t.weight), "\(n) sane") }
+    }
+
+    static func kinds() {
+        check(S2Kind.allCases.count == 5, "five kinds")
+        check(Set(S2Kind.allCases.map { $0.fill }).count == 5, "one hue each")
+        check(S2Kind.link.glyphColor == .onLink && S2Kind.voice.glyphColor == .onChip, "link glyph")
+        check(S2Kind.text.symbol == nil && S2SVGPath.parse(S2Kind.textGlyph)?.boundingBoxOfPath == CGRect(x: 4, y: 5, width: 16, height: 15), "text chip T")
+        check(S2Kind.allCases.filter { $0 != .text }.allSatisfy { $0.symbol != nil }, "other chips use a symbol")
+    }
+
+    static func paths() {
+        for (n, d) in [("blob", S2CharPaths.blob), ("iris", S2CharPaths.iris), ("slit", S2CharPaths.slit), ("ink", S2CharPaths.ink),
+                       ("smile", S2CharPaths.smile), ("lid", S2CharPaths.lid), ("menu", S2CharPaths.menuNib)] {
+            check(S2SVGPath.parse(d) != nil, "\(n) parses")
+        }
+        let blob = S2SVGPath.parse(S2CharPaths.blob)!.boundingBoxOfPath
+        check(blob.minX > 15 && blob.maxX < 88 && blob.minY > 20 && blob.maxY < 81, "blob inside the box: \(blob)")
+        let iris = S2SVGPath.parse(S2CharPaths.iris)!.boundingBoxOfPath
+        check(near(Double(iris.minX), 36, 0.01) && near(Double(iris.maxX), 64, 0.01) && near(Double(iris.minY), 30, 0.01), "iris box: \(iris)")
+        check(iris.maxY > 68 && iris.maxY < 70.5, "nib tip: \(iris.maxY)")
+        check(blob.contains(iris), "eye sits on the blob")
+        let slit = S2SVGPath.parse(S2CharPaths.slit)!.boundingBoxOfPath
+        check(near(Double(slit.minY), 53.6, 1e-4) && near(Double(slit.maxY), 60.6, 1e-4) && slit.width == 0, "slit")
+        check(S2SVGPath.parse("M1 2 A3 3 0 0 1 4 4") == nil, "unknown command refused")
+        check(S2SVGPath.parse("L1 2") == nil && S2SVGPath.parse("M1") == nil && S2SVGPath.parse("") == nil, "bad paths refused")
+        check(S2SVGPath.parse("M0 0 L-5-5")!.boundingBoxOfPath.minX == -5, "negative numbers without spaces")
+    }
+
+    static func easing() {
+        for e in [S2Ease.easeInOut, .look, .hop] { check(near(e(0), 0, 1e-4) && near(e(1), 1, 1e-4), "ends") }
+        check(near(S2Ease.easeInOut(0.5), 0.5, 1e-3), "ease-in-out middle")
+        check(S2Ease.easeInOut(0.25) < 0.25, "ease-in-out starts slow")
+        check((0..<100).map { S2Ease.hop(Double($0) / 100) }.max()! > 1, "hop overshoots")
+        let k = S2Keyframes([(0, [0]), (0.5, [10]), (1, [0])], duration: 2)
+        check(near(k.value(0)[0], 0) && near(k.value(1)[0], 10, 1e-3) && near(k.value(2)[0], 0, 1e-3), "keyframes loop")
+        check(near(k.value(5)[0], 10, 1e-3), "keyframes repeat")
+        let d = S2Keyframes([(0, [0]), (0.5, [10]), (1, [0])], duration: 2, delay: -1)
+        check(near(d.value(0)[0], 10, 1e-3), "negative delay starts part way in")
+    }
+
+    static func character() {
+        // CSS timings: blink 4s (calm 8s, -2s), look 4s (calm 6s), breathe 4s, listening 3.6s, working 2.4s, done 1.6s, wrong 3s
+        check(S2CharMotion.blink(calm: false).duration == 4 && S2CharMotion.blink(calm: true).duration == 8 && S2CharMotion.blink(calm: true).delay == -2, "blink")
+        check(S2CharMotion.look(calm: false).duration == 4 && S2CharMotion.look(calm: true).duration == 6, "look")
+        check(S2CharMotion.voice.duration == 3.6 && S2CharMotion.fill.duration == 2.4 && S2CharMotion.hop.duration == 1.6 && S2CharMotion.tilt.duration == 3, "durations")
+        // blink closes at 92% of 4s
+        check(near(Double(S2CharMotion.pose(.idle, calm: false, size: 48, t: 3.68, reduceMotion: false).eyeScaleY), 0.08, 1e-3), "blink shut at 92%")
+        check(S2CharMotion.pose(.idle, calm: false, size: 48, t: 1, reduceMotion: false).eyeScaleY == 1, "eye open")
+        // breathe peaks at 2s
+        let b = S2CharMotion.pose(.idle, calm: false, size: 48, t: 2, reduceMotion: false).bodyScale
+        check(near(Double(b.width), 1.035, 1e-4) && near(Double(b.height), 0.975, 1e-4), "breathe at half")
+        // look: (3,-1) between 20% and 42%
+        check(S2CharMotion.pose(.idle, calm: false, size: 48, t: 1.2, reduceMotion: false).pupil == CGPoint(x: 3, y: -1), "look right")
+        // listening swells from the centre, 1.12 at 25%; calm 1.06
+        let l = S2CharMotion.pose(.listening, calm: false, size: 48, t: 0.9, reduceMotion: false)
+        check(!l.bodyOriginBottom && near(Double(l.bodyScale.width), 1.12, 1e-3), "listening swell")
+        check(near(Double(S2CharMotion.pose(.listening, calm: true, size: 48, t: 0.9, reduceMotion: false).bodyScale.width), 1.06, 1e-3), "calm swell")
+        // working: ink full between 60% and 85%, pupil down
+        let w = S2CharMotion.pose(.working, calm: false, size: 48, t: 1.7, reduceMotion: false)
+        check(w.showInk && near(Double(w.inkOffset), 0, 1e-6), "ink full")
+        check(S2CharMotion.pose(.working, calm: false, size: 48, t: 0, reduceMotion: false).inkOffset == 12, "ink empty at start")
+        check(near(Double(S2CharMotion.pose(.working, calm: false, size: 48, t: 1.2, reduceMotion: false).pupil.y), 2, 1e-3), "pupil down")
+        // done: smile, no pupil or slit, hop -7 at 30%
+        let dn = S2CharMotion.pose(.done, calm: false, size: 48, t: 0.48, reduceMotion: false)
+        check(dn.showSmile && !dn.showPupil && !dn.showSlit && near(Double(dn.bodyDY), -7, 1e-3), "done hop")
+        // wrong: lean 6..9deg, pupil low and smaller, drop visible at 25%
+        let wr = S2CharMotion.pose(.wrong, calm: false, size: 48, t: 1.5, reduceMotion: false)
+        check(near(wr.bodyDegrees, 9, 1e-3) && wr.pupil == CGPoint(x: 0, y: 4) && wr.pupilScale == 0.9, "wrong lean")
+        check(near(S2CharMotion.pose(.wrong, calm: false, size: 48, t: 0.75, reduceMotion: false).dropOpacity, 1, 1e-3), "drop shows")
+        // asleep: lid, no pupil, no dots, z z
+        let a = S2CharMotion.pose(.asleep, calm: false, size: 48, t: 1.2, reduceMotion: false)
+        check(a.showLid && !a.showPupil && !a.showSlit && !a.showDots && a.showZz && near(a.zzOpacity, 1, 1e-3), "asleep")
+        // calm: no dots, no shine
+        for s in S2CharState.allCases {
+            let c = S2CharMotion.pose(s, calm: true, size: 160, t: 0.3, reduceMotion: false)
+            check(!c.showDots && !c.showShine, "calm \(s) has no dots or shine")
+        }
+        // sizes: 18 to 32 drop dots and z z; 18 and 24 drop the shine; 18 thickens the slit
+        check(S2CharSize.all == [18, 24, 32, 40, 48, 64, 96, 128, 160], "sizes")
+        for s in S2CharSize.all {
+            let p = S2CharMotion.pose(.asleep, calm: false, size: s, t: 1, reduceMotion: false)
+            let i = S2CharMotion.pose(.idle, calm: false, size: s, t: 1, reduceMotion: false)
+            check(i.showDots == (s > 32) && p.showZz == (s > 32) && i.showShine == (s > 24), "size \(s) drops")
+        }
+        check(S2CharSize.slitWidth(18) == 3 && S2CharSize.slitWidth(24) == 2, "slit width")
+        // Reduce Motion: nothing moves at any time; working shows the ink full; still parts keep their still values
+        for s in S2CharState.allCases {
+            let p0 = S2CharMotion.pose(s, calm: false, size: 96, t: 0, reduceMotion: true)
+            for t in [0.37, 1.1, 2.9, 7.3] { check(S2CharMotion.pose(s, calm: false, size: 96, t: t, reduceMotion: true) == p0, "\(s) still at \(t)") }
+            check(p0.bodyScale == CGSize(width: 1, height: 1) && p0.bodyDY == 0 && p0.bodyDegrees == 0 && p0.eyeScaleY == 1, "\(s) body still")
+        }
+        check(S2CharMotion.pose(.working, calm: false, t: 0, reduceMotion: true).inkOffset == 0, "reduce motion: ink full")
+        let rw = S2CharMotion.pose(.wrong, calm: false, size: 96, t: 0, reduceMotion: true)
+        check(rw.pupil == CGPoint(x: 0, y: 4) && rw.dropOpacity == 1, "reduce motion: wrong keeps pupil low and the drop")
+    }
+}
