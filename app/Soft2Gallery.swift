@@ -24,6 +24,7 @@ struct Soft2Gallery: View {
                 VStack(alignment: .leading, spacing: 22) {
                     card("Type, ui-rounded") { typeScale(p) }
                     card("Parts, drawn once") { parts(p) }
+                    card("Entities") { entities(p) }
                 }.frame(width: 600)
             }
             card("Character: the short nib, every state") { character(p) }
@@ -163,6 +164,44 @@ struct Soft2Gallery: View {
                     S2RoundButton(symbol: "pause.fill", large: true, pressed: true)
                     Text("sinks onto its ledge").s2Type(.small).foregroundStyle(p[.g2])
                 }
+            }
+        }
+    }
+
+    private func entities(_ p: S2Palette) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            line("Pills", p) {
+                HStack(spacing: 8) {
+                    S2EntityPill(name: "Ana Example")
+                    S2EntityPill(name: "Garden plan", kind: .project)
+                    S2EntityPill(name: "Ben Sample", open: true)
+                    S2EntityPill(name: "Ana", size: .small, type: .small)
+                }
+            }
+            line("Large", p) {
+                HStack(spacing: 8) {
+                    S2EntityPill(name: "Garden plan", kind: .project, size: .large)
+                    S2Row(kind: .voice, words: "Call with", time: "4:10", lift: .flat)
+                        .overlay(alignment: .leading) { S2EntityPill(name: "Ana Example", inChosenRow: true, type: .rowChosen).padding(.leading, 120).padding(.bottom, 2) }
+                }
+            }
+            line("In words", p) {
+                HStack(spacing: 12) {
+                    S2RunningText(pieces: [.words("Ask "), .mention("Ana Example"), .words(" about the "), .hit("plan")])
+                    Text("mention, search hit").s2Type(.small).foregroundStyle(p[.g2])
+                }
+            }
+            line("In a line", p) {
+                S2RunningText(pieces: [.words("Lunch with "), .entity("Ben Sample", .person), .words(" on "), .entity("Garden plan", .project)])
+            }
+            line("Card", p) {
+                S2EntityCard(name: "Ana Example", related: [
+                    .init(kind: .voice, words: "This recording", time: "Thu"),
+                    .init(kind: .voice, words: "Ask Ana Example about the garden plan", time: "Mon"),
+                    .init(kind: .clip, words: "Room 12, second floor, after 5", time: "Fri"),
+                    .init(kind: .link, words: "example.com/garden-plan", time: "Mon"),
+                ], foot: (["⌘", "↩"], "Search everything with Ana Example"))
+                .padding(.top, 14).padding(.bottom, 30)
             }
         }
     }

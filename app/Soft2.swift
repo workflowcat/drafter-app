@@ -237,10 +237,13 @@ struct S2Chip: View {
     var kind: S2Kind? = nil
     var small = false
     var symbol: String? = nil
+    var face: S2Token = .solid, glyph: S2Token = .onSolid
     @Environment(\.colorScheme) private var scheme
     init(_ kind: S2Kind, small: Bool = false) { self.kind = kind; self.small = small }
-    private init(person small: Bool) { kind = nil; self.small = small; symbol = "person" }
-    static func person(small: Bool = false) -> S2Chip { S2Chip(person: small) }
+    private init(entity: S2EntityKind, small: Bool) { kind = nil; self.small = small; symbol = entity.symbol; face = entity.chipFace; glyph = entity.chipGlyph }
+    /// The person chip (`.s2-person`, solid) and the project chip (`.s2w-proj`, well).
+    static func person(small: Bool = false) -> S2Chip { S2Chip(entity: .person, small: small) }
+    static func entity(_ e: S2EntityKind, small: Bool = false) -> S2Chip { S2Chip(entity: e, small: small) }
     var body: some View {
         let p = S2Palette(scheme), side = small ? S2Space.chipSmall : S2Space.chip
         Group {
@@ -250,12 +253,12 @@ struct S2Chip: View {
             } else {
                 Image(systemName: kind?.symbol ?? symbol ?? "circle")
                     .font(.system(size: side * 0.44, weight: .semibold, design: .rounded))
-                    .foregroundStyle(p[kind?.glyphColor ?? .onSolid])
+                    .foregroundStyle(p[kind?.glyphColor ?? glyph])
             }
         }
             .frame(width: side, height: side)
-            .background(Circle().fill(p[kind?.fill ?? .solid]))
-            .accessibilityLabel(kind?.rawValue ?? "person")
+            .background(Circle().fill(p[kind?.fill ?? face]))
+            .accessibilityLabel(kind?.rawValue ?? symbol ?? "")
     }
 }
 
