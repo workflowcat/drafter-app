@@ -94,3 +94,21 @@ zsh scripts/look-preview.sh /tmp/drafter-look
 
 The script builds a scratch copy in a temp folder whose home is an empty temp folder, renders `<out>/light` and
 `<out>/dark` with `--ui-preview <dir>` (and `--dark`), then deletes the copy. It never installs or starts the app.
+
+## Soft 2: the new look, in progress (7 December 2026)
+
+The owner approved a new look, Soft 2: a warm cream ground (a warm plum-brown in dark), the rounded system font,
+everything pressable on a hard ledge that it sinks onto when pressed, one hue per kind in round glyph chips, a tinted
+lifted pill for the chosen row (never an outline), and a character, the "Short nib". It replaces the rules above
+screen by screen; until a screen moves over, it keeps the look above.
+
+- Tokens and tables: `app/Soft2Rules.swift` (every colour light and dark, radii, ledges, spacing, the type scale, the
+  character's paths, states, sizes and motion), tested by `tests/soft2_rules.swift`. Soft 2 colours are fixed values
+  from the design, so the "no hex palettes" rule above does not apply to them.
+- Parts in SwiftUI: `app/Soft2.swift` (key cap, plain / main / ink / big / round buttons, chip, row, selection pill,
+  label); the character and the menu-bar icon shape: `app/Soft2Char.swift`.
+- Copy is the main button, Insert sits beside it in ink. Colour lives only in chips, the selection, the state light and
+  the one main button; no gradients, no blue.
+- Reduce Motion: parts sink at once instead of animating, and the character stands still (in working the ink shows full).
+- Gallery: `zsh tests/render_soft2_gallery.sh <out>` draws every swatch, type role, part and character state to
+  light and dark PNGs without building the app.
