@@ -120,7 +120,7 @@ class Stores(unittest.TestCase):
 
     def test_import_counts_and_merge(self):
         self.assertEqual(self.counts, {'people': 3, 'companies': 1, 'with_email': 2, 'with_phone': 3, 'with_company': 1, 'private': 0,
-                                       'files': 2, 'unreadable': 0, 'skipped': 0, 'rejected': 0, 'conflicts': 0, 'overflow': 0, 'trimmed': 0})
+                                       'files': 2, 'unreadable': 0, 'skipped': 0, 'rejected': 0, 'conflicts': 0, 'overflow': 0, 'trimmed': 0, 'undecodable': 0})
         ana = next(r for r in contacts.load(self.data)['people'] if r['name'] == 'Ana Example')
         self.assertEqual(ana['handles']['email'], ['ana.second@example.test', 'Ana.Home@example.test', 'ana@example.test'], 'one card from two files')
         self.assertEqual((self.data / 'contacts.json').stat().st_mode & 0o777, 0o600)
@@ -400,8 +400,42 @@ class Review(unittest.TestCase):
         t0 = time.perf_counter()
         rec = entities.make_record(group, {})
         self.assertLess(time.perf_counter() - t0, 5)
-        self.assertEqual((len(rec['handles']['email']), len(rec['handles']['phone']), rec['handles']['email'][1]), (50000, 50000, 'a1@example.test'))
+        cap = entities.HANDLES_MAX
+        self.assertEqual((len(rec['handles']['email']), len(rec['handles']['phone']), rec['handles']['email'][1]), (cap, cap, 'a1@example.test'))
+        self.assertEqual(rec['targets']['mail'], 'a0@example.test')
         self.assertEqual(rec['aliases'][:2], ['Alias Number0', 'Alias Number1'])
+
+    def test_the_cap_holds_after_entities_merge_two_cards(self):
+        mails = lambda tag: [f'EMAIL:{tag}{i}@example.test' for i in range(50)]
+        self.put('a.vcf', vcard('Dvichko Ana', 'UID:one', 'TEL:+380 44 555 0100', *mails('a'))
+                 + vcard('Dvichko Ana', 'UID:two', 'TEL:+380 44 555 0100', *mails('b')))
+        got = contacts.import_folder(self.data, now=1)
+        self.assertEqual((got['people'], got['trimmed']), (2, 0), 'two cards, each within the cap')
+        store = entities.build(data=self.data, now=1794000000, ordinary=set())
+        for r in store['records']:
+            for k, vs in r['handles'].items(): self.assertLessEqual(len(vs), entities.HANDLES_MAX, (r['name'], k))
+        self.assertEqual(sum(len(r['handles'].get('email', [])) for r in store['records'] if r['name'] == 'Ana Dvichko') % 50, 0)
+
+    def test_a_card_that_is_not_text_is_dropped_not_the_import(self):
+        self.put('a.vcf', vcard('Surrogatko Ivan', 'TITLE;CHARSET=unicode_escape;ENCODING=QUOTED-PRINTABLE:\\ud800', 'EMAIL:ivan@example.test')
+                 + vcard('Zlibko Oleh', 'NICKNAME;ENCODING=QUOTED-PRINTABLE;CHARSET=rot13:Byru', 'EMAIL:oleh@example.test')
+                 + vcard('Kyryliv Taras', 'TITLE;CHARSET=WINDOWS-1251;ENCODING=QUOTED-PRINTABLE:=E4=E8=E7=E0=E9=ED=E5=F0', 'EMAIL:taras@example.test')
+                 + vcard('Openko Ana', 'TITLE;ENCODING=QUOTED-PRINTABLE;CHARSET="utf-8":=D1=8E=D1=80=D0=B8=D1=81=D1=82', 'EMAIL:ana@example.test'))
+        got = contacts.import_folder(self.data, now=1)
+        self.assertEqual((got['people'], got['undecodable']), (2, 2))
+        by = {r['name']: r['role'] for r in contacts.load(self.data)['people']}
+        self.assertEqual(by, {'Taras Kyryliv': 'дизайнер', 'Ana Openko': 'юрист'})
+        with self.assertRaises(contacts.BadText): contacts.prop('TITLE;CHARSET=unicode_escape;ENCODING=QUOTED-PRINTABLE:\\ud800')
+
+    def test_the_store_write_survives_a_bad_record(self):
+        bad = {'system': 'contacts', 'id': 'bad', 'kind': 'person', 'name': 'Bad \ud800 Name', 'aliases': [], 'handles': {}, 'org': '', 'role': '', 'facts': [], 'links': []}
+        self.assertFalse(contacts.storable(bad)); self.assertTrue(contacts.storable(dict(bad, name='Good Name')))
+        self.put('a.vcf', vcard('Nearko Ivan', 'EMAIL:ivan@example.test'))
+        real = contacts.parse
+        contacts.parse = lambda *a, **k: real(*a, **k) + [bad]; self.addCleanup(setattr, contacts, 'parse', real)
+        got = contacts.import_folder(self.data, now=1)
+        self.assertEqual((got['people'], got['undecodable']), (1, 1))
+        self.assertEqual([r['name'] for r in contacts.load(self.data)['people']], ['Ivan Nearko'])
 
     def test_a_file_over_a_cap_is_skipped_and_counted(self):
         self.put('ok.vcf', vcard('Nearko Ivan', 'EMAIL:ivan@example.test'))

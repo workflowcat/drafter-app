@@ -43,10 +43,26 @@ MAX_VALUES = 50           # aliases, and handles of one kind, of one merged pers
 # what unfold yields in place of a CLASS property it had to drop: the card's privacy is then unknown, so parse drops the
 # card. Not a kept property name, so a file cannot write it in; if it could, the only effect is a card not imported.
 LOST_CLASS = 'X-DRAFTER-LOST:CLASS'
+# the text encodings a quoted-printable value may name; anything else (unicode_escape, rot13, zlib…) is not text
+CHARSETS = {'utf-8': 'utf-8', 'utf8': 'utf-8', 'us-ascii': 'ascii', 'ascii': 'ascii', 'iso-8859-1': 'latin-1', 'latin-1': 'latin-1',
+            'latin1': 'latin-1', 'windows-1252': 'cp1252', 'cp1252': 'cp1252', 'windows-1251': 'cp1251', 'cp1251': 'cp1251',
+            'koi8-u': 'koi8-u', 'koi8-r': 'koi8-r', 'iso-8859-5': 'iso-8859-5', 'iso-8859-2': 'iso-8859-2', 'windows-1250': 'cp1250'}
 
 
 class TooBig(ValueError):
     """A file over a cap: skipped whole and counted, never read further."""
+
+
+class BadText(ValueError):
+    """A card whose text cannot be trusted or stored: an encoding that is not on the list, or a value that is not
+    UTF-8 text (an unpaired surrogate). The card is dropped and counted; the import goes on."""
+
+
+def storable(value):
+    """True when the record or string can be written to the UTF-8 store."""
+    try: json.dumps(value, ensure_ascii=False).encode('utf-8')
+    except (UnicodeError, TypeError, ValueError): return False
+    return True
 
 
 def fold(s): return ' '.join(str(s or '').casefold().split())
@@ -108,9 +124,10 @@ def prop(line):
     up = [p.upper() for p in params[1:]]
     if any('QUOTED-PRINTABLE' in p for p in up):
         raw = quopri.decodestring(value.encode('latin-1', 'ignore'))
-        charset = next((p.split('=', 1)[1] for p in up if p.startswith('CHARSET=')), 'utf-8')
-        try: value = raw.decode(charset.lower())
-        except (LookupError, UnicodeDecodeError): value = raw.decode('utf-8', 'ignore')
+        named = next((p.split('=', 1)[1].strip().strip('"').lower() for p in up if p.startswith('CHARSET=')), 'utf-8')
+        if named not in CHARSETS: raise BadText('charset')
+        try: value = raw.decode(CHARSETS[named])
+        except UnicodeDecodeError: value = raw.decode('utf-8', 'ignore')
     return name, value
 
 
@@ -159,6 +176,7 @@ def card(lines):
            'aliases': list(dict.fromkeys(aliases)), 'handles': handles,
            'org': org if kind == 'person' else '', 'role': role if kind == 'person' else '', 'facts': [], 'links': []}
     if private: rec['private'] = True   # CLASS:PRIVATE / CONFIDENTIAL: kept in the store with its flag, never handed on
+    if not storable(rec): raise BadText('text')
     return rec
 
 
@@ -178,6 +196,9 @@ def parse(text, max_cards=MAX_CARDS, counts=None):
                 if counts is not None: counts['overflow'] = counts.get('overflow', 0) + 1
             elif cur is not None:
                 try: rec = card(cur)
+                except BadText:
+                    rec = None
+                    if counts is not None: counts['undecodable'] = counts.get('undecodable', 0) + 1
                 except Exception: rec = None
                 if rec: out.append(rec)
             cur, over = None, False
@@ -294,7 +315,8 @@ def import_folder(data=None, now=None):
     """data/import/*.vcf -> data/contacts.json (written whole; the export files are the source, so a card the user
     removed from them goes away). Returns counts only: a file over a cap is `skipped`, a symlink is `rejected`, a UID
     shared by two names is one of `conflicts`, a card with too many properties or an over-long CLASS is one of `overflow` and is not kept, a person with more than
-    MAX_VALUES aliases or handles of a kind is one of `trimmed`."""
+    MAX_VALUES aliases or handles of a kind is one of `trimmed`, a card in an encoding that is not on the list or with text that is not UTF-8 is one of
+    `undecodable` and is not kept."""
     data = data_folder(data)
     names, rejected, records, failed, skipped, used, counts = [], 0, [], 0, 0, 0, {}
     try: folder = open_folder(data)
@@ -311,6 +333,9 @@ def import_folder(data=None, now=None):
                 except OSError: failed += 1
         finally: os.close(folder)
     people, conflicts, trimmed = merged(records)
+    kept = [r for r in people if storable(r)]   # one card must never stop the store being written
+    counts['undecodable'] = counts.get('undecodable', 0) + len(people) - len(kept)
+    people = kept
     store = {'version': 1, 'built': time.time() if now is None else now, 'files': len(names), 'people': people}
     out = data / 'contacts.json'
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -323,7 +348,7 @@ def import_folder(data=None, now=None):
         except OSError: pass
         raise
     return dict(stats(store), files=len(names), unreadable=failed, skipped=skipped, rejected=rejected, conflicts=conflicts,
-                overflow=counts.get('overflow', 0), trimmed=trimmed)
+                overflow=counts.get('overflow', 0), trimmed=trimmed, undecodable=counts.get('undecodable', 0))
 
 
 def load(data=None):

@@ -5,11 +5,15 @@
 import Foundation
 
 enum PersonCardRules {
+    /// The most phones, and the most e-mails, one card shows: the first ones. A card is something to read and send.
+    static let most = 10
+
     private static func list(_ e: Entity, _ key: String) -> [String] {
-        var out: [String] = []
+        var out: [String] = [], seen = Set<String>()
         for v in e.handles?[key] ?? [] {
+            if out.count == most { break }
             let t = v.split(whereSeparator: { $0.isNewline }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: ", ")
-            if !t.isEmpty, !out.contains(t) { out.append(t) }
+            if !t.isEmpty, seen.insert(t).inserted { out.append(t) }
         }
         return out
     }

@@ -55,6 +55,17 @@ struct PersonCardRulesTest {
         precondition(PersonCardRules.place(ana, token: "../../x/..") == ["drafter-cards", "x", "Ana Maria Example.vcf"], "a token is never a path")
         precondition(PersonCardRules.place(ana, token: "/")[1] == "copy")
 
+        // a record with far too many handles: the first ten of a kind, each once, and quickly
+        var big = Entity(id: "p:big", kind: "person", name: "Ana Manyko")
+        big.handles = ["email": (0..<200_000).map { "a\($0 / 2)@example.test" }, "phone": (0..<50).map { "+380 44 555 \(1000 + $0)" }]
+        let t0 = Date()
+        let lines = PersonCardRules.text(big)!.components(separatedBy: "\n")
+        precondition(lines.count == 1 + 2 * PersonCardRules.most && lines[11] == "a0@example.test" && lines[12] == "a1@example.test")
+        precondition(PersonCardRules.vcard(big)!.components(separatedBy: "EMAIL;").count - 1 == PersonCardRules.most)
+        var dups = big; dups.handles = ["email": Array(repeating: "same@example.test", count: 300_000) + ["last@example.test"]]
+        precondition(PersonCardRules.text(dups) == "Ana Manyko\nsame@example.test\nlast@example.test")
+        precondition(Date().timeIntervalSince(t0) < 5)
+
         // the mention list: 7 is the share
         let s = MentionRules.slots(ana)
         precondition(s.count == 7 && s[6].label == "share" && s[6].text == "Ana Maria Example.vcf" && MentionRules.shareKey == 7)

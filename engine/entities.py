@@ -767,6 +767,9 @@ def links_of(group, key_of):
     return out
 
 
+HANDLES_MAX = 50   # handles of one kind a record keeps (the first ones), however many records merged into it
+
+
 def make_record(group, key_of, codius=None):
     head = group[0]
     rid = f"{head['system']}:{head['id']}"
@@ -785,7 +788,9 @@ def make_record(group, key_of, codius=None):
     for r in group:
         for k, vs in (r.get('handles') or {}).items():
             for v in vs:
-                if v not in handle_seen[k]: handle_seen[k].add(v); handles[k].append(v)
+                if v in handle_seen[k]: continue
+                handle_seen[k].add(v)
+                if len(handles[k]) < HANDLES_MAX: handles[k].append(v)
     facts = sorted((f for r in group for f in r.get('facts', [])), key=lambda f: (f['rank'], -int(f['date'].replace('-', '') or 0)))
     seen, uniq = set(), []
     for f in facts:
