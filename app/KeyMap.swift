@@ -97,7 +97,8 @@ enum KeyMap {
         KeyDef(id: "pick", keys: "⌃⌥P", job: "edit before it goes in", surface: .global, setting: "pickKey",
                help: "Pick parts of the copied text", section: "elsewhere"),
 
-        // the clipboard picker
+        // the clipboard picker (Soft 2, 7 December 2026: ⇥ rework, ⌘P pin, ⌘⌫ remove and its ⌘Z left the panel; the
+        // panel takes those keys and does nothing, QuickRules.cutKey)
         KeyDef(id: "pickerMove", keys: "↑ ↓", job: "clipboard", surface: .picker),
         KeyDef(id: "pickerNext", keys: "⌘⇧V", job: "clipboard", surface: .picker),
         KeyDef(id: "pickerForm", keys: "← →", job: "clipboard", surface: .picker),
@@ -105,8 +106,6 @@ enum KeyMap {
         KeyDef(id: "pickerStay", keys: "⌘↵", job: "clipboard", surface: .picker),
         KeyDef(id: "pickerWithText", keys: "⇧↵", job: "clipboard", surface: .picker, scope: "picture"),
         KeyDef(id: "pickerEdit", keys: "⌘E", job: "edit before it goes in", surface: .picker),
-        KeyDef(id: "pickerPin", keys: "⌘P", job: "pin", surface: .picker),
-        KeyDef(id: "pickerRemove", keys: "⌘⌫", job: "clipboard", surface: .picker),
         KeyDef(id: "pickerCopy", keys: "⌘C", job: "clipboard", surface: .picker, help: "copy the row (a file row: the file itself)"),
         KeyDef(id: "pickerPath", keys: "⌥⌘C", job: "clipboard", surface: .picker, scope: "file", help: "copy the file's path"),
         KeyDef(id: "pickerOpen", keys: "⌘O", job: "clipboard", surface: .picker),
@@ -115,7 +114,6 @@ enum KeyMap {
         KeyDef(id: "pickerText", keys: "⌘T", job: "clipboard", surface: .picker, scope: "picture"),
         KeyDef(id: "pickerReveal", keys: "⌘R", job: "clipboard", surface: .picker, scope: "file"),
         KeyDef(id: "pickerSave", keys: "⌘S", job: "clipboard", surface: .picker, scope: "picture"),
-        KeyDef(id: "pickerRewrite", keys: "⇥", job: "rework", surface: .picker),
         KeyDef(id: "pickerClose", keys: "esc", job: "dismiss", surface: .picker),
 
         // the capture deck takes no keys (round 4 "Hand", 18 November 2026): it never becomes key, every key stays the user's

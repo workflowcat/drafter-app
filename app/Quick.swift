@@ -42,7 +42,6 @@ final class Quick {
     private var stamps: [String] = []
     private let search = QuickSearch()            // the search core over the items (QuickSearch.swift)
     private var loading = false, reloadAgain = false
-    private var gone: (item: QuickItem, until: DispatchWorkItem)?   // removed, still undoable
 
     // what the user sees
     private(set) var isOpen = false
@@ -279,7 +278,6 @@ final class Quick {
         guard isOpen else { return }
         isOpen = false; seq += 1
         panel.orderOut(nil)
-        commitGone()
         log("quick: closed (\(why))")
     }
 
@@ -408,9 +406,7 @@ final class Quick {
 
     private func rebuild() {
         let keep = current
-        var rows = raw
-        if let g = gone?.item { rows.removeAll { $0.same(g) } }
-        items = QuickRules.merge(rows, pins: pins.filter { p in gone.map { !($0.item.kind == p.kind && $0.item.text == p.text) } ?? true })
+        items = QuickRules.merge(raw, pins: pins)
         // the index for these rows, off the main thread (previews: at once); a query typed meanwhile gets its order then
         search.inline = stamps == ["preview"]
         search.rebuild(items, uses: uses, now: Date().timeIntervalSince1970) { [weak self] in
@@ -456,6 +452,10 @@ final class Quick {
             DispatchQueue.main.async { self.close("shortcut") }; return false
         }
         if mode == .rework { reworkKey(code, ch, cmd: cmd, plain: plain); scroll(); view.needsDisplay = true; return true }
+        // Soft 2 (owner, 7 December 2026): Rework ⇥, Pin ⌘P, Remove ⌘⌫ and its ⌘Z left this panel; the keys are taken and do nothing
+        if QuickRules.cutKey(code: code, cmd: cmd, alt: mods.contains(.maskAlternate), ctrl: mods.contains(.maskControl), shift: mods.contains(.maskShift)) {
+            return true
+        }
         // "@name" or "context for name": ⏎ puts the entity's context in, ⌘C copies it (app/Entities.swift)
         if [36, 76].contains(code) || (code == 8 && cmd), !query.isEmpty, let d = Entities.door(query) {
             let put = code != 8
@@ -482,14 +482,10 @@ final class Quick {
                     if !keep, how != nil { self.arm(row, t, pid: from?.processIdentifier) }
                 }
             }
-        case 48: if plain, let it = current { openRework(it) }
         case 51:
-            if cmd { remove() }
-            else if mods.contains(.maskAlternate) { dropWord() }
+            if mods.contains(.maskAlternate) { dropWord() }
             else if !query.isEmpty { query.removeLast(); refilter() }
-        case 6 where cmd: undo()
         case 8 where cmd: if let it = current { copy(it, chosenText(it), plain: plainForm(it)) }
-        case 35 where cmd: pin()
         case 18 where cmd, 19 where cmd, 20 where cmd, 21 where cmd:
             kind = [nil, .copied, .typed, .voice][Int(code - 18)]; sel = 0; top = 0; refilter()
         case 123, 124, 115, 119: break
@@ -630,7 +626,7 @@ final class Quick {
         else { copy(it, text, plain: plain); return nil }
         used(it)
         PutBack.check(front, windowsBefore: before, who: "quick", clip: { History.copy(text, write: object) })   // PutRules 3
-        if keep, isOpen { notice = "Put in · \(text.count) characters"; view.needsDisplay = true }
+        if keep, isOpen { notice = "Inserted · \(text.count) characters"; view.needsDisplay = true }
         log("quick: put \(it.kind.rawValue), \(text.count) chars, \(how) in \(front.bundleIdentifier ?? "?")")
         return how
     }
@@ -672,13 +668,6 @@ final class Quick {
         log("quick: copied \(it.kind.rawValue), \(text.count) chars")
     }
 
-    private func pin() {
-        guard let it = current else { return }
-        if it.pinned { pins.removeAll { $0.kind == it.kind && $0.text == it.text }; notice = "Unpinned" }
-        else { pins.insert(QuickPin(kind: it.kind, text: it.text, app: it.app, at: it.at), at: 0); notice = "Pinned" }
-        savePins(); rebuild()
-    }
-
     /// The window's ⌘P on a row (Window.swift): the same pins as the panel's.
     func isPinned(_ kind: QuickKind, _ text: String) -> Bool { pins.contains { $0.kind == kind && $0.text == text } }
     func togglePin(_ kind: QuickKind, _ text: String, app: String, at: Double) {
@@ -686,36 +675,6 @@ final class Quick {
         else { pins.insert(QuickPin(kind: kind, text: text, app: app, at: at), at: 0) }
         if stamps != ["preview"] { savePins() }
         rebuild()
-    }
-
-    /// ⌘⌫: off the list at once; out of the files when the undo line is gone (8 s, the next removal, or the panel closing).
-    private func remove() {
-        guard let it = current else { return }
-        commitGone()
-        let w = DispatchWorkItem { [weak self] in self?.commitGone(); self?.notice = ""; self?.view.needsDisplay = true }
-        gone = (it, w)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: w)
-        notice = "Removed from history · ⌘Z brings it back"
-        rebuild()
-    }
-
-    private func undo() {
-        guard let g = gone else { return }
-        g.until.cancel(); gone = nil
-        notice = "Back"
-        rebuild()
-        if let i = shown.firstIndex(where: { items[$0].same(g.item) }) { sel = i; scroll() }
-    }
-
-    private func commitGone() {
-        guard let g = gone else { return }
-        g.until.cancel(); gone = nil
-        let it = g.item
-        if pins.contains(where: { $0.kind == it.kind && $0.text == it.text }) { pins.removeAll { $0.kind == it.kind && $0.text == it.text }; savePins() }
-        raw.removeAll { $0.same(it) }
-        if stamps != ["preview"] { History.forget(it.kind, it.text, drafts: it.kind == .typed ? drafts[it.text] ?? [] : [], picture: it.picture) }
-        rebuild()
-        log("quick: removed a \(it.kind.rawValue) row")
     }
 
     // MARK: rewrite
@@ -1034,11 +993,8 @@ extension Quick {
         sel = 3; try shot("preview")
         reset(); query = "station"; refilter(); try shot("filtered")
         reset(); kind = .voice; refilter(); try shot("voice")
-        reset(); refilter(); sel = 2; openRework(items[shown[2]]); rsel = 6; try shot("rework")
-        run = .result; resultName = "Warmer"; resultBy = "sonnet"; ms = 1400
-        result = "See you at the station at nine! I'll bring the drawings with me."
-        try shot("rework-result")
-        reset(); refilter(); sel = 2; remove(); try shot("removed"); undo()
+        // Soft 2: no way into Rework, Pin or Remove from this panel; the notice after ⌘↵ (insert and stay) reads "Inserted"
+        reset(); refilter(); sel = 1; notice = "Inserted · 58 characters"; try shot("inserted")
         reset(); query = "nothing like this"; refilter(); try shot("no-match")
         try kindsPreview(now: now, shot: shot, reset: reset)
         try Capture.preview(folder, dark: dark)

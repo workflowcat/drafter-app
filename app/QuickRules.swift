@@ -393,9 +393,9 @@ enum QuickRules {
     /// ⌘Z (it only brought a removed row back). The panel takes them and does nothing, so a habit never reaches the app
     /// below (⌘⌫ there would delete a line).
     static func cutKey(code: Int64, cmd: Bool, alt: Bool, ctrl: Bool, shift: Bool) -> Bool {
-        if ctrl || alt { return false }
-        if code == 48 { return !cmd && !shift }
-        return cmd && !shift && [35, 51, 6].contains(code)
+        if ctrl { return false }
+        if code == 48 { return !cmd }   // ⇥ with any of ⌥ ⇧ did nothing before either; ⌘⇥ closes the panel as before
+        return cmd && [35, 51, 6].contains(code)   // as the old cases matched: any ⌘ form of ⌘P, ⌘⌫, ⌘Z
     }
     /// The ⌘ keys the full panel keeps for itself (the rest close it and go to the app): ↵ and keypad enter (put and
     /// stay), ⌘C, ⌘1-⌘4 (kinds), and the cut ⌘Z ⌘P ⌘⌫, swallowed.

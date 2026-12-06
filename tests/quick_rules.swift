@@ -323,9 +323,12 @@ struct QuickRuleChecks {
         check(QuickRules.cutKey(code: 35, cmd: true, alt: false, ctrl: false, shift: false), "⌘P is cut")
         check(QuickRules.cutKey(code: 51, cmd: true, alt: false, ctrl: false, shift: false), "⌘⌫ is cut")
         check(QuickRules.cutKey(code: 6, cmd: true, alt: false, ctrl: false, shift: false), "⌘Z is cut")
+        check(QuickRules.cutKey(code: 48, cmd: false, alt: false, ctrl: false, shift: true) && QuickRules.cutKey(code: 51, cmd: true, alt: true, ctrl: false, shift: false)
+              && QuickRules.cutKey(code: 6, cmd: true, alt: false, ctrl: false, shift: true), "⇧⇥, ⌥⌘⌫, ⇧⌘Z: cut as the old cases took them")
+        check(!QuickRules.cutKey(code: 35, cmd: true, alt: false, ctrl: true, shift: false), "⌃ keys close the panel as before")
         for (c, cmd, alt, shift) in [(51, false, false, false), (51, false, true, false), (8, true, false, false), (36, false, false, false),
                                      (36, true, false, false), (36, false, false, true), (14, true, false, false), (18, true, false, false),
-                                     (48, false, false, true), (35, false, false, false), (6, false, false, false), (31, true, false, false)] {
+                                     (48, true, false, false), (35, false, false, false), (6, false, false, false), (31, true, false, false)] {
             check(!QuickRules.cutKey(code: Int64(c), cmd: cmd, alt: alt, ctrl: false, shift: shift), "key \(c) cmd=\(cmd) alt=\(alt) shift=\(shift) is kept")
         }
         check(QuickRules.panelCommandCodes == [36, 76, 8, 6, 35, 51, 18, 19, 20, 21], "the ⌘ keys the panel keeps for itself (unchanged)")
