@@ -1,4 +1,4 @@
-// swiftc -O -parse-as-library app/MentionRules.swift app/EntityRules.swift app/RefRules.swift tests/mention_rules.swift -o app/build/mention-rules-test && app/build/mention-rules-test
+// swiftc -O -parse-as-library app/MentionRules.swift app/PersonCardRules.swift app/EntityRules.swift app/RefRules.swift tests/mention_rules.swift -o app/build/mention-rules-test && app/build/mention-rules-test
 // Made-up people only.
 import Foundation
 
@@ -11,7 +11,8 @@ struct MentionRulesTest {
         precondition(p(";ana") == MentionTyped(old: ";ana", query: "ana", pick: nil), "line start")
         precondition(p("write to ;ana ") == MentionTyped(old: ";ana ", query: "ana", pick: nil), "a space waits for a number")
         precondition(p("write to ;ana 2") == MentionTyped(old: ";ana 2", query: "ana", pick: 2))
-        precondition(p("write to ;ana 7") == nil, "only 1-6")
+        precondition(p("write to ;ana 8") == nil, "only 1-7")
+        precondition(p(";ana 7")?.pick == 7, "7: the card to share")
         precondition(p("write to ;ana x") == nil, "a word after it: done")
         precondition(p(";an") == nil, "three letters at least (;en ;uk stay translate)")
         precondition(p("a;ana") == nil, "the ; starts a word")
@@ -30,14 +31,15 @@ struct MentionRulesTest {
         ana.who = "designer, at Sample Studio"
         ana.handles = ["phone": ["+380 44 555 0100"], "email": ["ana@example.test"], "address": ["Sample st 1\nKyiv"]]
         let s = MentionRules.slots(ana)
-        precondition(s.map(\.key) == [1, 2, 3, 4, 5, 6] && s.map(\.label) == MentionRules.labels)
+        precondition(s.map(\.key) == [1, 2, 3, 4, 5, 6, 7] && s.map(\.label) == MentionRules.labels)
         precondition(MentionRules.text(ana, key: 1) == "Ana Example")
         precondition(MentionRules.text(ana, key: 2) == "+380 44 555 0100", "2 is always the phone")
         precondition(MentionRules.text(ana, key: 3) == "ana@example.test")
         precondition(MentionRules.text(ana, key: 4) == "Sample st 1, Kyiv", "an address goes in as one line")
         precondition(MentionRules.text(ana, key: 5) == "Sample Studio", "company from the who line")
         precondition(MentionRules.text(ana, key: 6) == "Ana Example · designer, at Sample Studio · +380 44 555 0100 · ana@example.test")
-        precondition(MentionRules.text(ana, key: 7) == nil && MentionRules.text(ana, key: 0) == nil)
+        precondition(MentionRules.text(ana, key: 7) == "Ana Example.vcf", "7 names the file that is copied")
+        precondition(MentionRules.text(ana, key: 8) == nil && MentionRules.text(ana, key: 0) == nil)
         ana.org = "Sample Studio LLC"
         precondition(MentionRules.text(ana, key: 5) == "Sample Studio LLC", "the contact's company wins")
         let bare = Entity(id: "p:b", kind: "person", name: "Bo Sample")

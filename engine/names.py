@@ -16,6 +16,7 @@ Inputs (all in data/, all optional; a missing one gives fewer entries, never an 
 Derived (each written whole, in place):
 - known-words.txt: every name token and form, for autocorrect (was written by know.py; a superset of it).
 - words.json `terms` order and `heard`: through dictionary.save (the shape engine/voice.py reads).
+- `snap` in names.json: every person's name words, for the voice reader's case fix (engine/voice_names.py).
 Readers: engine/words.py (finisher and booster through `Pack`), engine/voice.py (Whisper hint), app/Names.swift.
 
 Private: entities marked private never enter. Nothing here leaves the Mac.
@@ -393,6 +394,7 @@ def build(data=DATA, out=None, now=None, derive_files=True):
                             rows=corpus_rows(data), chats={})
     store = {'version': 1, 'built': now or time.time(), 'entries': ordered(entries)}
     store['voice'] = voice_hint(store)
+    store['snap'] = voice_snap(store)
     atomic(out, json.dumps(store, ensure_ascii=False, indent=0) + '\n')
     if derive_files: derive(data, store)
     return store
@@ -446,8 +448,8 @@ def derive(data=DATA, store=None):
     for e in store.get('entries', []):   # an edit made in the app: case forms for its new spelling
         if e.get('edited') and not e.get('formed'):
             e['forms'] = []; fill(e); e['formed'] = True; changed = True
-    if changed or store.get('voice') != voice_hint(store):
-        store['voice'] = voice_hint(store); changed = True
+    if changed or store.get('voice') != voice_hint(store) or store.get('snap') != voice_snap(store):
+        store['voice'] = voice_hint(store); store['snap'] = voice_snap(store); changed = True
     if changed: atomic(data / 'names.json', json.dumps(store, ensure_ascii=False, indent=0) + '\n')
     kw = known_words(store)
     atomic(data / 'known-words.txt', '\n'.join(kw) + '\n')
@@ -466,6 +468,39 @@ def voice_hint(store, n=VOICE_TERMS):
         if e.get('hidden') or (e.get('card') and not e['context']['lines']) or not e['context']['lines']: continue
         add_unique(out, [e[f] for f in ('latin', 'uk') if e.get(f) and f not in e.get('auto', []) and len(e[f]) >= 3
                          and not set(fold(w) for w in toks(e[f])) <= set(e.get('common', []))])
+        if len(out) >= n: break
+    return out[:n]
+
+
+# first names that are also ordinary Ukrainian words: said in lower case they are the word, so voice leaves them alone
+WORD_NAMES = set('роман надія любов слава віра лев зоря лілія калина злата мирослава владислава'.split())
+SNAP_MAX = 4000
+_DICT = []
+
+
+def _dict_words():
+    if not _DICT:
+        try: _DICT.append({w for w in Path('/usr/share/dict/words').read_text().split() if w.islower()})
+        except OSError: _DICT.append(set())
+    return _DICT[0]
+
+
+def voice_snap(store, n=SNAP_MAX, ordinary=None):
+    """Every person's name words as spelled, for the voice reader's case fix (engine/voice_names.py: a name said in
+    lower case gets its capital). Wider than the Whisper hint: all people, used or not, so an imported contact is
+    covered from the first take. Only whole-name words of 5+ letters, never a case form, an ordinary word or a guessed
+    spelling."""
+    ordinary = _dict_words() if ordinary is None else ordinary
+    out, seen = [], set()
+    for e in store.get('entries', []):
+        if e.get('hidden') or e.get('kind') != 'person': continue
+        common = set(e.get('common', []))
+        for f in ('latin', 'uk'):
+            if not e.get(f) or f in e.get('auto', []): continue
+            for w in toks(e[f]):
+                k = fold(w)
+                if len(w) < 5 or not w[:1].isupper() or k in seen or k in common or k in ordinary or k in WORD_NAMES: continue
+                seen.add(k); out.append(w)
         if len(out) >= n: break
     return out[:n]
 

@@ -53,6 +53,23 @@ with open("data/import/slack.jsonl", "w") as f:
         f.write(json.dumps({"text": text, "t": t, "app": "Slack"}, ensure_ascii=False) + "\n")
 ```
 
+## Bring in your contacts
+
+Your contacts make names and addresses fast to type: `;ana` lists people, `ana@` offers the whole e-mail address,
+autocorrect leaves their names alone and voice writes them with their capitals.
+
+1. In Contacts, select the cards (⌘A for all), then File > Export > Export vCard…, and save the file into `data/import/`.
+2. Run the import. It prints counts only:
+
+```bash
+.venv/bin/python engine/contacts.py import
+```
+
+Drafter keeps the name, nickname, e-mails, phones, address, company and role of each card in `data/contacts.json`.
+Photos, notes and birthdays are dropped. The nightly job reads the folder again, so a newer export replaces the old
+one; the export files are the source, and a card you take out of them goes away on the next import. Nothing leaves
+the Mac. In the people list, 7 copies one person's card as a text block and a `.vcf` file to share.
+
 ## Check what you have
 
 ```bash

@@ -2,7 +2,8 @@
 // pickers of Notion, Claude, Slack and other apps), pure. Two ways in, both fully local (data/entities.json, the `;`
 // card's store of contacts and people cards); nothing is sent.
 // - `;ana` (3+ letters, the `;` family of snippets and quick starts): a small list of people; a number puts in one field of
-//   the chosen one. The numbers never move: 1 name, 2 phone, 3 email, 4 address, 5 company, 6 a one-line card. So
+//   the chosen one. The numbers never move: 1 name, 2 phone, 3 email, 4 address, 5 company, 6 a one-line card,
+//   7 the card to share (copied, not typed: a text block and a .vcf file, app/PersonCardRules.swift). So
 //   `;ana 2` is always Ana's phone. Reserved words win: a snippet key, a quick start, `;ctx`
 //   `;en` `;uk`, or any key the typed word begins. In AI assistants and coding agents a
 //   plain `;ana` stays the `;` card (it attaches context); `;ana 2` works there too.
@@ -17,20 +18,22 @@ struct MentionTyped: Equatable {
 }
 
 struct MentionSlot: Equatable {
-    let key: Int         // 1...6
+    let key: Int         // 1...7
     let label: String
     let text: String?    // nil: this person has none
 }
 
 enum MentionRules {
-    static let labels = ["name", "phone", "email", "address", "company", "card"]
+    static let labels = ["name", "phone", "email", "address", "company", "card", "share"]
+    /// The one field that is copied, never typed: the card as a text block and a .vcf file.
+    static let shareKey = 7
     static let most = 5
 
     /// Here a plain `;name` is the `;` card's (context for an assistant or an agent), not the list.
     static func cardFirst(_ dest: String) -> Bool { dest == "ai" || dest == "agent" }
     static let reservedWords: Set<String> = [";ctx", ";en", ";uk"]
 
-    private static let rx = try! NSRegularExpression(pattern: #"(?:^|[\s(\[«"'])(;([\p{L}][\p{L}'’ʼ-]{2,29}))( ([1-6])?)?$"#)
+    private static let rx = try! NSRegularExpression(pattern: #"(?:^|[\s(\[«"'])(;([\p{L}][\p{L}'’ʼ-]{2,29}))( ([1-7])?)?$"#)
 
     /// The end of the line before the caret, read as a mention, or nil. `reserved`: snippet keys and quick starts.
     static func parse(_ before: String, reserved: Set<String> = []) -> MentionTyped? {
@@ -123,13 +126,13 @@ enum MentionRules {
         (e.handles?[key] ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
     }
 
-    /// The six fields, always in the same order.
+    /// The seven fields, always in the same order. 7 shows the file's name when there is a phone or an address to share.
     static func slots(_ e: Entity) -> [MentionSlot] {
         let phone = first(e, "phone"), email = first(e, "email"), address = first(e, "address").map(oneLine), org = company(e)
         var role = e.whoLine
         if role.isEmpty, let org { role = org }
         let card = [e.name, role, phone, email].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-        let texts: [String?] = [e.name, phone, email, address, org, card]
+        let texts: [String?] = [e.name, phone, email, address, org, card, PersonCardRules.has(e) ? PersonCardRules.fileName(e) : nil]
         return zip(labels, texts).enumerated().map { MentionSlot(key: $0.offset + 1, label: $0.element.0, text: $0.element.1) }
     }
 

@@ -8,7 +8,7 @@ agent can read. Importing this module reads nothing.
     .venv/bin/python engine/entities.py context <name>   # the entity and its related ones, one brief
     .venv/bin/python engine/entities.py fix not_related <id> <id>   # the user's corrections (data/entity-fixes.json)
 
-Sources: the user's typed lines (data/typed.jsonl), terms the model classified (data/entity-kinds.json), project
+Sources: the user's imported contacts (data/contacts.json, engine/contacts.py), typed lines (data/typed.jsonl), terms the model classified (data/entity-kinds.json), project
 folders (`projects.roots`) and the user's own fixes. build() also takes source records from a caller (`slices`, the
 tests' made-up cast): {system: [{id, kind, name, aliases, handles, facts, links, ...}]}.
 
@@ -885,11 +885,17 @@ def project_dirs(root=None):
 
 def build(out=None, *, lines=(), now=None, data=None, ordinary=None, codius=None, write=True, slices=None):
     """Build data/entities.json. lines: the user's sent rows (data/typed.jsonl); slices: source records from the caller
-    ({system: [records]}), none by default."""
+    ({system: [records]}); with none given, the user's imported contacts (data/contacts.json) when there are any."""
     data = Path(data) if data is not None else DATA
     out = Path(out) if out is not None else data / 'entities.json'
     now = time.time() if now is None else now
     codius = project_dirs(codius)
+    if slices is None:   # the user's contacts (engine/contacts.py, data/contacts.json); a caller's own slices stay as given
+        try:
+            import contacts
+            got = contacts.records(data)
+            slices = {contacts.SYSTEM: got} if got else {}
+        except Exception: slices = {}
     slices = {k: list(v) for k, v in (slices or {}).items()}
     fixes = read_fixes(data)
     ids_prev = read_json(data / 'entity-ids.json', {})
