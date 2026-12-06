@@ -16,7 +16,8 @@ Inputs (all in data/, all optional; a missing one gives fewer entries, never an 
 Derived (each written whole, in place):
 - known-words.txt: every name token and form, for autocorrect (was written by know.py; a superset of it).
 - words.json `terms` order and `heard`: through dictionary.save (the shape engine/voice.py reads).
-- `snap` in names.json: every person's name words, for the voice reader's case fix (engine/voice_names.py).
+- `snap` in names.json: people's name words that are ordinary words in neither language, for the voice reader's case
+  fix (engine/voice_names.py).
 Readers: engine/words.py (finisher and booster through `Pack`), engine/voice.py (Whisper hint), app/Names.swift.
 
 Private: entities marked private never enter. Nothing here leaves the Mac.
@@ -485,12 +486,39 @@ def _dict_words():
     return _DICT[0]
 
 
-def voice_snap(store, n=SNAP_MAX, ordinary=None):
+_UK = {}
+CYRILLIC = re.compile('[а-яіїєґ]')
+
+
+def _uk_words():
+    """The Ukrainian headwords of the thesaurus (scripts/download_thesaurus.py), lower case, or None when the file is
+    not on this Mac. The one Ukrainian word list the app has."""
+    p = Path(os.environ.get('DRAFTER_THESAURUS') or Path(__file__).resolve().parent.parent / 'models' / 'thesaurus') / 'th_uk_UA.dat'
+    try: stamp = (str(p), p.stat().st_mtime)
+    except OSError: return None
+    if _UK.get('stamp') != stamp:
+        words = set()
+        try:
+            with open(p, 'rb') as f:
+                f.readline()                                   # the encoding line
+                for line in f:
+                    if line[:1] in (b'(', b'|'): continue      # a synonym line, not a headword
+                    head, sep, n = line.rstrip(b'\r\n').rpartition(b'|')
+                    if sep and n.isdigit(): words.add(head.decode('utf-8', 'replace').lower())
+        except OSError: return None
+        _UK.update(stamp=stamp, words=words)
+    return _UK['words']
+
+
+def voice_snap(store, n=SNAP_MAX, ordinary=None, uk='auto'):
     """Every person's name words as spelled, for the voice reader's case fix (engine/voice_names.py: a name said in
     lower case gets its capital). Wider than the Whisper hint: all people, used or not, so an imported contact is
-    covered from the first take. Only whole-name words of 5+ letters, never a case form, an ordinary word or a guessed
-    spelling."""
+    covered from the first take. Only whole-name words of 5+ letters, never a case form, a guessed spelling or a word
+    that is ordinary in either language: a surname that is also a common noun must not put a capital on the noun.
+    English words are checked against the system word list, Ukrainian ones against the thesaurus headwords (`uk`);
+    with no Ukrainian list on this Mac (uk=None) no Cyrillic word is snapped at all."""
     ordinary = _dict_words() if ordinary is None else ordinary
+    if uk == 'auto': uk = _uk_words()
     out, seen = [], set()
     for e in store.get('entries', []):
         if e.get('hidden') or e.get('kind') != 'person': continue
@@ -500,6 +528,7 @@ def voice_snap(store, n=SNAP_MAX, ordinary=None):
             for w in toks(e[f]):
                 k = fold(w)
                 if len(w) < 5 or not w[:1].isupper() or k in seen or k in common or k in ordinary or k in WORD_NAMES: continue
+                if CYRILLIC.search(k) and (uk is None or k in uk): continue
                 seen.add(k); out.append(w)
         if len(out) >= n: break
     return out[:n]

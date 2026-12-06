@@ -9,14 +9,20 @@ typing, autocorrect and voice. Importing this module reads nothing.
 Kept per person: name, nickname, e-mails, phones, address, company, role. Photos, notes, birthdays and every other
 field are dropped. data/contacts.json is the store; engine/entities.py reads it as the `contacts` slice on its build,
 so the people land in data/entities.json (the `;` list, "Ana's email"), data/names.json and known-words.txt
-(autocorrect, voice). A card marked private in the user's fixes stays private there. Nothing here leaves the Mac, and
-nothing is printed but counts.
+(autocorrect, voice). A card marked private in the user's fixes stays private there; a card the export marks
+CLASS:PRIVATE stays in data/contacts.json and reaches no other store. Only plain files of data/import/ itself are read
+(never through a symlink), in one pass, under the caps below. Nothing here leaves the Mac, and nothing is printed but
+counts.
 """
 import hashlib
+import io
 import json
+import os
 import quopri
 import re
+import stat
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -24,23 +30,48 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 SYSTEM = 'contacts'
 EMAIL = re.compile(r'^[^\s@<>(),;]+@[^\s@<>(),;]+\.[^\s@<>(),;]+$')
-MAX_FILE = 64 << 20
+# the only properties read; every other one (PHOTO, LOGO, SOUND, KEY, NOTE, BDAY…) is dropped line by line, never joined
+KEPT = {'BEGIN', 'END', 'FN', 'N', 'NICKNAME', 'EMAIL', 'TEL', 'ORG', 'TITLE', 'ADR', 'UID', 'CLASS', 'X-ABSHOWAS'}
+PROP_NAME = re.compile(r'(?:[A-Za-z0-9-]+\.)?([A-Za-z0-9-]+)')
+SUFFIXES = ('.vcf', '.vcard')
+MAX_FILE = 64 << 20       # one export file, bytes
+MAX_TOTAL = 128 << 20     # all the export files of one import, bytes
+MAX_LINE = 8192           # one unfolded property, characters; a longer one is dropped
+MAX_CARDS = 50000         # cards in one file
+MAX_CARD_LINES = 400      # kept properties of one card
+
+
+class TooBig(ValueError):
+    """A file over a cap: skipped whole and counted, never read further."""
 
 
 def fold(s): return ' '.join(str(s or '').casefold().split())
 
 
 def unfold(text):
-    """vCard lines: a line that starts with a space or tab continues the one before; a quoted-printable value that
-    ends in `=` continues on the next line."""
-    out = []
-    soft = False
-    for line in text.replace('\r\n', '\n').replace('\r', '\n').split('\n'):
-        if out and (line[:1] in (' ', '\t')): out[-1] += line[1:]; continue
-        if out and soft: out[-1] = out[-1][:-1] + line
-        else: out.append(line)
-        soft = 'QUOTED-PRINTABLE' in out[-1].split(':', 1)[0].upper() and out[-1].endswith('=')
-    return out
+    """The kept properties of a vCard text as whole lines, in one pass. A line that starts with a space or tab
+    continues the one before; a quoted-printable value that ends in `=` continues on the next line. A property that is
+    not kept, or that grows past MAX_LINE, is skipped piece by piece, so a photo costs nothing."""
+    parts, size, opened, keep, soft, qp = [], 0, False, False, False, False
+    for raw in io.StringIO(text, newline=None):
+        line = raw[:-1] if raw.endswith('\n') else raw
+        if opened and (soft or line[:1] in (' ', '\t')):
+            piece = line if soft else line[1:]
+            soft = qp and piece.endswith('=')
+            if keep:
+                if soft: piece = piece[:-1]
+                size += len(piece)
+                if size > MAX_LINE: keep, parts = False, []
+                else: parts.append(piece)
+            continue
+        if keep and parts: yield ''.join(parts)
+        m = PROP_NAME.match(line)
+        qp = 'QUOTED-PRINTABLE' in line.split(':', 1)[0][:512].upper()
+        soft = qp and line.endswith('=')
+        keep = bool(m) and m.group(1).upper() in KEPT and len(line) <= MAX_LINE
+        opened, size = True, len(line)
+        parts = [line[:-1] if soft else line] if keep else []
+    if keep and parts: yield ''.join(parts)
 
 
 def split_escaped(value, sep):
@@ -81,7 +112,7 @@ def card(lines):
     """The lines of one VCARD -> a source record, or None when it names no one."""
     fn = org = role = uid = ''
     n, nick, emails, phones, addresses = [], [], [], [], []
-    company = False
+    company = private = False
     for line in lines:
         name, value = prop(line)
         if not value.strip(): continue
@@ -102,6 +133,7 @@ def card(lines):
             if a and a not in addresses: addresses.append(a)
         elif name == 'UID': uid = one(value)
         elif name == 'X-ABSHOWAS': company = value.strip().upper() == 'COMPANY'
+        elif name == 'CLASS': private = value.strip().upper() in ('PRIVATE', 'CONFIDENTIAL')
     given = ' '.join(x for x in ((n[1:2] or ['']) + (n[0:1] or [''])) if x)   # N is family;given;…
     name = given or fn
     kind = 'person'
@@ -112,49 +144,107 @@ def card(lines):
     aliases = [a for a in ([fn] if fold(fn) != fold(name) and kind == 'person' else []) + nick if a and fold(a) != fold(name)]
     key = uid or fold(name) + '|' + (emails[0].casefold() if emails else re.sub(r'\D', '', phones[0]) if phones else '')
     handles = {k: v for k, v in (('email', emails), ('phone', phones), ('address', addresses)) if v}
-    return {'system': SYSTEM, 'id': hashlib.sha1(key.encode()).hexdigest()[:12], 'kind': kind, 'name': name,
-            'aliases': list(dict.fromkeys(aliases)), 'handles': handles,
-            'org': org if kind == 'person' else '', 'role': role if kind == 'person' else '', 'facts': [], 'links': []}
+    rec = {'system': SYSTEM, 'id': hashlib.sha1(key.encode()).hexdigest()[:12], 'kind': kind, 'name': name,
+           'aliases': list(dict.fromkeys(aliases)), 'handles': handles,
+           'org': org if kind == 'person' else '', 'role': role if kind == 'person' else '', 'facts': [], 'links': []}
+    if private: rec['private'] = True   # CLASS:PRIVATE / CONFIDENTIAL: kept in the store with its flag, never handed on
+    return rec
 
 
-def parse(text):
-    """Every VCARD of a file's text, as source records. Broken cards are skipped."""
-    out, cur = [], None
+def parse(text, max_cards=MAX_CARDS):
+    """Every VCARD of a file's text, as source records. Broken cards are skipped; more than max_cards raises TooBig."""
+    out, cur, n = [], None, 0
     for line in unfold(text):
         u = line.strip().upper()
-        if u == 'BEGIN:VCARD': cur = []
+        if u == 'BEGIN:VCARD':
+            n += 1
+            if n > max_cards: raise TooBig('cards')
+            cur = []
         elif u == 'END:VCARD':
             if cur is not None:
                 try: rec = card(cur)
                 except Exception: rec = None
                 if rec: out.append(rec)
             cur = None
-        elif cur is not None: cur.append(line)
+        elif cur is not None and len(cur) < MAX_CARD_LINES: cur.append(line)
     return out
 
 
+def name_key(r): return r['kind'] + ':' + ' '.join(sorted(fold(r['name']).split()))
+
+
 def merged(records):
-    """One record per id (the same card in two export files), handles joined, first spelling kept."""
-    by = {}
-    for r in records:
-        m = by.get(r['id'])
-        if m is None: by[r['id']] = r; continue
-        for k, vs in r['handles'].items():
-            have = m['handles'].setdefault(k, [])
-            have += [v for v in vs if v not in have]
-        m['aliases'] += [a for a in r['aliases'] if a not in m['aliases']]
-        m['org'] = m['org'] or r['org']; m['role'] = m['role'] or r['role']
-    return sorted(by.values(), key=lambda r: (r['kind'], fold(r['name']), r['id']))
+    """(people, conflicts). One record per id (the same card in two export files): handles joined, first spelling
+    kept, private when any copy is. Cards that share an id (a UID) but not a name are different people, so they are
+    kept apart, each under an id of its own, and the UID is counted as a conflict."""
+    groups = {}
+    for r in records: groups.setdefault(r['id'], []).append(r)
+    by, conflicts = {}, 0
+    for gid, group in groups.items():
+        apart = len({name_key(r) for r in group}) > 1
+        conflicts += apart
+        for r in group:
+            rid = hashlib.sha1((gid + '|' + name_key(r)).encode()).hexdigest()[:12] if apart else gid
+            m = by.get(rid)
+            if m is None:
+                by[rid] = dict(r, id=rid, aliases=list(r['aliases']), handles={k: list(v) for k, v in r['handles'].items()})
+                continue
+            for k, vs in r['handles'].items():
+                have = m['handles'].setdefault(k, [])
+                have += [v for v in vs if v not in have]
+            m['aliases'] += [a for a in r['aliases'] if a not in m['aliases']]
+            m['org'] = m['org'] or r['org']; m['role'] = m['role'] or r['role']
+            if r.get('private'): m['private'] = True
+    return sorted(by.values(), key=lambda r: (r['kind'], fold(r['name']), r['id'])), conflicts
 
 
-def read_file(path):
+def export_files(data):
+    """(files, rejected): the vCard files of data/import/ itself. A symlink (the folder or a file) and anything that
+    is not a plain file are rejected and counted, so nothing outside the folder is ever read."""
+    imp = Path(data) / 'import'
+    if imp.is_symlink(): return [], 1
+    files, rejected = [], 0
+    try:
+        with os.scandir(imp) as it:
+            for e in it:
+                if Path(e.name).suffix.lower() not in SUFFIXES: continue
+                if e.is_symlink() or not e.is_file(follow_symlinks=False): rejected += 1
+                else: files.append(Path(e.path))
+    except OSError: return [], rejected
+    return sorted(files), rejected
+
+
+def read_bytes(path, limit=MAX_FILE):
+    """The file's bytes, opened without following a link; only a plain file that resolves inside its own folder.
+    Over the limit raises TooBig before anything is read."""
     path = Path(path)
-    if path.stat().st_size > MAX_FILE: return []
-    raw = path.read_bytes()
-    for enc in ('utf-8-sig', 'utf-16'):
-        try: return parse(raw.decode(enc))
-        except UnicodeDecodeError: continue
-    return parse(raw.decode('latin-1'))
+    if path.is_symlink() or path.resolve().parent != path.parent.resolve(): raise OSError('outside the import folder')
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, 'O_NONBLOCK', 0))
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode): raise OSError('not a plain file')
+        if st.st_size > limit: raise TooBig('bytes')
+        with os.fdopen(fd, 'rb') as f:
+            fd = None
+            raw = f.read(limit + 1)
+    finally:
+        if fd is not None: os.close(fd)
+    if len(raw) > limit: raise TooBig('bytes')
+    return raw
+
+
+def decoded(raw):
+    if raw[:2] in (b'\xff\xfe', b'\xfe\xff'):
+        try: return raw.decode('utf-16')
+        except UnicodeDecodeError: pass
+    try: return raw.decode('utf-8-sig')
+    except UnicodeDecodeError: return raw.decode('latin-1')
+
+
+def read_file(path, limit=MAX_FILE, max_cards=MAX_CARDS):
+    """(records, bytes read). Raises TooBig for a file over a cap, OSError for one that may not be read."""
+    raw = read_bytes(path, limit)
+    return parse(decoded(raw), max_cards), len(raw)
 
 
 def data_folder(data=None):
@@ -165,21 +255,30 @@ def data_folder(data=None):
 
 def import_folder(data=None, now=None):
     """data/import/*.vcf -> data/contacts.json (written whole; the export files are the source, so a card the user
-    removed from them goes away). Returns counts only."""
+    removed from them goes away). Returns counts only: a file over a cap is `skipped`, a symlink is `rejected`, a UID
+    shared by two names is one of `conflicts`."""
     data = data_folder(data)
-    files = sorted(p for p in (data / 'import').glob('*') if p.suffix.lower() in ('.vcf', '.vcard') and p.is_file())
-    records, failed = [], 0
+    files, rejected = export_files(data)
+    records, failed, skipped, used = [], 0, 0, 0
     for p in files:
-        try: records += read_file(p)
+        try:
+            got, size = read_file(p, min(MAX_FILE, MAX_TOTAL - used))
+            records += got; used += size
+        except TooBig: skipped += 1
         except OSError: failed += 1
-    people = merged(records)
+    people, conflicts = merged(records)
     store = {'version': 1, 'built': time.time() if now is None else now, 'files': len(files), 'people': people}
     out = data / 'contacts.json'
     out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_suffix('.tmp')
-    tmp.write_text(json.dumps(store, ensure_ascii=False, indent=0) + '\n')
-    tmp.chmod(0o600); tmp.replace(out)
-    return dict(stats(store), files=len(files), unreadable=failed)
+    fd, tmp = tempfile.mkstemp(prefix='.contacts-', suffix='.tmp', dir=out.parent)   # 0600 from its first byte
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f: f.write(json.dumps(store, ensure_ascii=False, indent=0) + '\n')
+        os.replace(tmp, out)
+    except BaseException:
+        try: os.unlink(tmp)
+        except OSError: pass
+        raise
+    return dict(stats(store), files=len(files), unreadable=failed, skipped=skipped, rejected=rejected, conflicts=conflicts)
 
 
 def load(data=None):
@@ -189,10 +288,11 @@ def load(data=None):
 
 
 def records(data=None):
-    """The `contacts` slice for entities.build: the stored people as source records."""
+    """The `contacts` slice for entities.build: the stored people as source records. A private card stops here: it
+    stays in data/contacts.json with its flag and reaches no other store, list, chip or card."""
     out = []
     for r in load(data).get('people') or []:
-        if not isinstance(r, dict) or not r.get('name') or not r.get('id'): continue
+        if not isinstance(r, dict) or not r.get('name') or not r.get('id') or r.get('private'): continue
         out.append({'system': SYSTEM, 'id': str(r['id']), 'kind': r.get('kind') if r.get('kind') in ('person', 'org') else 'person',
                     'name': str(r['name']), 'aliases': [a for a in r.get('aliases') or [] if isinstance(a, str)],
                     'handles': {k: [v for v in vs if isinstance(v, str)] for k, vs in (r.get('handles') or {}).items() if isinstance(vs, list)},
@@ -201,10 +301,12 @@ def records(data=None):
 
 
 def stats(store):
-    people = [r for r in store.get('people') or [] if isinstance(r, dict)]
+    every = [r for r in store.get('people') or [] if isinstance(r, dict)]
+    people = [r for r in every if not r.get('private')]
     has = lambda k: sum(1 for r in people if (r.get('handles') or {}).get(k))
     return {'people': sum(1 for r in people if r.get('kind') == 'person'), 'companies': sum(1 for r in people if r.get('kind') == 'org'),
-            'with_email': has('email'), 'with_phone': has('phone'), 'with_company': sum(1 for r in people if r.get('org'))}
+            'with_email': has('email'), 'with_phone': has('phone'), 'with_company': sum(1 for r in people if r.get('org')),
+            'private': len(every) - len(people)}
 
 
 def rebuild(data=None):
@@ -218,8 +320,7 @@ def rebuild(data=None):
 
 if __name__ == '__main__':
     cmd = sys.argv[1:2]
-    if cmd == ['import'] and '--if-any' in sys.argv and not any(
-            p.suffix.lower() in ('.vcf', '.vcard') for p in (data_folder() / 'import').glob('*')):
+    if cmd == ['import'] and '--if-any' in sys.argv and not export_files(data_folder())[0]:
         print('contacts: no export file, the store is left as it is')
     elif cmd == ['import']:
         got = import_folder()

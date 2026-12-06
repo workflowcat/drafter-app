@@ -820,7 +820,7 @@ final class Keys {
             chipTimer?.invalidate(); shownSeq = mine; spot = s
             return
         }
-        if let action = Emoji.offer(s.before) ?? exactSnippet ?? Presets.offer(s.before) ?? MentionAsk.offer(s.before) ?? EmailAsk.offer(s.before) ?? PeopleCards.offer(s.before) ?? snippet ?? Clip.offer(s)
+        if let action = Emoji.offer(s.before) ?? exactSnippet ?? Presets.offer(s.before) ?? MentionAsk.offer(s.before) ?? EmailAsk.offer(s) ?? PeopleCards.offer(s.before) ?? snippet ?? Clip.offer(s)
             ?? Availability.typedOffer(s, context: contextFor(s, refresh: false)) {
             chipTimer?.invalidate(); shownSeq = mine; spot = s
             Ghost.shared.unsure = 0; Ghost.shared.show("", action: action, at: rect)

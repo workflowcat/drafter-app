@@ -176,8 +176,10 @@ enum PersonShare {
 
 /// An address from its start (app/EmailRules.swift): `ana@` or `ana@ex` -> a chip with the whole address; Tab swaps it in.
 enum EmailAsk {
-    static func offer(_ before: String) -> [String: Any]? {
-        guard before.suffix(130).contains("@") else { return nil }
+    static func offer(_ s: Spot) -> [String: Any]? {
+        let before = s.before
+        guard before.suffix(130).contains("@"),
+              EmailRules.allowed(bundle: s.app.bundleIdentifier, skip: Drafter.shared.settings.skip) else { return nil }
         let st = Entities.store
         guard let o = EmailRules.offer(before, in: st) else { return nil }
         return ["id": "email", "chip": EmailRules.chip(o, in: st),   // its own id: the arrows stay the field's (Keys moves a "person" chip)

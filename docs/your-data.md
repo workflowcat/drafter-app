@@ -56,7 +56,8 @@ with open("data/import/slack.jsonl", "w") as f:
 ## Bring in your contacts
 
 Your contacts make names and addresses fast to type: `;ana` lists people, `ana@` offers the whole e-mail address,
-autocorrect leaves their names alone and voice writes them with their capitals.
+autocorrect leaves their names alone and voice writes them with their capitals (Ukrainian names need the thesaurus
+from `scripts/download_thesaurus.py`: a surname that is also an ordinary word keeps its small letter).
 
 1. In Contacts, select the cards (⌘A for all), then File > Export > Export vCard…, and save the file into `data/import/`.
 2. Run the import. It prints counts only:
@@ -69,6 +70,10 @@ Drafter keeps the name, nickname, e-mails, phones, address, company and role of 
 Photos, notes and birthdays are dropped. The nightly job reads the folder again, so a newer export replaces the old
 one; the export files are the source, and a card you take out of them goes away on the next import. Nothing leaves
 the Mac. In the people list, 7 copies one person's card as a text block and a `.vcf` file to share.
+
+A card marked `CLASS:PRIVATE` stays in `data/contacts.json` and goes nowhere else. Only plain files in `data/import/`
+are read: a symlink is rejected, a file over 64 MB or 50,000 cards is skipped, and both are counted in what the import
+prints. Two cards that share an id but not a name are kept as two people.
 
 ## Check what you have
 

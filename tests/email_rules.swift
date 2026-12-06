@@ -16,6 +16,21 @@ struct EmailRulesTest {
         precondition(p("ana@example.test ") == nil && p("ana@ex ample") == nil, "only at the caret")
         precondition(p("first ana@\nsecond") == nil, "only the line with the caret")
         precondition(p("x-ana@") == nil || p("x-ana@")?.local == "x-ana")
+        // never part of a URL, never after a colon or a quote
+        precondition(p("https://host:ana@") == nil && p("open https://ana@ex") == nil && p("ssh://ana@") == nil, "a URL's user part")
+        precondition(p("see https://host.example/(ana@") == nil, "inside a URL's path")
+        precondition(p("mailto:ana@") == nil && p("cc:ana@") == nil && p("user:ana@ex") == nil, "a colon right before the name")
+        precondition(p("\"ana@") == nil && p("x = 'ana@ex") == nil, "an unfinished string")
+        precondition(p("see https://host.example and write to ana@")?.old == "ana@", "a URL earlier on the line is not this token")
+        precondition(p("cc: ana@")?.old == "ana@" && p("to (ana@")?.old == "ana@" && p("a; ana@")?.old == "ana@")
+
+        // --- where the chip may show
+        precondition(EmailRules.allowed(bundle: "com.apple.mail") && EmailRules.allowed(bundle: nil) && EmailRules.allowed(bundle: "com.tinyspeck.slackmacgap"))
+        for b in ["com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "dev.warp.Warp-Stable", "com.microsoft.VSCode",
+                  "com.apple.dt.Xcode", "dev.zed.Zed", "com.openai.codex", "com.jetbrains.intellij", "com.sublimetext.4"] {
+            precondition(!EmailRules.allowed(bundle: b), b)
+        }
+        precondition(!EmailRules.allowed(bundle: "com.example.notes", skip: ["com.example.notes"]), "a skipped app")
 
         // --- the store
         func ent(_ id: String, _ name: String, _ mails: [String], heat: Double = 1, kind: String = "person", aliases: [String] = []) -> Entity {
@@ -39,6 +54,9 @@ struct EmailRulesTest {
         precondition(o("to ana@ex") == EmailOffer(index: 0, old: "ana@ex", address: "ana@example.test", byName: false))
         precondition(o("ana.h@")?.address == nil, "the local part must match up to the @")
         precondition(o("ana.home@")?.address == "ana.home@example.org", "a second address by its own start")
+        precondition(o("ana@")?.address == "ana@example.test" && o("ana@")?.byName == false, "one stored address starts so")
+        precondition(o("ana.h") == nil && o("ana.h@") == nil)
+        precondition(o("an.missing@") == nil)
         precondition(o("ANA@EXAMPLE.T")?.address == "ana@example.test" && o("ANA@EXAMPLE.T")?.old == "ANA@EXAMPLE.T", "case does not matter; what was typed goes")
         precondition(o("ana@example.test") == nil, "a whole address: nothing to offer")
         precondition(o("ana.hidden@") == nil && o("ana.hid@ex") == nil, "never a private record")
@@ -53,13 +71,26 @@ struct EmailRulesTest {
         precondition(o("ганна@")?.address == "hanna@example.test", "the start of a name")
         precondition(o("anatoliy@ex") == nil, "a name works only right after the @")
         precondition(o("bo@") == nil, "no address: no chip")
-        precondition(o("sample@")?.address == "office@sample.example", "Bo has none, the company does")
+        precondition(o("sample@") == nil, "two records carry the name (Bo Sample, Sample Studio): no silent pick")
+        precondition(o("studio@")?.address == "office@sample.example", "the one record with that word")
         precondition(o("zed@") == nil && o("12@") == nil)
-        // two addresses start the same: the warmer person
+        precondition(EmailRules.chip(o("ana@ex")!, in: st) == "Ana Example · ana@example.test")
+
+        // --- several answers: no chip, the `;` list is the place to choose
         st.records.append(ent("p:6", "Ana Second", ["ana@second.example"], heat: 8))
-        precondition(o("ana@")?.address == "ana@second.example", "the warmer of two")
-        precondition(o("ana@e")?.address == "ana@example.test", "one more letter decides")
-        precondition(EmailRules.chip(o("ana@e")!, in: st) == "Ana Example · ana@example.test")
+        st.surfaces["ana"]?.append(EntityHit(index: 7, how: "first"))
+        precondition(o("ana@") == nil, "two people's addresses start so: never the warmer one")
+        precondition(o("ana@e")?.address == "ana@example.test" && o("ana@s")?.address == "ana@second.example", "one more letter decides")
+        st.records.append(ent("p:7", "Mira Twin", ["mira.one@example.test"])); st.records.append(ent("p:8", "Mira Other", ["m.other@example.test"]))
+        precondition(o("mira@") == nil, "two people with the name")
+        precondition(o("twin@")?.address == "mira.one@example.test" && o("mira.one@")?.address == "mira.one@example.test" && o("mira.o@") == nil)
+        st.records.append(ent("p:9", "Olha Both", ["olha@work.example", "olha@home.example"]))
+        precondition(o("olha@") == nil && o("both@") == nil, "one person, two addresses: the typed text has not narrowed to one")
+        precondition(o("olha@w")?.address == "olha@work.example" && o("olha@h")?.address == "olha@home.example")
+        st.records.append(ent("p:10", "Same Mail", ["Shared@example.test"])); st.records.append(ent("o:2", "Same Mail Office", ["shared@example.test"], kind: "org"))
+        precondition(o("shared@")?.address == "Shared@example.test", "one address held twice is still one answer")
+        st.records.append(ent("p:11", "Petro Quiet", [])); st.records.append(ent("p:12", "Petro Loud", ["loud@example.test"]))
+        precondition(o("petro@") == nil, "a namesake with no address still makes it two people")
         print("email_rules: ok")
     }
 }

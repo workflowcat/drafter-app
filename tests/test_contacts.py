@@ -4,6 +4,7 @@ and the voice reader's names. Made-up people in a temporary folder only. No pers
     .venv/bin/python -B tests/test_contacts.py
 """
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -107,6 +108,10 @@ class Stores(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
         self.data = Path(self.tmp.name)
+        thes = self.data / 'thesaurus'; thes.mkdir()
+        (thes / 'th_uk_UA.dat').write_text('UTF-8\nквітка|1\n(ім.)|цвіт\nзразок|1\n|взірець\n')
+        old = os.environ.get('DRAFTER_THESAURUS'); os.environ['DRAFTER_THESAURUS'] = str(thes)
+        self.addCleanup(lambda: os.environ.pop('DRAFTER_THESAURUS') if old is None else os.environ.__setitem__('DRAFTER_THESAURUS', old))
         (self.data / 'import').mkdir()
         (self.data / 'import' / 'all.vcf').write_text(VCF)
         (self.data / 'import' / 'again.VCF').write_text(VCF.split('END:VCARD')[0].replace('ana@example.test', 'ana.second@example.test') + 'END:VCARD\n')
@@ -114,7 +119,8 @@ class Stores(unittest.TestCase):
         self.counts = contacts.import_folder(self.data, now=1)
 
     def test_import_counts_and_merge(self):
-        self.assertEqual(self.counts, {'people': 3, 'companies': 1, 'with_email': 2, 'with_phone': 3, 'with_company': 1, 'files': 2, 'unreadable': 0})
+        self.assertEqual(self.counts, {'people': 3, 'companies': 1, 'with_email': 2, 'with_phone': 3, 'with_company': 1, 'private': 0,
+                                       'files': 2, 'unreadable': 0, 'skipped': 0, 'rejected': 0, 'conflicts': 0})
         ana = next(r for r in contacts.load(self.data)['people'] if r['name'] == 'Ana Example')
         self.assertEqual(ana['handles']['email'], ['ana.second@example.test', 'Ana.Home@example.test', 'ana@example.test'], 'one card from two files')
         self.assertEqual((self.data / 'contacts.json').stat().st_mode & 0o777, 0o600)
@@ -152,12 +158,12 @@ class Stores(unittest.TestCase):
         known = set((self.data / 'known-words.txt').read_text().split())
         for w in ('Ana', 'Example', 'Anchik', 'Тарас', 'Зразок', 'Тараса', 'Тарасові', 'Олена', 'Квітка', 'Олені'):
             self.assertIn(w, known, w)
-        self.assertEqual(sorted(store['snap']), ['Зразок', 'Квітка', 'Олена', 'Тарас'], 'never an ordinary word ("example")')
+        self.assertEqual(sorted(store['snap']), ['Олена', 'Тарас'], 'never an ordinary word: "example", "квітка", "зразок"')
         voice_names._CACHE.update(mtime=None)
         terms, _ = voice_names.load_vocab(self.data)
         for w in store['snap']: self.assertIn(w, terms)
         self.assertEqual(voice_names.snap_text('write to тарас зразок and ana example today', terms, fuzzy=False),
-                         'write to Тарас Зразок and ana example today')
+                         'write to Тарас зразок and ana example today', 'the noun keeps its small letter')
 
     def test_snap_leaves_ordinary_words(self):
         store = {'entries': [
@@ -166,7 +172,152 @@ class Stores(unittest.TestCase):
             {'kind': 'person', 'latin': 'Hidden Sentinel', 'uk': '', 'hidden': True},
             {'kind': 'person', 'latin': 'Taras Zrazok', 'uk': 'Тарас Взірець', 'auto': ['latin']},
             {'kind': 'project', 'latin': 'Bramblix', 'uk': ''}]}
-        self.assertEqual(names.voice_snap(store, ordinary={'grant', 'harbor'}), ['Зразок', 'Тарас', 'Взірець'])
+        self.assertEqual(names.voice_snap(store, ordinary={'grant', 'harbor'}, uk=set()), ['Зразок', 'Тарас', 'Взірець'])
+        self.assertEqual(names.voice_snap(store, ordinary={'grant', 'harbor'}, uk={'зразок', 'взірець'}), ['Тарас'],
+                         'a surname that is a Ukrainian noun is never snapped')
+        self.assertEqual(names.voice_snap(store, ordinary={'grant'}, uk=None), ['Harbor'], 'no Ukrainian list: no Cyrillic word')
+
+    def test_no_thesaurus_file(self):
+        os.environ['DRAFTER_THESAURUS'] = str(self.data / 'nowhere')
+        self.assertIsNone(names._uk_words())
+        os.environ['DRAFTER_THESAURUS'] = str(self.data / 'thesaurus')
+        self.assertEqual(names._uk_words(), {'квітка', 'зразок'})
+
+
+
+def vcard(name, *lines):
+    family, _, given = name.partition(' ')
+    return '\n'.join(['BEGIN:VCARD', 'VERSION:3.0', f'N:{family};{given};;;', f'FN:{given} {family}'.strip(), *lines, 'END:VCARD']) + '\n'
+
+
+class Review(unittest.TestCase):
+    """What the outside review asked for: private cards, links out of the folder, a shared UID, the temporary file, caps."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.data = self.root / 'data'
+        (self.data / 'import').mkdir(parents=True)
+
+    def put(self, name, text): (self.data / 'import' / name).write_text(text)
+
+    def test_a_private_card_stops_at_the_store(self):
+        self.put('a.vcf', vcard('Secretov Pavlo', 'CLASS:PRIVATE', 'EMAIL:pavlo@example.test')
+                 + vcard('Hushko Mira', 'class:confidential', 'TEL:+380 50 000 0002') + vcard('Openko Ana', 'CLASS:PUBLIC', 'EMAIL:ana@example.test'))
+        got = contacts.import_folder(self.data, now=1)
+        self.assertEqual((got['people'], got['private'], got['with_email']), (1, 2, 1))
+        stored = {r['name']: r.get('private', False) for r in contacts.load(self.data)['people']}
+        self.assertEqual(stored, {'Pavlo Secretov': True, 'Mira Hushko': True, 'Ana Openko': False}, 'the flag is kept')
+        self.assertEqual([r['name'] for r in contacts.records(self.data)], ['Ana Openko'])
+        store = entities.build(data=self.data, now=1794000000, ordinary=set())
+        n = names.build(self.data)
+        everything = (json.dumps(store, ensure_ascii=False) + json.dumps(n, ensure_ascii=False) + (self.data / 'known-words.txt').read_text()).casefold()
+        for w in ('secretov', 'pavlo', 'hushko', 'mira', '0002'): self.assertNotIn(w, everything, w)
+        self.assertIn('openko', everything)
+
+    def test_private_wins_when_two_files_hold_the_card(self):
+        self.put('a.vcf', vcard('Secretov Pavlo', 'UID:u1', 'EMAIL:pavlo@example.test'))
+        self.put('b.vcf', vcard('Secretov Pavlo', 'UID:u1', 'CLASS:PRIVATE'))
+        self.assertEqual(contacts.import_folder(self.data, now=1)['private'], 1)
+        self.assertEqual(contacts.records(self.data), [])
+
+    def test_links_out_of_the_folder_are_not_read(self):
+        outside = self.root / 'outside'; outside.mkdir()
+        (outside / 'far.vcf').write_text(vcard('Farko Olha', 'EMAIL:olha@example.test'))
+        os.symlink(outside / 'far.vcf', self.data / 'import' / 'link.vcf')
+        os.symlink(outside, self.data / 'import' / 'folder.vcf')
+        (self.data / 'import' / 'dir.vcf').mkdir()
+        self.put('real.vcf', vcard('Nearko Ivan', 'EMAIL:ivan@example.test'))
+        got = contacts.import_folder(self.data, now=1)
+        self.assertEqual((got['files'], got['rejected'], got['people']), (1, 3, 1))
+        self.assertEqual([r['name'] for r in contacts.load(self.data)['people']], ['Ivan Nearko'])
+        with self.assertRaises(OSError): contacts.read_bytes(self.data / 'import' / 'link.vcf')
+
+    def test_a_linked_import_folder_is_not_read(self):
+        outside = self.root / 'outside'; outside.mkdir()
+        (outside / 'far.vcf').write_text(vcard('Farko Olha', 'EMAIL:olha@example.test'))
+        (self.data / 'import').rmdir()
+        os.symlink(outside, self.data / 'import')
+        got = contacts.import_folder(self.data, now=1)
+        self.assertEqual((got['files'], got['rejected'], got['people']), (0, 1, 0))
+
+    def test_a_shared_uid_with_another_name_stays_apart(self):
+        self.put('a.vcf', vcard('Goodko Ana', 'UID:same', 'EMAIL:ana@example.test', 'TEL:+380 44 555 0100'))
+        self.put('b.vcf', vcard('Badko Borys', 'UID:same', 'EMAIL:borys@example.test') + vcard('Goodko Ana', 'UID:same', 'EMAIL:ana.two@example.test'))
+        got = contacts.import_folder(self.data, now=1)
+        self.assertEqual((got['people'], got['conflicts']), (2, 1))
+        by = {r['name']: r for r in contacts.load(self.data)['people']}
+        self.assertEqual(by['Ana Goodko']['handles'], {'email': ['ana@example.test', 'ana.two@example.test'], 'phone': ['+380 44 555 0100']})
+        self.assertEqual(by['Borys Badko']['handles'], {'email': ['borys@example.test']}, 'no one else\'s address or phone')
+        self.assertNotEqual(by['Ana Goodko']['id'], by['Borys Badko']['id'])
+        again = contacts.merged(contacts.parse(vcard('Badko Borys', 'UID:same')) + contacts.parse(vcard('Goodko Ana', 'UID:same')))[0]
+        self.assertEqual({r['name']: r['id'] for r in again}, {n: r['id'] for n, r in by.items()}, 'the ids do not depend on the order')
+
+    def test_the_store_is_private_from_its_first_byte(self):
+        self.put('a.vcf', vcard('Nearko Ivan', 'EMAIL:ivan@example.test'))
+        seen = []
+        real = os.replace
+        def replace(src, dst):
+            seen.append((Path(src).name, Path(src).parent, os.stat(src).st_mode & 0o777)); real(src, dst)
+        contacts.os.replace = replace; self.addCleanup(setattr, contacts.os, 'replace', real)
+        old = os.umask(0); self.addCleanup(os.umask, old)
+        contacts.import_folder(self.data, now=1)
+        (name, folder, mode), = seen
+        self.assertEqual((folder, mode), (self.data, 0o600))
+        self.assertNotEqual(name, 'contacts.tmp', 'not a name that can be guessed')
+        self.assertEqual(sorted(p.name for p in self.data.iterdir()), ['contacts.json', 'import'], 'nothing left behind')
+        self.assertEqual((self.data / 'contacts.json').stat().st_mode & 0o777, 0o600)
+
+    def test_a_failed_write_leaves_no_temporary_file(self):
+        self.put('a.vcf', vcard('Nearko Ivan', 'EMAIL:ivan@example.test'))
+        real = os.replace
+        def boom(src, dst): raise OSError('disk')
+        contacts.os.replace = boom; self.addCleanup(setattr, contacts.os, 'replace', real)
+        with self.assertRaises(OSError): contacts.import_folder(self.data, now=1)
+        self.assertEqual([p.name for p in self.data.iterdir()], ['import'])
+
+    def test_dropped_properties_are_never_joined(self):
+        photo = 'PHOTO;ENCODING=b;TYPE=JPEG:' + 'A' * 70 + '\n' + ''.join(' ' + 'B' * 74 + '\n' for _ in range(20000))
+        text = 'BEGIN:VCARD\nN:Bigko;Ana;;;\n' + photo + 'LOGO:' + 'C' * 300000 + '\nSOUND:x\n y\nKEY:z\nEMAIL:ana@example.test\nEND:VCARD\n'
+        lines = list(contacts.unfold(text))
+        self.assertEqual(lines, ['BEGIN:VCARD', 'N:Bigko;Ana;;;', 'EMAIL:ana@example.test', 'END:VCARD'])
+        self.assertEqual(contacts.parse(text)[0]['handles'], {'email': ['ana@example.test']})
+
+    def test_a_dropped_value_cannot_pose_as_a_property(self):
+        text = ('BEGIN:VCARD\nN:Bigko;Ana;;;\nNOTE;ENCODING=QUOTED-PRINTABLE:first=\nEMAIL:planted@example.test=\nTEL:+380 44 555 0199\n'
+                'EMAIL:ana@example.test\nEND:VCARD\n')
+        self.assertEqual(contacts.parse(text)[0]['handles'], {'email': ['ana@example.test']}, 'the soft lines of a note are the note')
+
+    def test_an_endless_line_is_dropped(self):
+        long = 'NICKNAME:' + 'n' * 100 + '\n' + ''.join(' ' + 'n' * 70 + '\n' for _ in range(200))   # 14 100 characters
+        text = 'BEGIN:VCARD\nN:Longko;Ana;;;\n' + long + 'EMAIL:ana@example.test\nEND:VCARD\n'
+        r, = contacts.parse(text)
+        self.assertEqual((r['aliases'], r['handles']), ([], {'email': ['ana@example.test']}))
+        many = 'BEGIN:VCARD\nN:Manyko;Ana;;;\n' + ''.join(f'EMAIL:a{i}@example.test\n' for i in range(1000)) + 'END:VCARD\n'
+        self.assertEqual(len(contacts.parse(many)[0]['handles']['email']), contacts.MAX_CARD_LINES - 1)
+
+    def test_a_file_over_a_cap_is_skipped_and_counted(self):
+        self.put('ok.vcf', vcard('Nearko Ivan', 'EMAIL:ivan@example.test'))
+        self.put('many.vcf', ''.join(vcard(f'Manyko Person{i}') for i in range(6)))
+        self.put('wide.vcf', vcard('Wideko Olha', 'EMAIL:olha@example.test') + 'X' * 5000)
+        caps = (contacts.MAX_FILE, contacts.MAX_TOTAL)
+        self.addCleanup(lambda: [setattr(contacts, k, v) for k, v in zip(('MAX_FILE', 'MAX_TOTAL'), caps)])
+        with self.assertRaises(contacts.TooBig): contacts.parse((self.data / 'import' / 'many.vcf').read_text(), max_cards=5)
+        with self.assertRaises(contacts.TooBig): contacts.read_bytes(self.data / 'import' / 'wide.vcf', limit=4096)
+        contacts.MAX_FILE = 4096
+        got = contacts.import_folder(self.data, now=1)
+        self.assertEqual((got['files'], got['skipped'], got['unreadable'], got['people']), (3, 1, 0, 7))
+        contacts.MAX_FILE, contacts.MAX_TOTAL = caps[0], (self.data / 'import' / 'many.vcf').stat().st_size + 10   # the first file takes the budget
+        got = contacts.import_folder(self.data, now=1)
+        self.assertEqual((got['skipped'], got['people']), (2, 6))
+
+    def test_a_big_file_parses_in_one_pass(self):
+        import time
+        photo = 'PHOTO;ENCODING=b:' + 'A' * 60 + '\n' + ''.join(' ' + 'B' * 74 + '\n' for _ in range(120000))   # 9 MB of folded lines
+        t0 = time.perf_counter()
+        r, = contacts.parse('BEGIN:VCARD\nN:Bigko;Ana;;;\n' + photo + 'END:VCARD\n')
+        self.assertEqual(r['name'], 'Ana Bigko')
+        self.assertLess(time.perf_counter() - t0, 5)
 
 
 if __name__ == '__main__':
