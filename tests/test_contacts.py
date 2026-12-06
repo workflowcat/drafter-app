@@ -120,7 +120,7 @@ class Stores(unittest.TestCase):
 
     def test_import_counts_and_merge(self):
         self.assertEqual(self.counts, {'people': 3, 'companies': 1, 'with_email': 2, 'with_phone': 3, 'with_company': 1, 'private': 0,
-                                       'files': 2, 'unreadable': 0, 'skipped': 0, 'rejected': 0, 'conflicts': 0})
+                                       'files': 2, 'unreadable': 0, 'skipped': 0, 'rejected': 0, 'conflicts': 0, 'overflow': 0})
         ana = next(r for r in contacts.load(self.data)['people'] if r['name'] == 'Ana Example')
         self.assertEqual(ana['handles']['email'], ['ana.second@example.test', 'Ana.Home@example.test', 'ana@example.test'], 'one card from two files')
         self.assertEqual((self.data / 'contacts.json').stat().st_mode & 0o777, 0o600)
@@ -176,6 +176,26 @@ class Stores(unittest.TestCase):
         self.assertEqual(names.voice_snap(store, ordinary={'grant', 'harbor'}, uk={'зразок', 'взірець'}), ['Тарас'],
                          'a surname that is a Ukrainian noun is never snapped')
         self.assertEqual(names.voice_snap(store, ordinary={'grant'}, uk=None), ['Harbor'], 'no Ukrainian list: no Cyrillic word')
+
+    def test_a_hint_is_not_a_snap_term(self):
+        used = {'lines': 3}
+        store = {'entries': [
+            {'kind': 'person', 'latin': '', 'uk': 'Квітка', 'common': [], 'context': used},        # a name that is a noun
+            {'kind': 'project', 'latin': 'Bramblix', 'uk': '', 'common': [], 'context': used},
+            {'kind': 'project', 'latin': 'Harbor', 'uk': '', 'common': [], 'context': used},         # an ordinary English word
+            {'kind': 'company', 'latin': 'Sample Studio', 'uk': '', 'common': [], 'context': used},  # two words: a hint only
+            {'kind': 'person', 'latin': 'Mila Quillon', 'uk': '', 'common': []}]}
+        self.assertEqual(names.voice_hint(store), ['Квітка', 'Bramblix', 'Harbor', 'Sample Studio'])
+        snap = names.voice_snap(store, ordinary={'harbor'}, uk={'квітка'})
+        self.assertEqual(snap, ['Bramblix', 'Quillon'], 'the guard covers every term, a hint too')
+        (self.data / 'names.json').write_text(json.dumps({'voice': names.voice_hint(store), 'snap': snap}, ensure_ascii=False))
+        voice_names._CACHE.update(mtime=None)
+        terms, _ = voice_names.load_vocab(self.data)
+        self.assertEqual(terms, snap, 'the reader takes its names from `snap` alone')
+        self.assertEqual(voice_names.snap_text('квітка на столі, bramblix in the harbor', terms, fuzzy=False), 'квітка на столі, Bramblix in the harbor')
+        (self.data / 'names.json').write_text(json.dumps({'voice': ['Квітка', 'Bramblix']}, ensure_ascii=False))   # a store from before `snap`
+        voice_names._CACHE.update(mtime=None)
+        self.assertEqual(voice_names.load_vocab(self.data)[0], [], 'no unguarded fallback')
 
     def test_no_thesaurus_file(self):
         os.environ['DRAFTER_THESAURUS'] = str(self.data / 'nowhere')
@@ -294,7 +314,52 @@ class Review(unittest.TestCase):
         r, = contacts.parse(text)
         self.assertEqual((r['aliases'], r['handles']), ([], {'email': ['ana@example.test']}))
         many = 'BEGIN:VCARD\nN:Manyko;Ana;;;\n' + ''.join(f'EMAIL:a{i}@example.test\n' for i in range(1000)) + 'END:VCARD\n'
-        self.assertEqual(len(contacts.parse(many)[0]['handles']['email']), contacts.MAX_CARD_LINES - 1)
+        counts = {}
+        self.assertEqual(contacts.parse(many + vcard('Nearko Ivan'), counts=counts)[0]['name'], 'Ivan Nearko', 'the next card is read')
+        self.assertEqual(counts, {'overflow': 1}, 'a card over the cap is dropped whole and counted')
+
+    def test_private_is_never_lost(self):
+        filler = [f'EMAIL:a{i}@example.test' for i in range(contacts.MAX_CARD_LINES + 50)]
+        self.put('a.vcf', vcard('Secretov Pavlo', *filler, 'CLASS:PRIVATE') + vcard('Hushko Mira', 'CLASS:PRIVATE', 'CLASS:PUBLIC', 'EMAIL:mira@example.test')
+                 + vcard('Openko Ana', 'CLASS:PUBLIC', 'CLASS:CONFIDENTIAL', 'CLASS:PUBLIC'))
+        got = contacts.import_folder(self.data, now=1)
+        self.assertEqual((got['people'], got['private'], got['overflow']), (0, 2, 1), 'a later CLASS:PUBLIC does not clear the flag')
+        self.assertNotIn('Secretov', (self.data / 'contacts.json').read_text(), 'the card past the cap is not kept at all')
+        self.assertEqual(contacts.records(self.data), [])
+
+    def test_the_folder_is_held_open_not_looked_up_again(self):
+        outside = self.root / 'outside'; outside.mkdir()
+        (outside / 'a.vcf').write_text(vcard('Farko Olha', 'EMAIL:olha@example.test'))
+        self.put('a.vcf', vcard('Nearko Ivan', 'EMAIL:ivan@example.test'))
+        real = contacts.listing
+        def swap(folder):       # the folder becomes a link right after it was opened
+            got = real(folder)
+            (self.data / 'import').rename(self.data / 'was'); os.symlink(outside, self.data / 'import')
+            return got
+        contacts.listing = swap; self.addCleanup(setattr, contacts, 'listing', real)
+        self.assertEqual(contacts.import_folder(self.data, now=1)['people'], 1)
+        self.assertEqual([r['name'] for r in contacts.load(self.data)['people']], ['Ivan Nearko'], 'the file of the folder that was opened')
+        with self.assertRaises(OSError): contacts.open_folder(self.data)
+
+    def test_bytes_are_charged_when_read(self):
+        self.put('a.vcf', ''.join(vcard(f'Manyko Person{i}') for i in range(6)))    # over the card cap: read, then refused
+        self.put('b.vcf', vcard('Nearko Ivan', 'EMAIL:ivan@example.test'))
+        caps = (contacts.MAX_CARDS, contacts.MAX_TOTAL)
+        self.addCleanup(lambda: [setattr(contacts, k, v) for k, v in zip(('MAX_CARDS', 'MAX_TOTAL'), caps)])
+        contacts.MAX_CARDS, contacts.MAX_TOTAL = 5, (self.data / 'import' / 'a.vcf').stat().st_size + 10
+        got = contacts.import_folder(self.data, now=1)
+        self.assertEqual((got['skipped'], got['people']), (2, 0), 'the refused file used the budget')
+
+    def test_many_copies_of_one_card_merge_in_linear_time(self):
+        import time
+        recs = [{'system': 'contacts', 'id': 'same', 'kind': 'person', 'name': 'Ana Manyko', 'aliases': [f'Alias{i}'],
+                 'handles': {'email': [f'a{i}@example.test']}, 'org': '', 'role': '', 'facts': [], 'links': []} for i in range(50000)]
+        t0 = time.perf_counter()
+        people, conflicts = contacts.merged(recs)
+        self.assertLess(time.perf_counter() - t0, 5)
+        self.assertEqual((len(people), conflicts, len(people[0]['handles']['email']), len(people[0]['aliases'])), (1, 0, 50000, 50000))
+        self.assertEqual(people[0]['handles']['email'][:2], ['a0@example.test', 'a1@example.test'], 'the order is kept')
+        self.assertEqual(recs[0]['handles']['email'], ['a0@example.test'], 'the input is not changed')
 
     def test_a_file_over_a_cap_is_skipped_and_counted(self):
         self.put('ok.vcf', vcard('Nearko Ivan', 'EMAIL:ivan@example.test'))

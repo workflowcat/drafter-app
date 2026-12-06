@@ -6,7 +6,7 @@
 // Only a single answer is offered: one person, one address. When what was typed fits several people, or several
 // addresses of one person, there is no chip; the `;` people list is where the user chooses.
 // Tab swaps what was typed for the address. Never a private record, never while the token already is a whole address,
-// never inside a URL (`https://host:ana@`, `mailto:ana@`) or right after a quote, never in a terminal, a code editor,
+// never inside a URL (`https://host:ana@`, `mailto:a@example.test,ana@`) or right after a quote of any kind, never in a terminal, a code editor,
 // a coding agent's app or a skipped app.
 // Tests: tests/email_rules.swift.
 import Foundation
@@ -25,9 +25,9 @@ struct EmailOffer: Equatable {
 }
 
 enum EmailRules {
-    // the token starts the line or follows a space or one of ( [ < « , ; and never a quote or a colon: an unfinished
-    // string in code and `user:password@host` are not a person being written to
-    private static let rx = try! NSRegularExpression(pattern: #"(?:^|[\s(\[<«,;])(([\p{L}\p{N}][\p{L}\p{N}._%+'’ʼ-]{1,63})@([A-Za-z0-9.-]{0,60}))$"#)
+    // the token starts the line or follows a space or one of ( [ < , ; and never a quote of any kind (" ' « „ “) or a
+    // colon: an unfinished string and `user:password@host` are not a person being written to
+    private static let rx = try! NSRegularExpression(pattern: #"(?:^|[\s(\[<,;])(([\p{L}\p{N}][\p{L}\p{N}._%+'’ʼ-]{1,63})@([A-Za-z0-9.-]{0,60}))$"#)
     /// Terminals, code editors and coding agents' apps (RefRules) and the other editors and terminals the app knows by
     /// name: text there is code or a command, where `name@` is a login, a remote or a decorator.
     static let codeApps: Set<String> = Set(RefRules.terminals + RefRules.agentApps + [
@@ -44,9 +44,10 @@ enum EmailRules {
         let line = before.components(separatedBy: "\n").last ?? ""
         guard line.contains("@"), let m = rx.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
               let tok = Range(m.range(at: 1), in: line), let l = Range(m.range(at: 2), in: line), let d = Range(m.range(at: 3), in: line) else { return nil }
-        // part of a URL: `//` anywhere in the run of characters the token ends (https://host/(ana@, ssh://ana@)
+        // part of a URL: `//` or a scheme's colon anywhere in the run of characters the token ends (https://host/(ana@,
+        // ssh://ana@, mailto:first@example.test,ana@)
         let run = line[..<tok.lowerBound].split(omittingEmptySubsequences: false, whereSeparator: { $0.isWhitespace }).last ?? ""
-        if run.contains("//") { return nil }
+        if run.contains("//") || run.contains(":") { return nil }
         return EmailTyped(old: String(line[tok]), local: String(line[l]), domain: String(line[d]))
     }
 
@@ -60,14 +61,15 @@ enum EmailRules {
     static func offer(_ before: String, in store: EntityStore) -> EmailOffer? {
         guard let t = parse(before) else { return nil }
         let typed = t.old.lowercased()
-        // 1. the start of a stored address: every address that starts so must be the same one
+        // 1. the start of a stored address: one record and one address of it, or nothing (an address two records
+        //    share has two owners, and the chip would name only one)
         var found: (Int, String)? = nil
         for (i, e) in store.records.enumerated() where usable(e) {
             for a in emails(e) {
                 let low = a.lowercased()
                 if low == typed { return nil }
                 guard low.hasPrefix(typed) else { continue }
-                if let f = found, f.1.lowercased() != low { return nil }
+                if let f = found, f.0 != i || f.1.lowercased() != low { return nil }
                 if found == nil { found = (i, a) }
             }
         }

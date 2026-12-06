@@ -156,11 +156,14 @@ enum PersonShare {
         guard PersonCardRules.has(e), let text = PersonCardRules.text(e), let card = PersonCardRules.vcard(e) else {
             Pill.shared.flash("\(e.name): nothing to share"); return false
         }
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("drafter-cards", isDirectory: true)
-        let url = dir.appendingPathComponent(PersonCardRules.fileName(e))
+        // a private folder of its own for every copy, the readable name inside: namesakes never overwrite each other
+        let place = PersonCardRules.place(e, token: UUID().uuidString)
+        let dir = place.dropLast().reduce(FileManager.default.temporaryDirectory) { $0.appendingPathComponent($1, isDirectory: true) }
+        let url = dir.appendingPathComponent(place[place.count - 1])
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            try Data(card.utf8).write(to: url, options: .atomic)
+            try Data(card.utf8).write(to: url, options: .withoutOverwriting)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         } catch { Pill.shared.flash("Card not saved"); return false }
         let pb = NSPasteboard.general
         pb.clearContents()

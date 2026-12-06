@@ -16,8 +16,8 @@ Inputs (all in data/, all optional; a missing one gives fewer entries, never an 
 Derived (each written whole, in place):
 - known-words.txt: every name token and form, for autocorrect (was written by know.py; a superset of it).
 - words.json `terms` order and `heard`: through dictionary.save (the shape engine/voice.py reads).
-- `snap` in names.json: people's name words that are ordinary words in neither language, for the voice reader's case
-  fix (engine/voice_names.py).
+- `snap` in names.json: the voice reader's whole case-fix vocabulary (engine/voice_names.py): one-word hints and
+  people's name words that are ordinary words in neither language. `voice` is Whisper's glossary only.
 Readers: engine/words.py (finisher and booster through `Pack`), engine/voice.py (Whisper hint), app/Names.swift.
 
 Private: entities marked private never enter. Nothing here leaves the Mac.
@@ -466,7 +466,7 @@ def voice_hint(store, n=VOICE_TERMS):
     """Whisper's glossary: the names the user uses most, as spelled (never a guessed transliteration or an ordinary word)."""
     out = []
     for e in store.get('entries', []):
-        if e.get('hidden') or (e.get('card') and not e['context']['lines']) or not e['context']['lines']: continue
+        if e.get('hidden') or not (e.get('context') or {}).get('lines'): continue
         add_unique(out, [e[f] for f in ('latin', 'uk') if e.get(f) and f not in e.get('auto', []) and len(e[f]) >= 3
                          and not set(fold(w) for w in toks(e[f])) <= set(e.get('common', []))])
         if len(out) >= n: break
@@ -511,25 +511,30 @@ def _uk_words():
 
 
 def voice_snap(store, n=SNAP_MAX, ordinary=None, uk='auto'):
-    """Every person's name words as spelled, for the voice reader's case fix (engine/voice_names.py: a name said in
-    lower case gets its capital). Wider than the Whisper hint: all people, used or not, so an imported contact is
-    covered from the first take. Only whole-name words of 5+ letters, never a case form, a guessed spelling or a word
-    that is ordinary in either language: a surname that is also a common noun must not put a capital on the noun.
-    English words are checked against the system word list, Ukrainian ones against the thesaurus headwords (`uk`);
-    with no Ukrainian list on this Mac (uk=None) no Cyrillic word is snapped at all."""
+    """The whole vocabulary of the voice reader's case fix (engine/voice_names.py: a word said in lower case gets the
+    spelling here), and the only names it reads: the one-word Whisper hints (voice_hint) and every person's name words,
+    used or not, so an imported contact is covered from the first take. One guard for every term, whatever it came
+    from: 5+ letters, a capital, never a case form, a guessed spelling or a word that is ordinary in either language,
+    so a name that is also a common noun never puts a capital on the noun. English words are checked against the
+    system word list, Ukrainian ones against the thesaurus headwords (`uk`); with no Ukrainian list on this Mac
+    (uk=None) no Cyrillic word is snapped at all."""
     ordinary = _dict_words() if ordinary is None else ordinary
     if uk == 'auto': uk = _uk_words()
     out, seen = [], set()
+
+    def take(w, common=()):
+        k = fold(w)
+        if len(w) < 5 or not w[:1].isupper() or k in seen or k in common or k in ordinary or k in WORD_NAMES: return
+        if CYRILLIC.search(k) and (uk is None or k in uk): return
+        seen.add(k); out.append(w)
+
+    for t in voice_hint(store):
+        if len(toks(t)) == 1 and ' ' not in t: take(t)
     for e in store.get('entries', []):
         if e.get('hidden') or e.get('kind') != 'person': continue
-        common = set(e.get('common', []))
         for f in ('latin', 'uk'):
             if not e.get(f) or f in e.get('auto', []): continue
-            for w in toks(e[f]):
-                k = fold(w)
-                if len(w) < 5 or not w[:1].isupper() or k in seen or k in common or k in ordinary or k in WORD_NAMES: continue
-                if CYRILLIC.search(k) and (uk is None or k in uk): continue
-                seen.add(k); out.append(w)
+            for w in toks(e[f]): take(w, set(e.get('common', [])))
         if len(out) >= n: break
     return out[:n]
 

@@ -133,7 +133,7 @@ def card(lines):
             if a and a not in addresses: addresses.append(a)
         elif name == 'UID': uid = one(value)
         elif name == 'X-ABSHOWAS': company = value.strip().upper() == 'COMPANY'
-        elif name == 'CLASS': private = value.strip().upper() in ('PRIVATE', 'CONFIDENTIAL')
+        elif name == 'CLASS': private = private or value.strip().upper() in ('PRIVATE', 'CONFIDENTIAL')   # once private, private
     given = ' '.join(x for x in ((n[1:2] or ['']) + (n[0:1] or [''])) if x)   # N is family;given;…
     name = given or fn
     kind = 'person'
@@ -151,22 +151,28 @@ def card(lines):
     return rec
 
 
-def parse(text, max_cards=MAX_CARDS):
-    """Every VCARD of a file's text, as source records. Broken cards are skipped; more than max_cards raises TooBig."""
-    out, cur, n = [], None, 0
+def parse(text, max_cards=MAX_CARDS, counts=None):
+    """Every VCARD of a file's text, as source records. Broken cards are skipped; a card with more than MAX_CARD_LINES
+    read properties is dropped whole and counted in counts['overflow'] (a flag past the cap must not be lost); more
+    than max_cards raises TooBig."""
+    out, cur, n, over = [], None, 0, False
     for line in unfold(text):
         u = line.strip().upper()
         if u == 'BEGIN:VCARD':
             n += 1
             if n > max_cards: raise TooBig('cards')
-            cur = []
+            cur, over = [], False
         elif u == 'END:VCARD':
-            if cur is not None:
+            if over:
+                if counts is not None: counts['overflow'] = counts.get('overflow', 0) + 1
+            elif cur is not None:
                 try: rec = card(cur)
                 except Exception: rec = None
                 if rec: out.append(rec)
-            cur = None
-        elif cur is not None and len(cur) < MAX_CARD_LINES: cur.append(line)
+            cur, over = None, False
+        elif cur is not None and not over:
+            if len(cur) >= MAX_CARD_LINES: over, cur = True, []
+            else: cur.append(line)
     return out
 
 
@@ -179,7 +185,7 @@ def merged(records):
     kept apart, each under an id of its own, and the UID is counted as a conflict."""
     groups = {}
     for r in records: groups.setdefault(r['id'], []).append(r)
-    by, conflicts = {}, 0
+    by, seen, conflicts = {}, {}, 0
     for gid, group in groups.items():
         apart = len({name_key(r) for r in group}) > 1
         conflicts += apart
@@ -187,39 +193,55 @@ def merged(records):
             rid = hashlib.sha1((gid + '|' + name_key(r)).encode()).hexdigest()[:12] if apart else gid
             m = by.get(rid)
             if m is None:
-                by[rid] = dict(r, id=rid, aliases=list(r['aliases']), handles={k: list(v) for k, v in r['handles'].items()})
-                continue
-            for k, vs in r['handles'].items():
-                have = m['handles'].setdefault(k, [])
-                have += [v for v in vs if v not in have]
-            m['aliases'] += [a for a in r['aliases'] if a not in m['aliases']]
+                m = by[rid] = dict(r, id=rid, aliases=[], handles={})
+                seen[rid] = {}
+            had = seen[rid]            # a set beside each ordered list: one lookup a value, however many copies
+            for k, vs in list(r['handles'].items()) + [('aliases', r['aliases'])]:
+                have = m['aliases'] if k == 'aliases' else m['handles'].setdefault(k, [])
+                known = had.setdefault(k, set())
+                for v in vs:
+                    if v not in known: known.add(v); have.append(v)
             m['org'] = m['org'] or r['org']; m['role'] = m['role'] or r['role']
             if r.get('private'): m['private'] = True
     return sorted(by.values(), key=lambda r: (r['kind'], fold(r['name']), r['id'])), conflicts
 
 
+READ = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, 'O_CLOEXEC', 0)
+
+
+def open_folder(data):
+    """A descriptor of data/import/ itself, never of what a link there points to. Every file is then listed and opened
+    relative to it, so swapping the folder for a link later changes nothing. OSError when it is a link or not there."""
+    return os.open(Path(data) / 'import', READ | getattr(os, 'O_DIRECTORY', 0))
+
+
+def listing(folder):
+    """(names, rejected) of an open import folder: its vCard files by name; a symlink and anything that is not a
+    plain file are rejected and counted."""
+    names, rejected = [], 0
+    with os.scandir(folder) as it:
+        for e in it:
+            if Path(e.name).suffix.lower() not in SUFFIXES: continue
+            if e.is_symlink() or not e.is_file(follow_symlinks=False): rejected += 1
+            else: names.append(e.name)
+    return sorted(names), rejected
+
+
 def export_files(data):
-    """(files, rejected): the vCard files of data/import/ itself. A symlink (the folder or a file) and anything that
-    is not a plain file are rejected and counted, so nothing outside the folder is ever read."""
+    """(files, rejected): the vCard files of data/import/ itself. A linked folder is one rejection and no files."""
     imp = Path(data) / 'import'
-    if imp.is_symlink(): return [], 1
-    files, rejected = [], 0
-    try:
-        with os.scandir(imp) as it:
-            for e in it:
-                if Path(e.name).suffix.lower() not in SUFFIXES: continue
-                if e.is_symlink() or not e.is_file(follow_symlinks=False): rejected += 1
-                else: files.append(Path(e.path))
-    except OSError: return [], rejected
-    return sorted(files), rejected
+    try: folder = open_folder(data)
+    except OSError: return [], (1 if imp.is_symlink() else 0)
+    try: names, rejected = listing(folder)
+    except OSError: names, rejected = [], 0
+    finally: os.close(folder)
+    return [imp / n for n in names], rejected
 
 
-def read_bytes(path, limit=MAX_FILE):
-    """The file's bytes, opened without following a link; only a plain file that resolves inside its own folder.
-    Over the limit raises TooBig before anything is read."""
-    path = Path(path)
-    if path.is_symlink() or path.resolve().parent != path.parent.resolve(): raise OSError('outside the import folder')
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, 'O_NONBLOCK', 0))
+def read_bytes(path, limit=MAX_FILE, dir_fd=None):
+    """The file's bytes, opened without following a link (relative to the open folder `dir_fd` when given); a plain
+    file only. Over the limit raises TooBig before anything is read."""
+    fd = os.open(path, READ | getattr(os, 'O_NONBLOCK', 0), dir_fd=dir_fd)
     try:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode): raise OSError('not a plain file')
@@ -256,18 +278,24 @@ def data_folder(data=None):
 def import_folder(data=None, now=None):
     """data/import/*.vcf -> data/contacts.json (written whole; the export files are the source, so a card the user
     removed from them goes away). Returns counts only: a file over a cap is `skipped`, a symlink is `rejected`, a UID
-    shared by two names is one of `conflicts`."""
+    shared by two names is one of `conflicts`, a card with too many properties is one of `overflow` and is not kept."""
     data = data_folder(data)
-    files, rejected = export_files(data)
-    records, failed, skipped, used = [], 0, 0, 0
-    for p in files:
+    names, rejected, records, failed, skipped, used, counts = [], 0, [], 0, 0, 0, {}
+    try: folder = open_folder(data)
+    except OSError: folder, rejected = None, (1 if (data / 'import').is_symlink() else 0)
+    if folder is not None:
         try:
-            got, size = read_file(p, min(MAX_FILE, MAX_TOTAL - used))
-            records += got; used += size
-        except TooBig: skipped += 1
-        except OSError: failed += 1
+            names, rejected = listing(folder)
+            for name in names:
+                try:
+                    raw = read_bytes(name, min(MAX_FILE, MAX_TOTAL - used), dir_fd=folder)
+                    used += len(raw)             # charged as soon as it is read, whatever the parse then says
+                    records += parse(decoded(raw), MAX_CARDS, counts)
+                except TooBig: skipped += 1
+                except OSError: failed += 1
+        finally: os.close(folder)
     people, conflicts = merged(records)
-    store = {'version': 1, 'built': time.time() if now is None else now, 'files': len(files), 'people': people}
+    store = {'version': 1, 'built': time.time() if now is None else now, 'files': len(names), 'people': people}
     out = data / 'contacts.json'
     out.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix='.contacts-', suffix='.tmp', dir=out.parent)   # 0600 from its first byte
@@ -278,7 +306,8 @@ def import_folder(data=None, now=None):
         try: os.unlink(tmp)
         except OSError: pass
         raise
-    return dict(stats(store), files=len(files), unreadable=failed, skipped=skipped, rejected=rejected, conflicts=conflicts)
+    return dict(stats(store), files=len(names), unreadable=failed, skipped=skipped, rejected=rejected, conflicts=conflicts,
+                overflow=counts.get('overflow', 0))
 
 
 def load(data=None):

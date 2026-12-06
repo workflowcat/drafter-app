@@ -48,6 +48,13 @@ struct PersonCardRulesTest {
         odd = Entity(id: "p:o", kind: "person", name: "///")
         precondition(PersonCardRules.fileName(odd) == "contact.vcf")
 
+        // every copy has a folder of its own: namesakes do not overwrite each other
+        let twin = Entity(id: "p:twin", kind: "person", name: "Ana Maria Example")
+        let a = PersonCardRules.place(ana, token: "0A1B-22"), b = PersonCardRules.place(twin, token: "0A1B-23")
+        precondition(a == ["drafter-cards", "0A1B-22", "Ana Maria Example.vcf"] && a.last == b.last && a != b)
+        precondition(PersonCardRules.place(ana, token: "../../x/..") == ["drafter-cards", "x", "Ana Maria Example.vcf"], "a token is never a path")
+        precondition(PersonCardRules.place(ana, token: "/")[1] == "copy")
+
         // the mention list: 7 is the share
         let s = MentionRules.slots(ana)
         precondition(s.count == 7 && s[6].label == "share" && s[6].text == "Ana Maria Example.vcf" && MentionRules.shareKey == 7)

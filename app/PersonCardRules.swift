@@ -83,6 +83,13 @@ enum PersonCardRules {
         return out
     }
 
+    /// Where one copy's file goes under the temporary folder: a folder of its own for every copy (`token`, a fresh
+    /// random one each time), the readable name inside. Namesakes and two copies of one person never share a path.
+    static func place(_ e: Entity, token: String) -> [String] {
+        let t = token.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == "-" }.map(String.init).joined()
+        return ["drafter-cards", t.isEmpty ? "copy" : String(t.prefix(64)), fileName(e)]
+    }
+
     /// "Ana Example.vcf": the name with nothing a file name cannot hold.
     static func fileName(_ e: Entity) -> String {
         let bad = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters).union(.newlines)
