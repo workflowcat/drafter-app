@@ -78,7 +78,8 @@ enum S2CharDraw {
         around(ctx, bodyOrigin, dy: p.bodyDY, degrees: p.bodyDegrees, sx: p.bodyScale.width, sy: p.bodyScale.height) { body in
             body.fill(blob, with: .color(colors.blob))
             around(body, CGPoint(x: eyeBox.midX, y: eyeBox.midY), sy: p.eyeScaleY) { eye in
-                eye.fill(iris, with: .color(colors.iris))
+                if p.irisOutline { eye.stroke(iris, with: .color(colors.ink), style: stroke(S2CharPaths.outlineWidth)) }
+                else { eye.fill(iris, with: .color(colors.iris)) }
                 if p.showPupil {
                     around(eye, S2CharPaths.dot.c, dx: p.pupil.x, dy: p.pupil.y, sx: p.pupilScale, sy: p.pupilScale) { pu in
                         pu.fill(circle(S2CharPaths.dot.c, S2CharPaths.dot.r), with: .color(colors.ink))

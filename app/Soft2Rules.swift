@@ -360,6 +360,54 @@ enum S2Kind: String, CaseIterable {
     static let textGlyph = "M4 5 H20 M12 5 V20 M8 20 H16"
 }
 
+// MARK: entities (3, entity pill and card)
+
+/// What a recognised entity is: a person or a project. Each is a soft pill with a tiny glyph, and a card.
+enum S2EntityKind: String, CaseIterable {
+    case person, project
+    /// The pill's and the chip's glyph (the boards draw a head and shoulders, and a folder).
+    var symbol: String { self == .person ? "person" : "folder" }
+    /// The word in the card's head.
+    var word: String { self == .person ? "Person" : "Project" }
+    var chipFace: S2Token { self == .person ? .solid : .well }
+    var chipGlyph: S2Token { self == .person ? .onSolid : .g1 }
+}
+
+/// How an entity pill looks: its ground and its ledge (none at rest; open: `0 2px 0 --sel-s`; large: `0 2px 0 --ent-u`).
+struct S2EntityLook: Equatable {
+    let ground: S2Token, ledge: S2Token?, ledgeHeight: CGFloat, weight: Int?
+    static func of(open: Bool, inChosenRow: Bool, large: Bool) -> S2EntityLook {
+        if inChosenRow { return S2EntityLook(ground: .paper, ledge: open ? .selS : nil, ledgeHeight: open ? 2 : 0, weight: 800) }
+        if open { return S2EntityLook(ground: .entOpen, ledge: .selS, ledgeHeight: 2, weight: large ? 700 : nil) }
+        if large { return S2EntityLook(ground: .entT, ledge: .entU, ledgeHeight: 2, weight: 700) }
+        return S2EntityLook(ground: .entT, ledge: nil, ledgeHeight: 0, weight: nil)
+    }
+}
+
+enum S2EntitySpace {
+    /// `.s2-ent` padding 0 9 0 7, gap 5; small `.s2-ent-sm` 0 8 0 6 (600); large `.s2n-ent-lg` 0 13 0 10, 15/32 700.
+    static let pillPad = S2Insets(top: 0, trailing: 9, bottom: 0, leading: 7), pillGap: CGFloat = 5
+    static let smallPad = S2Insets(top: 0, trailing: 8, bottom: 0, leading: 6)
+    static let largePad = S2Insets(top: 0, trailing: 13, bottom: 0, leading: 10)
+    static let glyph: CGFloat = 13
+    /// In running speech a name is an underline: 4px thick, 3px under the baseline, colour `--ent-u`.
+    static let underline: CGFloat = 4, underlineOffset: CGFloat = 3
+    /// A search hit (`.s2n-hit`): `--sel-t`, radius 7, padding 0 3, 700, 2px `--sel-s` ledge.
+    static let hitRadius: CGFloat = 7, hitPadX: CGFloat = 3, hitLedge: CGFloat = 2
+    /// The card (`.s2-ecard`, newer copy): 330 wide, padding 8 8 6, radius 22, tail an 18px square (radius 4) turned
+    /// 45deg, 7px above the card, its left edge 66px in.
+    static let cardW: CGFloat = 330, cardPad = S2Insets(top: 8, trailing: 8, bottom: 6, leading: 8)
+    static let tail: CGFloat = 18, tailTop: CGFloat = -7, tailLeft: CGFloat = 66
+    static let headPad = S2Insets(top: 2, trailing: 8, bottom: 0, leading: 4), headGap: CGFloat = 10
+    static let name = S2Type(size: 18, line: 24, weight: 800)
+    static let labelPad = S2Insets(top: 4, trailing: 8, bottom: 2, leading: 8)
+    /// Related rows (`.s2-row-e`): min 32, padding 3 10 3 6, gap 10, words 13.5/20 (card), small chips.
+    static let rowMinH: CGFloat = 32, rowPad = S2Insets(top: 3, trailing: 10, bottom: 3, leading: 6), rowGap: CGFloat = 10
+    static let rowWords = S2Type(size: 13.5, line: 20, weight: 500)
+    static let footPad = S2Insets(top: 4, trailing: 8, bottom: 0, leading: 8)
+    static let hint = S2Type(size: 13, line: 18, weight: 600)
+}
+
 // MARK: the character, "Short nib" (8)
 
 enum S2CharState: String, CaseIterable { case idle, listening, working, done, wrong, asleep }
@@ -391,6 +439,8 @@ enum S2CharPaths {
     /// "z" at 11px and a second "z" at 8px, by their baselines.
     static let zz: [(at: CGPoint, size: CGFloat)] = [(CGPoint(x: 74, y: 24), 11), (CGPoint(x: 82, y: 15), 8)]
     static let slitWidth: CGFloat = 2, inkWidth: CGFloat = 2.4, inkDash: CGFloat = 12, smileWidth: CGFloat = 3.2, lidWidth: CGFloat = 3.4
+    /// The closed eye's nib outline (S2Icon `.s2n-outl`): stroke `--notch`, 2.6, round joins.
+    static let outlineWidth: CGFloat = 2.6
     /// The menu-bar template icon (`.s2c-mb`, 16 x 16): the nib outline turned -22deg round (48, 50), stroke 9 with
     /// round joins, a pupil r 10, and two satellite dots.
     static let menuNib = "M36 16 H60 Q71 16 71 27 V43.7 C71 63.5 57.2 67.5 50.8 78.7 Q48 82.7 45.2 78.7 C38.8 67.5 25 63.5 25 43.7 V27 Q25 16 36 16 Z"
@@ -505,6 +555,8 @@ struct S2CharPose: Equatable {
     // which parts show
     var showPupil = true, showSlit = true, showInk = false, showSmile = false, showLid = false, showDots = true
     var showShine = true, showZz = false, showDrop = false
+    /// Asleep: the eye is closed to the nib outline (a dark outline, no yellow fill), as on the approved S2Icon board.
+    var irisOutline = false
 }
 
 enum S2CharMotion {
@@ -569,7 +621,8 @@ enum S2CharMotion {
             if move { p.drop = CGPoint(x: 0, y: dripMove.value(t)[0]); p.dropOpacity = dripFade.value(t)[0] } else { p.dropOpacity = 1 }
         case .asleep:
             p.eyeScaleY = 1; p.pupil = .zero
-            p.showPupil = false; p.showSlit = false; p.showLid = true; p.showDots = false
+            // the owner approved S2Icon's asleep (the eye closed to the nib outline), not the CSS lid line
+            p.showPupil = false; p.showSlit = false; p.showLid = false; p.irisOutline = true; p.showDots = false
             p.showZz = true
             if move { let z = zzMove.value(t); p.zz = CGPoint(x: z[0], y: z[1]); p.zzOpacity = zzFade.value(t)[0] } else { p.zzOpacity = 1 }
         }

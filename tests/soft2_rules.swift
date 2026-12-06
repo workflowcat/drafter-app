@@ -12,7 +12,7 @@ struct Soft2RulesTest {
     static func near(_ a: Double, _ b: Double, _ e: Double = 1e-6) -> Bool { abs(a - b) <= e }
 
     static func main() {
-        tokens(); contrast(); ledges(); lift(); type(); kinds(); paths(); easing(); character()
+        tokens(); contrast(); ledges(); lift(); type(); kinds(); entities(); paths(); easing(); character()
         if failed > 0 { print("\(failed) of \(checks) failed"); exit(1) }
         print("soft2 rules: all \(checks) passed")
     }
@@ -126,6 +126,27 @@ struct Soft2RulesTest {
         check(S2Kind.allCases.filter { $0 != .text }.allSatisfy { $0.symbol != nil }, "other chips use a symbol")
     }
 
+    static func entities() {
+        check(S2EntityKind.person.symbol == "person" && S2EntityKind.project.symbol == "folder", "entity glyphs")
+        check(S2EntityKind.person.word == "Person" && S2EntityKind.project.word == "Project", "card kind words")
+        check(S2EntityKind.person.chipFace == .solid && S2EntityKind.project.chipFace == .well, "entity chips")
+        let rest = S2EntityLook.of(open: false, inChosenRow: false, large: false)
+        check(rest.ground == .entT && rest.ledge == nil && rest.ledgeHeight == 0, "pill at rest: no ledge, no outline")
+        let open = S2EntityLook.of(open: true, inChosenRow: false, large: false)
+        check(open.ground == .entOpen && open.ledge == .selS && open.ledgeHeight == 2, "open pill")
+        check(S2EntityLook.of(open: false, inChosenRow: false, large: true) == S2EntityLook(ground: .entT, ledge: .entU, ledgeHeight: 2, weight: 700), "large pill")
+        let inSel = S2EntityLook.of(open: false, inChosenRow: true, large: false)
+        check(inSel.ground == .paper && inSel.weight == 800, "pill inside a chosen row")
+        check(S2EntitySpace.cardW == 330 && S2EntitySpace.tailLeft == 66 && S2EntitySpace.tail == 18, "card uses the newer copy")
+        check(S2EntitySpace.underline == 4 && S2EntitySpace.underlineOffset == 3, "underline")
+        check(S2EntitySpace.rowMinH == 32 && S2EntitySpace.rowWords.size == 13.5, "related rows")
+        for dark in [false, true] {
+            check(S2RGBA.contrast(S2Token.entT.rgba(dark: dark), S2Token.ink.rgba(dark: dark)) >= 4.5, "words on entity pill dark=\(dark)")
+            check(S2RGBA.contrast(S2Token.entOpen.rgba(dark: dark), S2Token.ink.rgba(dark: dark)) >= 4.5, "words on open pill dark=\(dark)")
+            check(S2RGBA.contrast(S2Token.ecard.rgba(dark: dark), S2Token.g2.rgba(dark: dark)) >= 4.5, "small words on the card dark=\(dark)")
+        }
+    }
+
     static func paths() {
         for (n, d) in [("blob", S2CharPaths.blob), ("iris", S2CharPaths.iris), ("slit", S2CharPaths.slit), ("ink", S2CharPaths.ink),
                        ("smile", S2CharPaths.smile), ("lid", S2CharPaths.lid), ("menu", S2CharPaths.menuNib)] {
@@ -187,7 +208,7 @@ struct Soft2RulesTest {
         check(near(S2CharMotion.pose(.wrong, calm: false, size: 48, t: 0.75, reduceMotion: false).dropOpacity, 1, 1e-3), "drop shows")
         // asleep: lid, no pupil, no dots, z z
         let a = S2CharMotion.pose(.asleep, calm: false, size: 48, t: 1.2, reduceMotion: false)
-        check(a.showLid && !a.showPupil && !a.showSlit && !a.showDots && a.showZz && near(a.zzOpacity, 1, 1e-3), "asleep")
+        check(!a.showLid && a.irisOutline && !a.showPupil && !a.showSlit && !a.showDots && a.showZz && near(a.zzOpacity, 1, 1e-3), "asleep: closed to the nib outline")
         // calm: no dots, no shine
         for s in S2CharState.allCases {
             let c = S2CharMotion.pose(s, calm: true, size: 160, t: 0.3, reduceMotion: false)
