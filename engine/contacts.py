@@ -39,6 +39,10 @@ MAX_TOTAL = 128 << 20     # all the export files of one import, bytes
 MAX_LINE = 8192           # one unfolded property, characters; a longer one is dropped
 MAX_CARDS = 50000         # cards in one file
 MAX_CARD_LINES = 400      # kept properties of one card
+MAX_VALUES = 50           # aliases, and handles of one kind, of one merged person
+# what unfold yields in place of a CLASS property it had to drop: the card's privacy is then unknown, so parse drops the
+# card. Not a kept property name, so a file cannot write it in; if it could, the only effect is a card not imported.
+LOST_CLASS = 'X-DRAFTER-LOST:CLASS'
 
 
 class TooBig(ValueError):
@@ -51,8 +55,9 @@ def fold(s): return ' '.join(str(s or '').casefold().split())
 def unfold(text):
     """The kept properties of a vCard text as whole lines, in one pass. A line that starts with a space or tab
     continues the one before; a quoted-printable value that ends in `=` continues on the next line. A property that is
-    not kept, or that grows past MAX_LINE, is skipped piece by piece, so a photo costs nothing."""
-    parts, size, opened, keep, soft, qp = [], 0, False, False, False, False
+    not kept, or that grows past MAX_LINE, is skipped piece by piece, so a photo costs nothing. The one property
+    that may not be lost quietly is CLASS: when it goes over the cap, LOST_CLASS is yielded in its place."""
+    parts, size, opened, keep, soft, qp, is_class = [], 0, False, False, False, False, False
     for raw in io.StringIO(text, newline=None):
         line = raw[:-1] if raw.endswith('\n') else raw
         if opened and (soft or line[:1] in (' ', '\t')):
@@ -61,14 +66,18 @@ def unfold(text):
             if keep:
                 if soft: piece = piece[:-1]
                 size += len(piece)
-                if size > MAX_LINE: keep, parts = False, []
+                if size > MAX_LINE:
+                    keep, parts = False, []
+                    if is_class: yield LOST_CLASS
                 else: parts.append(piece)
             continue
         if keep and parts: yield ''.join(parts)
         m = PROP_NAME.match(line)
         qp = 'QUOTED-PRINTABLE' in line.split(':', 1)[0][:512].upper()
         soft = qp and line.endswith('=')
+        is_class = bool(m) and m.group(1).upper() == 'CLASS'
         keep = bool(m) and m.group(1).upper() in KEPT and len(line) <= MAX_LINE
+        if is_class and not keep: yield LOST_CLASS
         opened, size = True, len(line)
         parts = [line[:-1] if soft else line] if keep else []
     if keep and parts: yield ''.join(parts)
@@ -115,6 +124,9 @@ def card(lines):
     company = private = False
     for line in lines:
         name, value = prop(line)
+        if name == 'CLASS':   # anything but a plain PUBLIC is private: an odd, empty or mangled value fails closed
+            private = private or value.strip().upper() != 'PUBLIC'
+            continue
         if not value.strip(): continue
         if name == 'FN': fn = one(value)
         elif name == 'N': n = split_escaped(value, ';')
@@ -133,7 +145,6 @@ def card(lines):
             if a and a not in addresses: addresses.append(a)
         elif name == 'UID': uid = one(value)
         elif name == 'X-ABSHOWAS': company = value.strip().upper() == 'COMPANY'
-        elif name == 'CLASS': private = private or value.strip().upper() in ('PRIVATE', 'CONFIDENTIAL')   # once private, private
     given = ' '.join(x for x in ((n[1:2] or ['']) + (n[0:1] or [''])) if x)   # N is family;given;…
     name = given or fn
     kind = 'person'
@@ -153,8 +164,8 @@ def card(lines):
 
 def parse(text, max_cards=MAX_CARDS, counts=None):
     """Every VCARD of a file's text, as source records. Broken cards are skipped; a card with more than MAX_CARD_LINES
-    read properties is dropped whole and counted in counts['overflow'] (a flag past the cap must not be lost); more
-    than max_cards raises TooBig."""
+    read properties, or whose CLASS property was over the line cap, is dropped whole and counted in counts['overflow']
+    (a privacy flag must never be lost to a cap); more than max_cards raises TooBig."""
     out, cur, n, over = [], None, 0, False
     for line in unfold(text):
         u = line.strip().upper()
@@ -171,7 +182,7 @@ def parse(text, max_cards=MAX_CARDS, counts=None):
                 if rec: out.append(rec)
             cur, over = None, False
         elif cur is not None and not over:
-            if len(cur) >= MAX_CARD_LINES: over, cur = True, []
+            if u == LOST_CLASS or len(cur) >= MAX_CARD_LINES: over, cur = True, []
             else: cur.append(line)
     return out
 
@@ -180,12 +191,13 @@ def name_key(r): return r['kind'] + ':' + ' '.join(sorted(fold(r['name']).split(
 
 
 def merged(records):
-    """(people, conflicts). One record per id (the same card in two export files): handles joined, first spelling
+    """(people, conflicts, trimmed). One record per id (the same card in two export files): handles joined, first spelling
     kept, private when any copy is. Cards that share an id (a UID) but not a name are different people, so they are
-    kept apart, each under an id of its own, and the UID is counted as a conflict."""
+    kept apart, each under an id of its own, and the UID is counted as a conflict. One person keeps at most MAX_VALUES
+    aliases and MAX_VALUES handles of a kind (the first ones); `trimmed` counts the people who had more."""
     groups = {}
     for r in records: groups.setdefault(r['id'], []).append(r)
-    by, seen, conflicts = {}, {}, 0
+    by, seen, conflicts, trimmed = {}, {}, 0, set()
     for gid, group in groups.items():
         apart = len({name_key(r) for r in group}) > 1
         conflicts += apart
@@ -200,10 +212,13 @@ def merged(records):
                 have = m['aliases'] if k == 'aliases' else m['handles'].setdefault(k, [])
                 known = had.setdefault(k, set())
                 for v in vs:
-                    if v not in known: known.add(v); have.append(v)
+                    if v in known: continue
+                    known.add(v)
+                    if len(have) < MAX_VALUES: have.append(v)
+                    else: trimmed.add(rid)
             m['org'] = m['org'] or r['org']; m['role'] = m['role'] or r['role']
             if r.get('private'): m['private'] = True
-    return sorted(by.values(), key=lambda r: (r['kind'], fold(r['name']), r['id'])), conflicts
+    return sorted(by.values(), key=lambda r: (r['kind'], fold(r['name']), r['id'])), conflicts, len(trimmed)
 
 
 READ = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, 'O_CLOEXEC', 0)
@@ -278,7 +293,8 @@ def data_folder(data=None):
 def import_folder(data=None, now=None):
     """data/import/*.vcf -> data/contacts.json (written whole; the export files are the source, so a card the user
     removed from them goes away). Returns counts only: a file over a cap is `skipped`, a symlink is `rejected`, a UID
-    shared by two names is one of `conflicts`, a card with too many properties is one of `overflow` and is not kept."""
+    shared by two names is one of `conflicts`, a card with too many properties or an over-long CLASS is one of `overflow` and is not kept, a person with more than
+    MAX_VALUES aliases or handles of a kind is one of `trimmed`."""
     data = data_folder(data)
     names, rejected, records, failed, skipped, used, counts = [], 0, [], 0, 0, 0, {}
     try: folder = open_folder(data)
@@ -294,7 +310,7 @@ def import_folder(data=None, now=None):
                 except TooBig: skipped += 1
                 except OSError: failed += 1
         finally: os.close(folder)
-    people, conflicts = merged(records)
+    people, conflicts, trimmed = merged(records)
     store = {'version': 1, 'built': time.time() if now is None else now, 'files': len(names), 'people': people}
     out = data / 'contacts.json'
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -307,7 +323,7 @@ def import_folder(data=None, now=None):
         except OSError: pass
         raise
     return dict(stats(store), files=len(names), unreadable=failed, skipped=skipped, rejected=rejected, conflicts=conflicts,
-                overflow=counts.get('overflow', 0))
+                overflow=counts.get('overflow', 0), trimmed=trimmed)
 
 
 def load(data=None):

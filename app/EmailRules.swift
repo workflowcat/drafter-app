@@ -73,14 +73,24 @@ enum EmailRules {
                 if found == nil { found = (i, a) }
             }
         }
-        if let (i, a) = found { return EmailOffer(index: i, old: t.old, address: a, byName: false) }
+        if let (i, a) = found { return sole(i, a, t, byName: false, in: store) }
         // 2. a name and `@`: the one person or company with that name, when they have one address
         guard t.domain.isEmpty, t.local.count >= 2, t.local.contains(where: { $0.isLetter }) else { return nil }
         let hits = EntityRules.find(t.local, in: store, limit: 64).filter { usable(store.records[$0]) }
         guard hits.count == 1, let i = hits.first else { return nil }
         let all = emails(store.records[i])
         guard let a = all.first, Set(all.map { $0.lowercased() }).count == 1 else { return nil }
-        return EmailOffer(index: i, old: t.old, address: a, byName: true)
+        return sole(i, a, t, byName: true, in: store)
+    }
+
+    /// The only way an offer is made, whatever found it: the address must be held by this record alone. Any other
+    /// record with it (a person, a company, a private one, any kind) means two owners, and the chip names one: no offer.
+    private static func sole(_ i: Int, _ address: String, _ t: EmailTyped, byName: Bool, in store: EntityStore) -> EmailOffer? {
+        let low = address.lowercased()
+        for (j, e) in store.records.enumerated() where j != i {
+            if emails(e).contains(where: { $0.lowercased() == low }) { return nil }
+        }
+        return EmailOffer(index: i, old: t.old, address: address, byName: byName)
     }
 
     /// The chip's words: "Ana Example · ana@example.test".

@@ -120,7 +120,7 @@ class Stores(unittest.TestCase):
 
     def test_import_counts_and_merge(self):
         self.assertEqual(self.counts, {'people': 3, 'companies': 1, 'with_email': 2, 'with_phone': 3, 'with_company': 1, 'private': 0,
-                                       'files': 2, 'unreadable': 0, 'skipped': 0, 'rejected': 0, 'conflicts': 0, 'overflow': 0})
+                                       'files': 2, 'unreadable': 0, 'skipped': 0, 'rejected': 0, 'conflicts': 0, 'overflow': 0, 'trimmed': 0})
         ana = next(r for r in contacts.load(self.data)['people'] if r['name'] == 'Ana Example')
         self.assertEqual(ana['handles']['email'], ['ana.second@example.test', 'Ana.Home@example.test', 'ana@example.test'], 'one card from two files')
         self.assertEqual((self.data / 'contacts.json').stat().st_mode & 0o777, 0o600)
@@ -350,16 +350,58 @@ class Review(unittest.TestCase):
         got = contacts.import_folder(self.data, now=1)
         self.assertEqual((got['skipped'], got['people']), (2, 0), 'the refused file used the budget')
 
-    def test_many_copies_of_one_card_merge_in_linear_time(self):
+    def test_an_over_long_class_drops_the_card(self):
+        pad = 'x' * (contacts.MAX_LINE + 100)
+        folded = 'CLASS;X-LABEL=' + 'y' * 60 + '\n' + ''.join(' ' + 'y' * 70 + '\n' for _ in range(130)) + ' :PRIVATE'
+        self.put('a.vcf', vcard('Secretov Pavlo', f'CLASS;X-LABEL={pad}:PRIVATE', 'EMAIL:pavlo@example.test')
+                 + vcard('Hushko Mira', folded, 'EMAIL:mira@example.test')
+                 + vcard('Dvokrapko Oleh', 'item1.CLASS;X-LABEL="a:b":PRIVATE', 'EMAIL:oleh@example.test')
+                 + vcard('Pustko Ira', 'CLASS:', 'EMAIL:ira@example.test')
+                 + vcard('Openko Ana', 'CLASS:PUBLIC', f'NICKNAME:{pad}', 'EMAIL:ana@example.test'))
+        got = contacts.import_folder(self.data, now=1)
+        self.assertEqual((got['people'], got['private'], got['overflow']), (1, 2, 2))
+        stored = {r['name']: r.get('private', False) for r in contacts.load(self.data)['people']}
+        self.assertEqual(stored, {'Oleh Dvokrapko': True, 'Ira Pustko': True, 'Ana Openko': False},
+                         'a CLASS that is not a plain PUBLIC is private; one over the cap takes its card with it')
+        self.assertEqual([r['name'] for r in contacts.records(self.data)], ['Ana Openko'])
+        self.assertEqual(list(contacts.unfold('BEGIN:VCARD\n' + contacts.LOST_CLASS + '\nN:A;B\nEND:VCARD\n')), ['BEGIN:VCARD', 'N:A;B', 'END:VCARD'],
+                         'the marker cannot be written into a file')
+
+    def test_many_copies_of_one_card_stay_small_and_fast(self):
         import time
         recs = [{'system': 'contacts', 'id': 'same', 'kind': 'person', 'name': 'Ana Manyko', 'aliases': [f'Alias{i}'],
                  'handles': {'email': [f'a{i}@example.test']}, 'org': '', 'role': '', 'facts': [], 'links': []} for i in range(50000)]
         t0 = time.perf_counter()
-        people, conflicts = contacts.merged(recs)
+        people, conflicts, trimmed = contacts.merged(recs)
         self.assertLess(time.perf_counter() - t0, 5)
-        self.assertEqual((len(people), conflicts, len(people[0]['handles']['email']), len(people[0]['aliases'])), (1, 0, 50000, 50000))
-        self.assertEqual(people[0]['handles']['email'][:2], ['a0@example.test', 'a1@example.test'], 'the order is kept')
+        self.assertEqual((len(people), conflicts, trimmed), (1, 0, 1))
+        self.assertEqual((len(people[0]['handles']['email']), len(people[0]['aliases'])), (contacts.MAX_VALUES, contacts.MAX_VALUES))
+        self.assertEqual(people[0]['handles']['email'][:2], ['a0@example.test', 'a1@example.test'], 'the first ones, in order')
         self.assertEqual(recs[0]['handles']['email'], ['a0@example.test'], 'the input is not changed')
+
+    def test_fifty_thousand_copies_from_import_to_entities(self):
+        import time
+        self.put('a.vcf', ''.join(vcard('Manyko Ana', 'UID:one', f'NICKNAME:Alias{i}', f'EMAIL:a{i}@example.test', f'TEL:+380 44 5{i:06d}')
+                                  for i in range(50000)))
+        t0 = time.perf_counter()
+        got = contacts.import_folder(self.data, now=1)
+        store = entities.build(data=self.data, now=1794000000, ordinary=set())
+        names.build(self.data)
+        self.assertLess(time.perf_counter() - t0, 30)
+        self.assertEqual((got['people'], got['trimmed'], got['with_email']), (1, 1, 1))
+        ana, = [r for r in store['records'] if r['name'] == 'Ana Manyko']
+        self.assertEqual((len(ana['handles']['email']), len(ana['handles']['phone'])), (contacts.MAX_VALUES, contacts.MAX_VALUES))
+        self.assertLessEqual(len(ana['aliases']), contacts.MAX_VALUES)
+
+    def test_a_large_group_makes_one_record_in_linear_time(self):
+        import time
+        group = [{'system': 'contacts', 'id': f'c{i}', 'kind': 'person', 'name': 'Ana Manyko', 'aliases': [f'Alias Number{i}'],
+                  'handles': {'email': [f'a{i}@example.test'], 'phone': [f'+380 44 5{i:06d}']}, 'facts': [], 'links': []} for i in range(50000)]
+        t0 = time.perf_counter()
+        rec = entities.make_record(group, {})
+        self.assertLess(time.perf_counter() - t0, 5)
+        self.assertEqual((len(rec['handles']['email']), len(rec['handles']['phone']), rec['handles']['email'][1]), (50000, 50000, 'a1@example.test'))
+        self.assertEqual(rec['aliases'][:2], ['Alias Number0', 'Alias Number1'])
 
     def test_a_file_over_a_cap_is_skipped_and_counted(self):
         self.put('ok.vcf', vcard('Nearko Ivan', 'EMAIL:ivan@example.test'))

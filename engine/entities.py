@@ -774,17 +774,18 @@ def make_record(group, key_of, codius=None):
     for r in group:
         names.append(r['name']); aliases += r.get('aliases', [])
     name = head['name']
-    al = []
+    al, al_seen, own = [], set(), fold(name)   # a set beside each ordered list: one lookup a value, however large the group
     for a in names + aliases:
         a = ' '.join(str(a).split())
-        if not a or fold(a) == fold(name) or EMAIL.fullmatch(a) or PHONE.fullmatch(a) or len(a) < 2: continue
-        if fold(a) not in {fold(x) for x in al}: al.append(a)
+        k = fold(a)
+        if not a or k == own or k in al_seen or EMAIL.fullmatch(a) or PHONE.fullmatch(a) or len(a) < 2: continue
+        al_seen.add(k); al.append(a)
     kind = head['kind']
-    handles = defaultdict(list)
+    handles, handle_seen = defaultdict(list), defaultdict(set)
     for r in group:
         for k, vs in (r.get('handles') or {}).items():
             for v in vs:
-                if v not in handles[k]: handles[k].append(v)
+                if v not in handle_seen[k]: handle_seen[k].add(v); handles[k].append(v)
     facts = sorted((f for r in group for f in r.get('facts', [])), key=lambda f: (f['rank'], -int(f['date'].replace('-', '') or 0)))
     seen, uniq = set(), []
     for f in facts:
