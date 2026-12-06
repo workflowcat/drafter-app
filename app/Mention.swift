@@ -1,6 +1,6 @@
 // The `;` mention list (rules and keys: app/MentionRules.swift). `;ana` shows up to 5
 // people from data/entities.json under the caret; ↑↓ picks the person, 1-6 puts in a field (1 name, 2 phone, 3 email,
-// 4 address, 5 company, 6 card), Tab the name, Esc closes. `;ana 2` typed straight through puts in the phone with no
+// 4 address, 5 company, 6 card), 7 copies the card to share (a text block and a .vcf file), Tab the name, Esc closes. `;ana 2` typed straight through puts in the phone with no
 // list. The text goes in through Entities.replace (Focus.spot: never a password field, a skipped app or under secure
 // input). Local only.
 import AppKit
@@ -80,6 +80,11 @@ final class MentionCard {
         let now = Focus.spot(skip: Drafter.shared.settings.skip).0?.before.replacingOccurrences(of: "\u{A0}", with: " ") ?? ""
         let old = now.hasSuffix(t.old) ? t.old : (now.hasSuffix(t.old + " ") ? t.old + " " : t.old)
         hide()
+        if k == MentionRules.shareKey {   // copied, not typed: what was typed goes away, the card waits on the clipboard
+            guard PersonShare.copy(e) else { return }
+            _ = Entities.replace(old: old, new: "", expected: s)
+            log("mention: share copied in \(Entities.dest(s))"); return
+        }
         guard Entities.replace(old: old, new: MentionRules.oneLine(text), expected: s) else { return }
         log("mention: \(MentionRules.labels[k - 1]) in \(Entities.dest(s))")
     }
@@ -141,6 +146,42 @@ extension MentionCard {
         card.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         card.view.frame = NSRect(origin: .zero, size: card.view.fit())
         try UIShots.save(card.view, path)
+    }
+}
+
+/// The card to share on the clipboard: the text block for a text field and the .vcf file for Mail, Finder or a chat's
+/// attachment. The file lives in this Mac's temporary folder; nothing is sent.
+enum PersonShare {
+    @discardableResult static func copy(_ e: Entity) -> Bool {
+        guard PersonCardRules.has(e), let text = PersonCardRules.text(e), let card = PersonCardRules.vcard(e) else {
+            Pill.shared.flash("\(e.name): nothing to share"); return false
+        }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("drafter-cards", isDirectory: true)
+        let url = dir.appendingPathComponent(PersonCardRules.fileName(e))
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try Data(card.utf8).write(to: url, options: .atomic)
+        } catch { Pill.shared.flash("Card not saved"); return false }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        let item = NSPasteboardItem()
+        item.setString(url.absoluteString, forType: .fileURL)
+        item.setString(text, forType: .string)
+        item.setString(card, forType: NSPasteboard.PasteboardType("public.vcard"))
+        guard pb.writeObjects([item]) else { Pill.shared.flash("Card not copied"); return false }
+        Pill.shared.flash("\(e.name): card copied, ⌘V puts it in")
+        return true
+    }
+}
+
+/// An address from its start (app/EmailRules.swift): `ana@` or `ana@ex` -> a chip with the whole address; Tab swaps it in.
+enum EmailAsk {
+    static func offer(_ before: String) -> [String: Any]? {
+        guard before.suffix(130).contains("@") else { return nil }
+        let st = Entities.store
+        guard let o = EmailRules.offer(before, in: st) else { return nil }
+        return ["id": "email", "chip": EmailRules.chip(o, in: st),   // its own id: the arrows stay the field's (Keys moves a "person" chip)
+                "run": ["kind": "expand", "old": o.old, "new": o.address, "key": "person"]]
     }
 }
 

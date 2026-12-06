@@ -188,7 +188,7 @@ enum Kind {
     /// The kind of a chip from its action id.
     static func of(_ id: String) -> Kind {
         switch id {
-        case "snippet": return .snippet; case "person": return .person; case "fact": return .fact; case "preset": return .link
+        case "snippet": return .snippet; case "person", "email": return .person; case "fact": return .fact; case "preset": return .link
         case "translate": return .translate; case "proofread", "pauseRewrite": return .fix
         default: return id.hasPrefix("voice.") ? .voice : .action
         }

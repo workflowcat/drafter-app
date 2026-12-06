@@ -108,7 +108,10 @@ Open it from the menu bar pen.
 |---|---|---|
 | The one `;` picker: snippets, quick starts, people | Right ⌘ twice, or `;` plus 2 letters | on |
 | Snippets: `;mail` puts in your address | ⇥ | on |
-| People: `;ana` lists people; 1 name, 2 phone, 3 email, 4 address, 5 company | 1 to 6 | on (names in your dictionary) |
+| People: `;ana` lists people; 1 name, 2 phone, 3 email, 4 address, 5 company, 6 a one-line card | 1 to 6 | on (names in your dictionary) |
+| Share a person: 7 in the people list copies their card, a text block and a `.vcf` file, to paste anywhere | 7 | on |
+| An address from its start: `ana@` or `ana@ex` offers the whole e-mail address | ⇥ | on |
+| Your contacts: vCard files in `data/import/` become people for the list, autocorrect and voice (`engine/contacts.py import`) | | off until you export them |
 | "Ana's number" offers the field as a chip | ⇥ | on |
 | In AI apps a name gets a quiet mark; ⌥⇥ attaches what Drafter knows about it | ⌥⇥ | on |
 

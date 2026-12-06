@@ -1,7 +1,7 @@
 // The one `;` picker (rules: app/CommandRules.swift). Right ⌘ twice or the menu opens it with an empty query and it
 // takes the keys the user types; `;` + 2 letters in a field opens it with what the user typed, and the keys go on to the field.
 // One list, a label on each row: snippets, quick starts, people, other
-// cards. ↑↓ choose, ⇥ (and ↵ when it holds the query) puts in or opens, 1-6 on a person a field (as the `;ana` list), esc closes. Text goes in through
+// cards. ↑↓ choose, ⇥ (and ↵ when it holds the query) puts in or opens, 1-7 on a person a field (as the `;ana` list), esc closes. Text goes in through
 // Snippets.expand and Entities.replace (Focus.spot: never a password field, a skipped app or under secure input).
 // Local only: a pick sends nothing.
 import AppKit
@@ -185,6 +185,10 @@ final class CommandCard {
         case .person, .card:
             guard let f = needField(), let i = Int(it.ref), i < Entities.store.records.count else { return }
             let e = Entities.store.records[i], k = field ?? 1
+            if it.kind == .person, k == MentionRules.shareKey {   // the card to share: copied, not typed
+                if PersonShare.copy(e) { _ = Entities.replace(old: was, new: "", expected: f) }
+                return
+            }
             guard let text = it.kind == .person ? MentionRules.text(e, key: k) : e.name else {
                 Pill.shared.flash("\(e.name): no \(MentionRules.labels[k - 1])"); return
             }
@@ -250,7 +254,7 @@ enum CommandDraw {
         Panel.divider(x0: 0, x1: b.width, y: fy)
         let person = sel < rows.count && rows[sel].kind == .person
         var keys: [(key: String, word: String)] = [("↵", uk ? "вставити" : "put in")]
-        if person { keys.append(("1-6", uk ? "поле" : "a field")) }
+        if person { keys.append(("1-7", uk ? "поле" : "a field")) }
         keys.append(("esc", uk ? "закрити" : "close"))
         Panel.hints(keys, x: pad + 4, mid: fy + CommandView.foot / 2)
     }

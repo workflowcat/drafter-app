@@ -15,6 +15,8 @@ mkdir -p data/review && { .venv/bin/python -B scripts/journal_compare.py || echo
 # the user's writing as one dated corpus (typed, takes, Claude Code and Codex prompts, imports): training lines,
 # phrase memory and the word finisher read it (bench/corpus.py)
 .venv/bin/python bench/corpus.py > /dev/null
+# the user's contacts from vCard files in data/import/, when there are any (engine/contacts.py); the entity build reads them
+.venv/bin/python engine/contacts.py import --if-any --no-build || true
 .venv/bin/python engine/know.py build
 # the names reference from the pack, the entity store and the user's lines (data/names.json), then its derived files:
 # known-words.txt for autocorrect, words.json terms order and mishearings for voice (engine/names.py)

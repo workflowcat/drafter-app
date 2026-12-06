@@ -129,6 +129,7 @@ Everything is in `data/` inside the repo folder. Git never tracks it.
 | The journal (a copy of your history) | `data/journal.sqlite` with `data/journal.sqlite-wal` and `data/journal.sqlite-shm` | A copy of typed lines, takes and clipboard; delete it with them |
 | Notes | `data/notes/*.md` | Until you delete them |
 | Logs | `data/app.log`, `data/engine.log`, `data/voice-engine.log`, `data/logs/` | See below |
+| Your contacts | `data/contacts.json` (name, e-mails, phones, address, company, role from the vCard files you put in `data/import/`; photos and notes are not kept), and the people in `data/entities.json` and `data/names.json` built from it | Until you delete the export files and run the import again |
 | Settings and config | `data/settings.json`, `data/drafter.local.json`, `data/words.json` | Until you change them |
 
 Logs rotate each night through `scripts/rotate_logs.py`:

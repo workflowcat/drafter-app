@@ -89,7 +89,7 @@ def load_vocab(data=None):
     if names_p.exists() and os.environ.get("DRAFTER_NAMES") != "0":
         try:
             d = json.loads(names_p.read_text())
-            for t in d.get("voice") or []:
+            for t in (d.get("voice") or []) + (d.get("snap") or []):   # snap: every person's name words (names.voice_snap)
                 if isinstance(t, str) and t.strip() and t.strip().lower() not in seen:
                     seen.add(t.strip().lower())
                     terms.append(t.strip())
