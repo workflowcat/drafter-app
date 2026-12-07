@@ -246,7 +246,8 @@ screen by screen; until a screen moves over, it keeps the look above.
   rows, a keystroke in the field and a keystroke in an open row's editor. Scrolling runs in alternating passes in one
   window, the rows and day heads drawn as main drew them (`StreamRowMain`, `StreamDayHeadMain`, bench only) and in
   Soft 2, three passes each (five when the first six are more than 5% apart); the preview fails when Soft 2 is more than
-  5% over main's, the median of each Soft 2 pass against the main pass beside it. To keep it there the kind
+  5% over main's, the median of each Soft 2 pass against the main pass beside it. The open row's editor keystroke is held
+  the same way, against main's rows and editor box (`TextEditorBoxMain`, bench only). To keep it there the kind
   chips are drawn once per kind and theme into kept images (`JournalChip`), a plain row draws no ground, the
   rows' and day heads' rounded fonts are made once (`JournalType`), and the label type's line height is measured once
   per size (Soft 2 colours too: kept per token and theme in `S2Kept`, tested in tests/soft2_rules.swift;
