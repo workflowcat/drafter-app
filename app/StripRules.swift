@@ -3,14 +3,16 @@
 // one-row strip, restored as it was, and places itself.
 //
 // The user: "two places where typing happens at the same time", "when creating an input and sending it to the agent,
-// it should be easily visible", "fix the notch". The composer:
-//   - a band the height of the menu bar grows out of both sides of the camera housing (the notch, about 200 x 32 pt at
-//     the top centre). Left of the housing: the state mark and the state word (Listening, Finishing, Draft ready, In the
-//     field). Right of it: the user's level, then the keys ("↩ Insert · ⌥ Stop", "↩ Insert · Esc Drop"). Nothing readable
-//     behind the housing.
-//   - under the band, the words: large, in the primary text colour, 1 line growing to 4, then the older lines scroll up.
-//   - no housing (an external display): a capsule at the top centre under the menu bar with the same content, the band's
-//     content as its first row, no empty band.
+// it should be easily visible", "fix the notch". The composer, in the Soft 2 look (VSoft2Notch, 7 December 2026):
+//   - a voice note is the big black notch (680 wide): flat top against the menu bar, straight sides. Its top row
+//     beside the camera housing: left the character and the state word (Listening, Finishing, Draft ready, In the
+//     field), right the time. Nothing readable behind the housing.
+//   - under it the words, 26/36, 1 line growing to 4, then the older lines scroll up; then the foot: where the words
+//     go ("into Notes") left, the keys as notch key caps right ("↩ insert", "⌥ stop").
+//   - the bottom edge is the user's level: one smooth swell under the body (S2Swell in Soft2Rules.swift); the room
+//     for the loudest swell is part of the strip's size so it never changes size while the user speaks.
+//   - a recording, an offer or a message keep the small top row and a calm flat edge.
+//   - no housing (an external display): a capsule at the top centre under the menu bar with the same content.
 // Every rect counts from the strip's top-left corner, y down.
 import Foundation
 import CoreGraphics   // CGRect geometry only; no AppKit
@@ -38,104 +40,142 @@ struct StripLayout {
     var centre: CGFloat             // x in the strip that sits at the screen's centre (under the camera)
     var notch: CGRect               // the camera housing in strip coordinates (empty without one)
     var band: CGFloat               // the first row's height (the band beside the housing)
-    var mark: CGRect                // the state mark
-    var level: CGRect? = nil        // a note: the user's level
+    var mark: CGRect                // the state mark: the character in a voice note, a dot, chip or glyph otherwise
+    var level: CGRect? = nil        // a note: the room under the body where the bottom edge swells with the level
     var levels: [CGRect] = []       // a recording: me, then them (each a bar; a label sits left of it)
     var labels: [CGRect] = []       // "me", "them"
     var text: CGRect? = nil         // the words, a title, a question or a message
     var text2: CGRect? = nil        // a second row: a point, the rest of a question
     var state: CGRect? = nil        // the state word
+    var count: CGRect? = nil        // a note: the time, right of the housing
+    var foot: CGRect? = nil         // a note: where the words go ("into Notes"), left in the foot
     var hints: CGRect? = nil        // the keys
     var buttons: CGRect? = nil
     var countdown: CGRect? = nil
+    var body: CGFloat = 0           // the black body's bottom; the bottom edge hangs under it
+    var edge: CGFloat = 0           // the bottom edge's corner (its sides drop this far); 0: none (a plain capsule)
     /// Everything with letters in it.
-    var readable: [CGRect] { [text, text2, state, hints].compactMap { $0 } + labels }
+    var readable: [CGRect] { [text, text2, state, count, foot, hints].compactMap { $0 } + labels }
     var bounds: CGRect { CGRect(origin: .zero, size: size) }
 }
 
 enum StripRules {
     static let gap: CGFloat = 10          // nothing readable comes closer to the housing's edge
-    static let wing: CGFloat = 172        // each side of the housing
-    static let line: CGFloat = 20         // one line of words
+    static let line: CGFloat = 36         // one line of words (Soft 2 live words, 26/36)
     static let maxLines = 4               // then the older lines scroll up
-    static let row2: CGFloat = 36         // a row of buttons
+    static let row2: CGFloat = 26         // a row of buttons
+    // Soft 2 (VSoft2Notch): the big notch for a voice note, the small top row for the rest
+    static let noteWidth: CGFloat = 680, noteBand: CGFloat = 58, noteBandTop: CGFloat = 12, character: CGFloat = 48
+    static let wordsPad: CGFloat = 36, footRow: CGFloat = 33   // a notch key cap: 30 and its 3 pt ledge
+    static let wing: CGFloat = 172        // each side of the housing, a recording or a message
     static let floatWidth: CGFloat = 560
+    static let offerWidth: CGFloat = 480
 
-    /// How far the strip reaches under the menu bar.
-    static func below(_ l: StripLayout) -> CGFloat { l.hangs ? l.size.height - l.notch.height : l.size.height }
+    /// How far the strip reaches under the menu bar (its black, the edge's corner included).
+    static func below(_ l: StripLayout) -> CGFloat { (l.body + l.edge) - (l.hangs ? l.notch.height : 0) }
 
     /// `notch` 0: a screen without one. `bar`: the menu bar's height. `buttons`: the width of the buttons' row (0 = none).
     static func layout(_ m: StripMode, notch n: CGFloat, bar: CGFloat, screen: CGFloat = 1512, buttons bw: CGFloat = 0) -> StripLayout {
         let hangs = n > 0
-        let hb: CGFloat = hangs ? max(28, bar) : 32
-        let w = hangs ? min(2 * wing + n, screen - 40) : min(floatWidth, screen - 40)
+        let note: Bool = { if case .take = m { return true }; return false }()
+        let hb: CGFloat = note ? max(noteBand, bar) : hangs ? max(32, bar) : 32
+        let mid = note ? (hangs ? noteBandTop + (hb - noteBandTop) / 2 : hb / 2) : hb / 2
+        let want: CGFloat = {
+            switch m {
+            case .take: return hangs ? max(noteWidth, n + 2 * 200) : noteWidth
+            case .offer: return max(offerWidth, 24 + 240 + 16 + bw + 16, hangs ? n + 2 * 140 : 0)
+            default: return hangs ? 2 * wing + n : floatWidth
+            }
+        }()
+        let w = min(want, screen - 40)
         let side = hangs ? (w - n) / 2 : 0
-        // the band: left part (mark, state) and right part (level, keys)
+        // the band: left part (mark, state) and right part (time, level bars, a button)
         let leftEnd = hangs ? side - gap : w / 2 - 10
         let rightStart = hangs ? side + n + gap + 2 : w - 16 - 200
-        let mid = hb / 2
         var l = StripLayout(size: CGSize(width: w, height: hb), hangs: hangs, top: hangs ? 0 : bar + 6, centre: w / 2,
                             notch: hangs ? CGRect(x: side, y: 0, width: n, height: hb) : .zero, band: hb,
-                            mark: CGRect(x: 14, y: mid - 8, width: 16, height: 16))
-        l.state = CGRect(x: 36, y: 0, width: leftEnd - 36, height: hb)
-        let pad: CGFloat = 18
+                            mark: CGRect(x: 18, y: mid - 8, width: 16, height: 16))
+        let edge: CGFloat = hangs || note ? 26 : 0
         switch m {
         case .take(let lines, let level, let keys):
+            // the big notch: the character and the state word, the time; the words; the foot ("into …", the keys)
+            l.mark = CGRect(x: 18, y: mid - character / 2, width: character, height: character)
+            l.state = CGRect(x: 74, y: mid - 12, width: leftEnd - 74, height: 24)
+            let cx = hangs ? rightStart : w - 16 - 90
+            l.count = CGRect(x: cx, y: mid - 12, width: w - 16 - cx, height: 24)
             let k = CGFloat(min(max(0, lines), maxLines))
-            if level {
-                l.level = CGRect(x: rightStart, y: mid - 8, width: 36, height: 16)
-                l.hints = CGRect(x: rightStart + 46, y: 0, width: w - 14 - rightStart - 46, height: hb)
-            } else {
-                l.hints = CGRect(x: rightStart, y: 0, width: w - 14 - rightStart, height: hb)
-            }
+            var y = hb
             if k > 0 {
-                l.text = CGRect(x: pad, y: hb + 4, width: w - 2 * pad, height: k * line)
-                l.size.height = hb + 4 + k * line + 12
+                l.text = CGRect(x: wordsPad, y: hb + 8, width: w - 2 * wordsPad, height: k * line)
+                y = hb + 8 + k * line + 4
             }
-            if keys {   // the draft's keys as buttons, at the right end of a short row under the words
-                let y = k > 0 ? hb + 4 + k * line + 4 : hb + 2
-                l.buttons = CGRect(x: w - 12 - bw, y: y, width: bw, height: 26)
-                l.size.height = y + 26 + 10
+            let fy = y + 10
+            if keys {   // the draft's keys as buttons, at the right end of the foot
+                l.buttons = CGRect(x: w - 22 - bw, y: fy + (footRow - 3 - 26) / 2, width: bw, height: 26)
+                l.foot = CGRect(x: wordsPad, y: fy, width: w - 22 - bw - 12 - wordsPad, height: footRow - 3)
+            } else {
+                let half = ((w - wordsPad - 22) * 0.42).rounded()
+                l.foot = CGRect(x: wordsPad, y: fy, width: half, height: footRow - 3)
+                l.hints = CGRect(x: wordsPad + half + 12, y: fy, width: w - 22 - (wordsPad + half + 12), height: footRow - 3)
             }
+            l.body = fy + footRow + 6
+            l.edge = edge
+            // the bottom edge is the level: room for the loudest swell under the body, kept in every phase of a note so
+            // the strip does not change size when the words stop
+            if level { l.level = CGRect(x: 0, y: l.body, width: w, height: 72) }
+            l.size.height = l.body + 72
         case .long(let call):
+            l.mark = CGRect(x: 18, y: mid - 9, width: 18, height: 18)
+            l.state = CGRect(x: 44, y: mid - 10, width: leftEnd - 44, height: 20)
             let lab: CGFloat = 30
             var x = rightStart
             for i in 0..<(call ? 2 : 1) {
-                if call { l.labels.append(CGRect(x: x, y: mid - 6, width: i == 0 ? 22 : lab, height: 12)); x += i == 0 ? 24 : lab + 2 }
+                if call { l.labels.append(CGRect(x: x, y: mid - 8, width: i == 0 ? 22 : lab, height: 16)); x += i == 0 ? 24 : lab + 2 }
                 l.levels.append(CGRect(x: x, y: mid - 2, width: 44, height: 4)); x += 44 + 14
             }
-            l.text = CGRect(x: pad, y: hb + 4, width: w - 2 * pad, height: line)
-            let y2 = hb + 4 + line
-            l.buttons = CGRect(x: pad - 4, y: y2 + 5, width: bw, height: 26)
-            let t2 = pad - 4 + bw + (bw > 0 ? 12 : 0)
-            l.text2 = CGRect(x: t2, y: y2, width: w - pad - t2, height: row2)
-            l.size.height = y2 + row2 + 6
+            l.text = CGRect(x: 24, y: hb + 6, width: w - 48, height: 26)
+            let y2 = hb + 6 + 26 + 6
+            l.buttons = CGRect(x: 20, y: y2, width: bw, height: row2)
+            let t2 = 20 + bw + (bw > 0 ? 12 : 0)
+            l.text2 = CGRect(x: t2, y: y2, width: w - 24 - t2, height: row2)
+            l.body = y2 + row2 + 8
+            l.edge = edge
+            l.size.height = l.body + edge
         case .offer(let rows):
-            l.text = CGRect(x: pad, y: hb + 4, width: w - 2 * pad, height: line)
-            var y = hb + 4 + line
-            if rows >= 2 { l.text2 = CGRect(x: pad, y: y, width: w - 2 * pad, height: 20); y += 20 }
-            l.buttons = CGRect(x: pad - 4, y: y + 6, width: bw, height: 26)
-            l.size.height = y + 6 + 26 + 12
-            l.countdown = CGRect(x: pad, y: l.size.height - 5, width: w - 2 * pad, height: 1.5)
+            // calm and flat: the kind beside its chip; the question and its line left, the buttons right
+            l.mark = CGRect(x: 18, y: mid - 12, width: 24, height: 24)
+            l.state = CGRect(x: 50, y: mid - 10, width: leftEnd - 50, height: 20)
+            let block: CGFloat = rows >= 2 ? 26 + 2 + 18 : 26
+            let tw = w - 24 - 16 - bw - 16
+            l.text = CGRect(x: 24, y: hb + 8, width: tw, height: 26)
+            if rows >= 2 { l.text2 = CGRect(x: 24, y: hb + 8 + 28, width: tw, height: 18) }
+            l.buttons = CGRect(x: w - 16 - bw, y: hb + 8 + (block - 26) / 2, width: bw, height: 26)
+            l.body = hb + 8 + max(block, 26) + 14
+            l.countdown = CGRect(x: 24, y: l.body - 5, width: w - 48, height: 2)
+            l.edge = edge
+            l.size.height = l.body + edge
         case .message(let lines, let button, let inBand):
             let k = CGFloat(max(1, lines))
-            let end = button ? w - 14 - bw - 12 : w - pad
+            let end = button ? w - 16 - bw - 12 : w - 24
             if !hangs {
                 // a capsule: the message is its first row, beside the mark (no empty band)
-                l.state = nil
-                l.text = CGRect(x: 36, y: 6, width: end - 36, height: k * 20)
+                l.text = CGRect(x: 44, y: 6, width: end - 44, height: k * 20)
                 l.size.height = max(32, k * 20 + 12)
-                l.mark = CGRect(x: 14, y: (lines > 1 ? 8 : (l.size.height - 16) / 2), width: 16, height: 16)
-                if button { l.buttons = CGRect(x: w - 14 - bw, y: (l.size.height - 26) / 2, width: bw, height: 26) }
+                l.mark = CGRect(x: 18, y: (lines > 1 ? 8 : (l.size.height - 16) / 2), width: 16, height: 16)
+                if button { l.buttons = CGRect(x: w - 16 - bw, y: (l.size.height - 26) / 2, width: bw, height: 26) }
+                l.body = l.size.height
             } else if inBand {
                 // one short line beside the mark, left of the housing; its button right of the housing
-                l.text = l.state; l.state = nil
-                if button { l.buttons = CGRect(x: max(rightStart, w - 14 - bw), y: (hb - 26) / 2, width: bw, height: 26) }
+                l.text = CGRect(x: 44, y: mid - 10, width: leftEnd - 44, height: 20)
+                if button { l.buttons = CGRect(x: max(rightStart, w - 16 - bw), y: (hb - 26) / 2, width: bw, height: 26) }
+                l.body = hb
             } else {
-                l.text = CGRect(x: pad, y: hb + 6, width: end - pad, height: k * 20)
-                l.size.height = hb + 6 + k * 20 + 12
-                if button { l.buttons = CGRect(x: w - 14 - bw, y: hb + 6 + 10 - 13, width: bw, height: 26) }
+                l.text = CGRect(x: 24, y: hb + 6, width: end - 24, height: k * 20)
+                l.body = hb + 6 + k * 20 + 8
+                if button { l.buttons = CGRect(x: w - 16 - bw, y: hb + 6 + 10 - 13, width: bw, height: 26) }
             }
+            l.edge = edge
+            l.size.height = l.body + edge
         }
         return l
     }
@@ -207,10 +247,16 @@ enum StripRules {
             apart(lv, l.buttons, "level over a button")
         }
         for r in [l.text, l.text2, l.state, l.hints] { apart(r, l.buttons, "a button over text") }
-        apart(l.state, l.hints, "state over the keys")
+        apart(l.state, l.hints, "state over the keys"); apart(l.foot, l.hints, "where it goes over the keys"); apart(l.state, l.count, "state over the time")
         apart(l.mark, l.text, "mark over the words"); apart(l.mark, l.state, "mark over the state")
         if case .take(let k, _, _) = m, k <= maxLines, let t = l.text, t.height < CGFloat(k) * line - 0.5 { bad.append("no room for \(k) lines") }
-        if !l.hangs, l.size.height > 0, l.band > 0, case .take(0, _, false) = m, l.size.height > l.band + 0.5 { bad.append("an empty row under the capsule") }
+        if case .take(_, _, let keys) = m {
+            if !keys && l.hints == nil { bad.append("a note without its keys") }
+            for r in [l.foot, l.hints, l.buttons].compactMap({ $0 }) where r.maxY > l.body { bad.append("the foot below the body") }
+            if let t = l.text, let f = l.foot, f.minY < t.maxY { bad.append("the foot over the words") }
+        }
+        if let lv = l.level, lv.minY < l.body - 0.5 { bad.append("the swell inside the body") }
+        for r in l.readable where r.maxY > l.body + 0.5 { bad.append("letters below the body at \(Int(r.minX)),\(Int(r.minY))") }
         return bad
     }
 
