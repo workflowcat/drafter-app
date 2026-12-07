@@ -310,6 +310,11 @@ struct S2Type: Equatable {
     /// Your words, in Quick and on the Journal page.
     static let paper = S2Type(size: 32, line: 44, weight: 600)
     static let live = S2Type(size: 26, line: 36, weight: 600)
+    /// The tentative tail of the live words (`.s2-tent`).
+    static let liveTail = S2Type(size: 26, line: 36, weight: 500)
+    /// The notch's wings (`.s2-wing`, big 15, small 14) and its foot (`.s2-into`, the app 800).
+    static let wing = S2Type(size: 15, line: 18, weight: 700), wingSmall = S2Type(size: 14, line: 18, weight: 700)
+    static let into = S2Type(size: 14, line: 18, weight: 600), intoApp = S2Type(size: 14, line: 18, weight: 800)
     static let liveMini = S2Type(size: 21, line: 30, weight: 600)
     static let query = S2Type(size: 26, line: 34, weight: 700)
     static let commandQuery = S2Type(size: 24, line: 32, weight: 700)

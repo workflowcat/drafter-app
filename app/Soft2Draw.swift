@@ -93,24 +93,26 @@ enum S2Draw {
 
     // MARK: key caps and buttons
 
-    enum Cap { case plain, onMain, onInk }
+    enum Cap { case plain, onMain, onInk, notch }
     private static func capLook(_ s: Cap) -> (face: S2Token, fg: S2Token, ledge: S2Ledge, type: S2Type, min: CGSize) {
         switch s {
         case .plain: return (.kcBg, .kcFg, .keyCap, .keyCap, S2Space.keyCapMin)
         case .onMain: return (.mainKc, .kcOnFg, .keyCapOnMain, .keyCapInButton, S2Space.keyCapInButtonMin)
         case .onInk: return (.inkKc, .inkKcFg, .keyCapOnInk, .keyCapInButton, S2Space.keyCapInButtonMin)
+        case .notch: return (.nkcBg, .onNotch, .keyCapNotch, .keyCapNotch, S2Space.keyCapNotchMin)
         }
     }
     static func capWidth(_ key: String, _ s: Cap = .plain) -> CGFloat {
         let l = capLook(s)
-        return max(l.min.width, width(key, l.type) + S2Space.keyCapPad.leading + S2Space.keyCapPad.trailing)
+        let pad = s == .notch ? S2Space.keyCapNotchPad : S2Space.keyCapPad
+        return max(l.min.width, width(key, l.type) + pad.leading + pad.trailing)
     }
     /// A key cap (`.s2-kc`) whose face is centred on `mid`; returns its width.
     @discardableResult
     static func keyCap(_ key: String, x: CGFloat, mid: CGFloat, _ s: Cap = .plain) -> CGFloat {
         let l = capLook(s), w = capWidth(key, s), h = l.min.height
         let r = NSRect(x: x, y: (mid - h / 2 - l.ledge.rest / 2).rounded(), width: w, height: h)
-        ledged(r, radius: S2Radius.keyCap, face: c(l.face), ledge: l.ledge.rest, ledgeColor: c(l.ledge.color))
+        ledged(r, radius: s == .notch ? S2Radius.keyCapNotch : S2Radius.keyCap, face: c(l.face), ledge: l.ledge.rest, ledgeColor: c(l.ledge.color))
         line(key, l.type, c(l.fg), x: r.minX + (w - width(key, l.type)) / 2, mid: r.midY)
         return w
     }

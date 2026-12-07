@@ -3,8 +3,9 @@
 // The band beside the camera housing says the state (left) and the user's level and the keys (right); the words sit under it,
 // large and in the primary text colour, 1 line growing to 4, then the older lines scroll up. In `live` insert mode
 // (setting voiceInsert) the words go into the field, so the strip shows the band only: one place where words show.
-// Notch-black in both appearances (drawn in the dark tokens). Colour: coral only for live, mint only for "in the field",
-// warn only for a side not heard; one of them at a time.
+// Soft 2 (VSoft2Notch, step 7): the black notch in both appearances; the character beside the state word, the live
+// words 26/36 with their tentative tail and the caret, the foot ("into Notes", the keys as notch key caps), and the
+// bottom edge swelling with the user's level (S2Swell, from the level updates that already arrive; no timer of its own).
 import AppKit
 
 struct StripContent {
@@ -21,7 +22,12 @@ struct StripContent {
     var rows: [String] = []           // an offer's rows, or a message
     var kind = "", side = ""
     var me: CGFloat = 0, them: CGFloat?
-    var wave: [CGFloat] = []          // the user's level, newest last, 0 ... 1
+    var swell: CGFloat = 0            // the user's level, smoothed (S2Swell), 0 ... 1: how deep the bottom edge swells
+    var swellStep = 0                 // Reduce Motion: the still step it stands on (quiet, speaking, loud)
+    var still = false                 // Reduce Motion was on at the last level update
+    var started: Date?                // a note's start, for the time beside the housing
+    var clock = ""                    // that time, "0:07"
+    var into = ""                     // the app in front while the user speaks ("into Notes")
     var countdown: (Date, Double)?
     var lines = 0                     // lines of words shown (a note grows, never shrinks while it lasts)
     // round three: Return while the user speaks puts in what the user said so far and the note goes on
@@ -43,6 +49,7 @@ final class ComposerStrip: StripFace {
     private var screenID: NSNumber?
     private var warned: String?
     private var heldMe: Float = 0, heldThem: Float = 0, levelAt = Date.distantPast, meSeen = false, themSeen = false
+    private var swellAt = Date.distantPast
     private var countdownTimer: Timer?
     private var bandGen = 0
     // the preview: a made-up housing and menu bar, nothing put on screen
@@ -107,8 +114,8 @@ final class ComposerStrip: StripFace {
         view.frame = NSRect(origin: .zero, size: cur)
         var x = l.buttons?.minX ?? 0
         for b in controls {
-            if let r = l.buttons { b.setFrameOrigin(NSPoint(x: view.inset(l).left + x, y: cur.height - r.maxY)) }
-            b.autoresizingMask = [.minYMargin]
+            if let r = l.buttons { b.setFrameOrigin(NSPoint(x: view.inset(l).left + x, y: view.inset(l).top + r.minY)) }
+            b.autoresizingMask = [.maxYMargin]   // the view runs y down: pinned to the top while the panel slides
             x += b.frame.width + 8
         }
         guard let p = panel else { return }
@@ -151,14 +158,14 @@ final class ComposerStrip: StripFace {
             hits = h
         }
         let u = controls.dropFirst().reduce(controls[0].frame) { $0.union($1.frame) }.insetBy(dx: -4, dy: -3)
-        hitView.origin = u.origin
-        hits?.setFrame(NSRect(x: frame.minX + u.minX, y: frame.minY + u.minY, width: u.width, height: u.height), display: true)
+        hitView.origin = u.origin; hitView.flippedHost = true   // u is y down from the strip's top
+        hits?.setFrame(NSRect(x: frame.minX + u.minX, y: frame.maxY - u.maxY, width: u.width, height: u.height), display: true)
         hits?.orderFrontRegardless()
     }
 
     private func setControls(_ list: [StripButton]) {
         controls.forEach { $0.removeFromSuperview() }
-        controls = list; list.forEach { view.addSubview($0) }
+        controls = list; list.forEach { $0.soft = true; view.addSubview($0) }
         hitView.buttons = list
         if list.isEmpty { hits?.orderOut(nil) }
     }
@@ -176,6 +183,13 @@ final class ComposerStrip: StripFace {
         guard !previewing else { return }
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
                              userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }
+    /// The app in front, for "into …" in the foot (not Drafter itself; empty when unknown). It names where the words
+    /// would go if Return were pressed now; Talk still decides that when it is pressed.
+    private func frontApp() -> String {
+        if previewing { return "Notes" }
+        guard let a = NSWorkspace.shared.frontmostApplication, a.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return "" }
+        return a.localizedName ?? ""
     }
     /// The lines the words need now (a note grows, never shrinks while it lasts).
     private func fit(_ text: String, grow: Bool = true) {
@@ -200,6 +214,7 @@ final class ComposerStrip: StripFace {
     func listening() {
         open(); setControls([]); countdownTimer?.invalidate()
         c = StripContent(); meSeen = false
+        c.started = Date(); c.clock = previewing ? "0:07" : "0:00"; c.into = frontApp()
         say("Listening")
         place(); present()
     }
@@ -216,9 +231,20 @@ final class ComposerStrip: StripFace {
             if them != nil { c.them = still ? (themSeen ? 0.3 : 0) : Pill.share(heldThem) }
             view.needsDisplay = true
         } else if c.phase == .listening || c.phase == .piece {
-            if still { c.wave = meSeen ? [0.4] : [] }
-            else { c.wave.append(Pill.share(heldMe)); if c.wave.count > 64 { c.wave.removeFirst(c.wave.count - 64) } }
-            view.redrawLevel()
+            // the bottom edge: smoothed toward the level (fast up, slow down); Reduce Motion: still steps, no smoothing
+            let share = Pill.share(heldMe), now = Date()
+            let dt = previewing ? 0.08 : min(0.5, now.timeIntervalSince(swellAt))
+            swellAt = now
+            c.still = still
+            if still { c.swellStep = S2Swell.step(c.swellStep, level: share); c.swell = S2Swell.steps[c.swellStep] }
+            else { c.swell = S2Swell.smooth(c.swell, toward: share, dt: dt) }
+            // the time (and the app in front) change once a second at most
+            var tick = false
+            if let st = c.started, !previewing {
+                let sec = Int(now.timeIntervalSince(st)), clock = String(format: "%d:%02d", sec / 60, sec % 60)
+                if clock != c.clock { c.clock = clock; c.into = frontApp(); tick = true }
+            }
+            view.redrawLevel(clock: tick)
         }
         heldMe = 0; heldThem = 0
     }
@@ -436,6 +462,8 @@ final class ComposerStrip: StripFace {
 
     /// Puts a made-up state on the view without the clock (the preview renders only).
     func previewSet(_ f: (inout StripContent) -> Void) { f(&c); place() }
+    /// One made-up level update at the strip's rate (previews).
+    func previewLevel(_ pk: Float) { levelAt = .distantPast; heldMe = 0; level(pk) }
     func previewLevels(_ n: Int) {
         for i in 0..<n { levelAt = .distantPast; heldMe = 0; level(Float(0.004 + 0.18 * abs(sin(Double(i) * 0.7) * sin(Double(i) * 0.23)))) }
     }
@@ -454,14 +482,28 @@ final class ComposerStrip: StripFace {
 
 // MARK: the view
 
+/// The notch's black with, in dark, its 1 pt light edge (the hand-over's `--halo`, a 1 px glow): drawn as a thin stroke
+/// under the fill rather than a blurred shadow, which cost more than the rest of a level update.
+enum S2Notch {
+    static func fill(_ cg: CGContext, _ path: CGPath) {
+        if let halo = S2Halo.glow(dark: S2Draw.dark) {
+            cg.addPath(path); cg.setLineWidth(2 * CGFloat(halo.radius)); cg.setLineJoin(.round)
+            cg.setStrokeColor(CGColor(srgbRed: halo.color.r, green: halo.color.g, blue: halo.color.b, alpha: halo.color.a * 0.6))
+            cg.strokePath()
+        }
+        cg.addPath(path); cg.setFillColor(S2Draw.c(.notch).cgColor); cg.fillPath()
+    }
+}
+
+/// The Soft 2 notch (VSoft2Notch), drawn with y down from the strip's top. Black in both appearances; in dark a 1 pt
+/// light glow (the hand-over's `--halo`) keeps it apart from the dark menu bar.
 final class ComposerView: NSView {
     var c = StripContent()
     var layout = StripRules.layout(.take(lines: 0, level: true), notch: 200, bar: 32)
-    private var drawnAt: Date?
-    init() {
-        super.init(frame: .zero)
-        appearance = NSAppearance(named: .darkAqua)   // merges with the black housing: the dark tokens in both appearances
-    }
+    /// Previews: draw the character at this moment instead of now.
+    var previewTime: Double?
+    override var isFlipped: Bool { true }
+    init() { super.init(frame: .zero) }
     required init?(coder: NSCoder) { fatalError() }
 
     /// Room around the strip: the small outward curves where a hanging strip meets the top edge.
@@ -469,56 +511,45 @@ final class ComposerView: NSView {
     func outer(_ l: StripLayout) -> CGSize {
         let i = inset(l); return CGSize(width: l.size.width + i.left + i.right, height: l.size.height + i.top + i.bottom)
     }
-    /// A layout rect (y down from the strip's top) in this view (y up, pinned to the top while the panel slides).
-    func R(_ r: CGRect) -> NSRect {
-        let i = inset(layout)
-        return NSRect(x: i.left + r.minX, y: bounds.height - i.top - r.maxY, width: r.width, height: r.height)
-    }
+    /// A layout rect (y down from the strip's top) in this view (also y down, so it stays pinned to the top while the
+    /// panel slides).
+    func R(_ r: CGRect) -> NSRect { r.offsetBy(dx: inset(layout).left, dy: inset(layout).top) }
 
-    func drawIn() {
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { drawnAt = nil; return }
-        drawnAt = Date()
-        for k in 1...3 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.045 * Double(k)) { [weak self] in self?.needsDisplay = true } }
-    }
-    func redrawLevel() {
-        if let l = layout.level { setNeedsDisplay(R(l).insetBy(dx: -2, dy: -4)) } else { needsDisplay = true }
+    func drawIn() { needsDisplay = true }   // the character's "done" says it; no extra frames (Soft 2)
+
+    /// The character's box with room for its listening swell.
+    private var markDirty: NSRect { R(layout.mark).insetBy(dx: -layout.mark.width * 0.15, dy: -layout.mark.height * 0.15) }
+    /// What a level update marks to redraw: the swell under the body and the character, apart (the time only when its
+    /// second changes, see redrawLevel).
+    var levelDirty: [NSRect] { layout.level.map { [R($0).insetBy(dx: -2, dy: -2), markDirty] } ?? [bounds] }
+    func redrawLevel(clock: Bool = false) {
+        guard layout.level != nil else { needsDisplay = true; return }
+        levelDirty.forEach { setNeedsDisplay($0) }
+        if clock, let r = layout.count { setNeedsDisplay(R(r)) }
+        if clock, let r = layout.foot { setNeedsDisplay(R(r)) }
     }
 
     // MARK: type
 
-    static let wordsFont = Native.text(14)
-    private var stateFont: NSFont { Native.text(12, .medium) }
-    private var keyFont: NSFont { Native.text(11) }
-    private func a(_ f: NSFont, _ col: NSColor, align: NSTextAlignment = .left, wrap: Bool = false, lh: CGFloat = 20) -> [NSAttributedString.Key: Any] {
-        let p = NSMutableParagraphStyle(); p.alignment = align; p.lineBreakMode = wrap ? .byWordWrapping : .byTruncatingTail
-        if wrap { p.minimumLineHeight = lh; p.maximumLineHeight = lh }
-        return [.font: f, .foregroundColor: col, .paragraphStyle: p]
-    }
-    private func line(_ s: NSAttributedString, _ r: CGRect) {
-        let rr = R(r), h = ceil(s.size().height)
-        s.draw(with: NSRect(x: rr.minX, y: (rr.midY - h / 2).rounded(), width: rr.width, height: h), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
-    }
-    private func line(_ s: String, _ r: CGRect, _ at: [NSAttributedString.Key: Any]) { line(NSAttributedString(string: s, attributes: at), r) }
+    static let words = S2Type.live
+    private var on: NSColor { S2Draw.c(.onNotch) }
+    private var on2: NSColor { S2Draw.c(.onNotch2) }
 
-    /// The room one line of words has (the strip's width less its sides).
-    private var room: CGFloat { (layout.size.width - 36) - 2 }
+    /// The room one line of words has (the words' rect less room for the caret).
+    private var room: CGFloat { (layout.size.width - 2 * StripRules.wordsPad) - 8 }
     private func shownLines(_ t: String) -> [String] {
-        let f = ComposerView.wordsFont
-        return StripRules.lines(t, room: room) { ($0 as NSString).size(withAttributes: [.font: f]).width }
+        StripRules.lines(t, room: room) { S2Draw.width($0, ComposerView.words) }
     }
     func lineCount(_ t: String) -> Int { shownLines(t).count }
 
     /// The text fits the layout's text rect on one line.
     func fitsOneLine(_ t: String) -> Bool {
         guard let r = layout.text else { return false }
-        return (t as NSString).size(withAttributes: [.font: Native.text(13)]).width <= r.width
+        return S2Draw.width(t, .base) <= r.width
     }
-
     func linesNeeded(_ t: String) -> Int {
         guard let r = layout.text else { return 1 }
-        let at = a(Native.text(13), Native.ink, wrap: true)
-        let h = (t as NSString).boundingRect(with: NSSize(width: r.width, height: 1000), options: [.usesLineFragmentOrigin], attributes: at).height
-        return max(1, Int(ceil(h / 20)))
+        return S2Draw.lines(t, .base, width: r.width, max: 20)
     }
 
     /// The state word and the keys for a note's phase.
@@ -535,30 +566,30 @@ final class ComposerView: NSView {
         }
     }
     private var langWord: String { c.lang.isEmpty ? "" : " · " + c.lang }
-    /// Key hints: a key, then the verb it does ("↩ Insert").
+    /// Key hints: a key, then the verb it does ("↩ insert").
     private var keys: [(String, String)] {
         switch c.phase {
-        case .listening, .piece: return [(StripRules.key(.ret, tight: true), "Insert"), (StripRules.key(.rightOption, tight: true), "Stop")]
-        case .finishing: return c.held ? [("↩", "Press again")] : c.insertNext ? [("", "Goes in next"), ("Esc", "Drop")] : [("Esc", "Drop")]
-        case .armed: return []                      // the buttons under the words say it
+        case .listening, .piece: return [(StripRules.key(.ret, tight: true), "insert"), (StripRules.key(.rightOption, tight: true), "stop")]
+        case .finishing: return c.held ? [("↩", "press again")] : c.insertNext ? [("", "goes in next"), ("Esc", "drop")] : [("Esc", "drop")]
+        case .armed: return []                      // the buttons in the foot say it
         case .kept:
             let st = Drafter.shared.settings
-            return StripRules.againKey(tap: st.againTap && st.voice, chord: st.againKey).map { [($0, "Insert again")] } ?? []
-        case .inserted: return [("⌘Z", "Undo")]
-        case .copied: return [("⌘V", "Paste")]
+            return StripRules.againKey(tap: st.againTap && st.voice, chord: st.againKey).map { [($0, "insert again")] } ?? []
+        case .inserted: return [("⌘Z", "undo")]
+        case .copied: return [("⌘V", "paste")]
         default: return []
         }
     }
-    private func keysText(_ list: [(String, String)]) -> NSAttributedString {
-        let s = NSMutableAttributedString()
-        for (i, (k, v)) in list.enumerated() {
-            if i > 0 { s.append(NSAttributedString(string: "   ", attributes: a(keyFont, Native.muted))) }
-            if !k.isEmpty { s.append(NSAttributedString(string: k + " ", attributes: a(Native.text(12, .semibold), Native.ink.withAlphaComponent(0.92), align: .right))) }
-            s.append(NSAttributedString(string: v, attributes: a(keyFont, c.phase == .armed ? Native.ink : Native.muted, align: .right)))   // ↩ Insert reads at once
+    /// The character for a note's phase (calm in the notch; the hand-over's step 7: listening beside the state word).
+    private var charState: S2CharState {
+        switch c.phase {
+        case .listening: return c.quiet ? .idle : c.waking ? .working : .listening
+        case .piece: return .listening
+        case .finishing: return .working
+        case .armed, .copied: return .idle
+        case .kept, .inserted: return .done
+        default: return .idle
         }
-        let p = NSMutableParagraphStyle(); p.alignment = .right; p.lineBreakMode = .byTruncatingHead
-        s.addAttribute(.paragraphStyle, value: p, range: NSRange(location: 0, length: s.length))
-        return s
     }
 
     // MARK: draw
@@ -575,133 +606,190 @@ final class ComposerView: NSView {
         }
     }
 
-    private func drawGround(_ l: StripLayout) {
-        let b = R(l.bounds)
-        NSColor.black.setFill()
-        if !l.hangs {   // no housing: a capsule just under the menu bar
+    /// How deep the bottom edge swells now: the level while the user speaks, flat otherwise.
+    private var depth: CGFloat {
+        let live = (c.phase == .listening || c.phase == .piece) && !c.quiet && layout.level != nil
+        return live ? S2Swell.depth(c.swell, corner: layout.edge) : layout.edge
+    }
+
+    /// The black: flat top against the screen's top edge (a capsule: round top corners), straight sides, then the
+    /// bottom edge (S2Swell). One path, filled once.
+    func groundPath(_ l: StripLayout) -> CGPath {
+        let b = R(l.bounds), w = l.size.width, x0 = b.minX
+        let p = CGMutablePath()
+        if l.edge == 0 {   // a plain capsule (a message on a screen without a housing)
             let r = min(16, b.height / 2)
-            NSBezierPath(roundedRect: b, xRadius: r, yRadius: r).fill(); return
+            p.addRoundedRect(in: b, cornerWidth: r, cornerHeight: r); return p
         }
-        // it grows out of the housing: square at the top edge, round below, small outward curves where it meets the top
-        let r: CGFloat = b.height > 44 ? 18 : 12
-        let p = NSBezierPath(roundedRect: b, xRadius: r, yRadius: r)
-        p.append(NSBezierPath(rect: NSRect(x: b.minX, y: b.maxY - r, width: b.width, height: r)))
-        p.fill()
-        fillet(corner: NSPoint(x: b.minX, y: b.maxY), left: true, f: 8)
-        fillet(corner: NSPoint(x: b.maxX, y: b.maxY), left: false, f: 8)
+        if l.hangs { p.addRect(CGRect(x: x0, y: b.minY, width: w, height: l.body)) }
+        else {
+            let r = min(l.edge, l.body / 2)
+            p.move(to: CGPoint(x: x0, y: b.minY + l.body)); p.addLine(to: CGPoint(x: x0, y: b.minY + r))
+            p.addArc(tangent1End: CGPoint(x: x0, y: b.minY), tangent2End: CGPoint(x: x0 + r, y: b.minY), radius: r)
+            p.addLine(to: CGPoint(x: x0 + w - r, y: b.minY))
+            p.addArc(tangent1End: CGPoint(x: x0 + w, y: b.minY), tangent2End: CGPoint(x: x0 + w, y: b.minY + r), radius: r)
+            p.addLine(to: CGPoint(x: x0 + w, y: b.minY + l.body)); p.closeSubpath()
+        }
+        p.addPath(S2Swell.path(width: w, depth: depth, corner: l.edge, top: b.minY + l.body), transform: CGAffineTransform(translationX: x0, y: 0))
+        return p
+    }
+
+    private func drawGround(_ l: StripLayout) {
+        guard let cg = NSGraphicsContext.current?.cgContext else { return }
+        let path = groundPath(l)
+        S2Notch.fill(cg, path)
+        if l.hangs {
+            S2Draw.c(.notch).setFill()
+            let b = R(l.bounds)
+            fillet(corner: NSPoint(x: b.minX, y: b.minY), left: true, f: 8)
+            fillet(corner: NSPoint(x: b.maxX, y: b.minY), left: false, f: 8)
+        }
     }
     /// A concave curve outside `corner` along the screen's top edge: the square of side f beside it, less a quarter circle.
     private func fillet(corner p: NSPoint, left: Bool, f: CGFloat) {
         let dx: CGFloat = left ? -f : f
         let path = NSBezierPath()
-        path.move(to: NSPoint(x: p.x + dx, y: p.y)); path.line(to: p); path.line(to: NSPoint(x: p.x, y: p.y - f))
-        path.appendArc(withCenter: NSPoint(x: p.x + dx, y: p.y - f), radius: f, startAngle: left ? 0 : 180, endAngle: 90, clockwise: !left)
+        path.move(to: NSPoint(x: p.x + dx, y: p.y)); path.line(to: p); path.line(to: NSPoint(x: p.x, y: p.y + f))
+        path.appendArc(withCenter: NSPoint(x: p.x + dx, y: p.y + f), radius: f, startAngle: left ? 0 : 180, endAngle: 270, clockwise: left)
         path.close(); path.fill()
     }
 
     private func drawMark(_ l: StripLayout) {
         let m = R(l.mark)
-        func dot(_ col: NSColor, ring: Bool = false) {
-            let d = NSRect(x: m.midX - 4, y: m.midY - 4, width: 8, height: 8)
-            if ring { col.setStroke(); let p = NSBezierPath(ovalIn: d.insetBy(dx: 0.75, dy: 0.75)); p.lineWidth = 1.5; p.stroke() }
-            else { col.setFill(); NSBezierPath(ovalIn: d).fill() }
-        }
+        guard needsToDraw(m.insetBy(dx: -m.width * 0.15, dy: -m.height * 0.15)) else { return }
         switch c.phase {
-        case .listening: c.quiet ? dot(Native.faint, ring: true) : dot(Native.coral)
-        case .piece: TapeDraw.glyph("check", m, color: Native.mint)
-        case .finishing: TapeDraw.glyph("waves", m, color: Native.muted)
-        case .armed: TapeDraw.glyph("edit", m, color: Native.ink)
-        case .kept: TapeDraw.glyph("bookmark", m, color: Native.muted)
-        case .inserted:
-            let step = drawnAt.map { min(1, CGFloat(Date().timeIntervalSince($0) / 0.135) + 0.34) } ?? 1
-            NSGraphicsContext.saveGraphicsState(); NSRect(x: m.minX, y: m.minY, width: (m.width * step).rounded(), height: m.height).clip()
-            TapeDraw.glyph("check", m, color: Native.mint)
-            NSGraphicsContext.restoreGraphicsState()
-        case .copied: TapeDraw.glyph("copy", m, color: Native.muted)
-        case .recording: c.warning ? dot(Native.faint, ring: true) : dot(Native.coral)
-        case .offer: TapeDraw.glyph(c.kind == "Call" ? "phone" : "chat", m, color: Native.muted)
-        case .message: TapeDraw.glyph("check", m, color: Native.muted)
+        case .recording:   // the record dot: an 18 pt halo, a 10 pt dot; a ring when a side is not heard
+            let d = NSRect(x: m.midX - 9, y: m.midY - 9, width: 18, height: 18)
+            if c.warning {
+                on2.setStroke(); let p = NSBezierPath(ovalIn: d.insetBy(dx: 4.75, dy: 4.75)); p.lineWidth = 1.5; p.stroke()
+            } else {
+                S2Draw.c(.recHalo).setFill(); NSBezierPath(ovalIn: d).fill()
+                S2Draw.c(.rec).setFill(); NSBezierPath(ovalIn: d.insetBy(dx: 4, dy: 4)).fill()
+            }
+        case .offer:   // the kind's chip: a call in the clip colour with a black phone, others on the notch key face
+            let call = c.kind == "Call"
+            S2Draw.c(call ? .notchClip : .nkcBg).setFill(); NSBezierPath(ovalIn: m).fill()
+            TapeDraw.glyph(call ? "phone" : "chat", m.insetBy(dx: 5, dy: 5), color: S2Draw.c(call ? .notchClipGlyph : .onNotch))
+        case .message: TapeDraw.glyph("check", m, color: on2)
+        default:
+            guard let cg = NSGraphicsContext.current?.cgContext else { return }
+            let reduce = c.still || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            let t = previewTime ?? Date().timeIntervalSinceReferenceDate
+            let pose = S2CharMotion.pose(charState, calm: true, size: m.width, t: t, reduceMotion: reduce)
+            S2CharCG.draw(cg, in: m, pose: pose, size: m.width, colors: S2CharCG.colors(dark: S2Draw.dark))
         }
     }
 
     private func drawTake(_ l: StripLayout) {
-        if let s = l.state { line(stateWord, s, a(stateFont, c.phase == .armed ? Native.ink : c.bandOK && (c.phase == .listening || c.phase == .finishing) ? Native.mint : Native.muted)) }
-        if let lv = l.level { drawLevel(lv) }
-        if c.phase == .armed, let h = l.hints {    // where Return puts the draft, as the focus moves
-            line(c.place, h, a(stateFont, c.button == "Insert" ? Native.ink : Native.warn, align: .right))
-        } else if let h = l.hints { line(keysText(keys), h) }
-        guard let r = l.text else { return }
+        if let s = l.state, needsToDraw(R(s)) {
+            let col = c.bandOK && (c.phase == .listening || c.phase == .finishing) ? S2Draw.c(.notchClip) : on
+            S2Draw.line(stateWord, .wing, col, x: R(s).minX, mid: R(s).midY, width: R(s).width)
+        }
+        if let r = l.count, !c.clock.isEmpty, c.phase == .listening || c.phase == .piece, needsToDraw(R(r)) {
+            let rr = R(r), w = S2Draw.width(c.clock, .wing)
+            S2Draw.line(c.clock, .wing, on2, x: rr.maxX - w, mid: rr.midY)
+        }
+        if let f = l.foot, needsToDraw(R(f)) { drawInto(R(f)) }
+        if let h = l.hints, needsToDraw(R(h)) { drawKeys(keys, R(h)) }
+        guard let r0 = l.text else { return }
+        let r = R(r0)
+        guard needsToDraw(r) else { return }
+        let t = ComposerView.words
         if c.phase == .copied {
-            line(c.reason, CGRect(x: r.minX, y: r.minY, width: r.width, height: StripRules.line), a(ComposerView.wordsFont, Native.ink))
-            return
+            S2Draw.line(c.reason, t, on, x: r.minX, mid: r.minY + StripRules.line / 2, width: r.width); return
         }
         let ls = shownLines(c.words)
         guard !ls.isEmpty else { return }
-        // the newest line at the bottom of the room; while the user speaks the newest two words, still changing, one step quieter
+        // the newest line at the bottom of the room; while the user speaks the newest two words, still changing, are the
+        // tentative tail (quieter), and the caret follows them
         let n = ls.count, top = r.minY + r.height - CGFloat(n) * StripRules.line
-        let quietFrom = c.phase == .listening ? StripRules.newestFrom(ls[n - 1], words: 2) : ls[n - 1].count
-        for (i, t) in ls.enumerated() {
-            let row = CGRect(x: r.minX, y: top + CGFloat(i) * StripRules.line, width: r.width, height: StripRules.line)
-            if i == n - 1, quietFrom < t.count {
-                let s = NSMutableAttributedString(string: String(t.prefix(quietFrom)), attributes: a(ComposerView.wordsFont, Native.ink))
-                s.append(NSAttributedString(string: String(t.dropFirst(quietFrom)), attributes: a(ComposerView.wordsFont, Native.muted)))
-                line(s, row)
+        let speaking = c.phase == .listening
+        let tailFrom = speaking ? StripRules.newestFrom(ls[n - 1], words: 2) : ls[n - 1].count
+        for (i, s) in ls.enumerated() {
+            let mid = top + CGFloat(i) * StripRules.line + StripRules.line / 2
+            var x = r.minX
+            if i == n - 1, tailFrom < s.count {
+                x += S2Draw.line(String(s.prefix(tailFrom)), t, on, x: x, mid: mid)
+                x += S2Draw.line(String(s.dropFirst(tailFrom)), .liveTail, on2, x: x, mid: mid)
             } else {
-                line(t, row, a(ComposerView.wordsFont, i == 0 && t.hasPrefix("… ") ? Native.muted : Native.ink))
+                x += S2Draw.line(s, t, i == 0 && s.hasPrefix("… ") ? on2 : on, x: x, mid: mid, width: r.width)
+            }
+            if i == n - 1, speaking {   // the caret on the notch: 3 pt in the character's eye colour
+                let h = (t.size * 1.05).rounded()
+                S2Draw.c(.lightB).setFill()
+                NSBezierPath(roundedRect: NSRect(x: x + 1, y: (mid - h / 2).rounded(), width: 3, height: h), xRadius: 1.5, yRadius: 1.5).fill()
             }
         }
     }
 
-    /// The user's level: small bars, the newest nearest the housing's side away from it (they run right to left).
-    private func drawLevel(_ lv: CGRect) {
-        let r = R(lv)
-        let live = c.phase == .listening && !c.quiet
-        let n = Int(r.width / 4), mid = r.midY.rounded()
-        (live ? Native.muted : Native.key).setFill()
-        for i in 0..<n {
-            let v: CGFloat = i < c.wave.count ? c.wave[c.wave.count - 1 - i] : 0
-            let h = max(2, ((2 + v * (r.height - 2)) / 2).rounded() * 2)
-            let x = r.minX + CGFloat(i) * 4
-            NSBezierPath(roundedRect: NSRect(x: x, y: mid - h / 2, width: 2, height: h), xRadius: 1, yRadius: 1).fill()
+    /// The foot's left: "↳ into Notes" (the app in front while the user speaks), or where Return puts a draft.
+    private func drawInto(_ r: NSRect) {
+        var place = "", plain = ""
+        switch c.phase {
+        case .listening, .piece: place = c.into
+        case .armed: if c.place.hasPrefix("→ ") { place = String(c.place.dropFirst(2)) } else { plain = c.place }
+        default: break
+        }
+        if !plain.isEmpty {
+            S2Draw.line(plain, .into, c.button == "Insert" ? on : S2Draw.c(.lightB), x: r.minX, mid: r.midY, width: r.width); return
+        }
+        guard !place.isEmpty else { return }
+        var x = r.minX
+        x += S2Draw.line("↳", .into, on2, x: x, mid: r.midY) + 8
+        x += S2Draw.line("into", .into, on2, x: x, mid: r.midY) + 5
+        S2Draw.line(place, .intoApp, on, x: x, mid: r.midY, width: r.maxX - x)
+    }
+
+    /// Notch key caps with their words, right-aligned in `r`.
+    private func drawKeys(_ list: [(String, String)], _ r: NSRect) {
+        let gap: CGFloat = 16, inner: CGFloat = 8
+        func width(_ k: String, _ v: String) -> CGFloat { (k.isEmpty ? 0 : S2Draw.capWidth(k, .notch) + inner) + S2Draw.width(v, .into) }
+        var shown = list
+        while !shown.isEmpty, shown.map({ width($0.0, $0.1) }).reduce(0, +) + gap * CGFloat(shown.count - 1) > r.width { shown.removeLast() }
+        var x = r.maxX - (shown.map { width($0.0, $0.1) }.reduce(0, +) + gap * CGFloat(max(0, shown.count - 1)))
+        for (k, v) in shown {
+            if !k.isEmpty { x += S2Draw.keyCap(k, x: x, mid: r.midY, .notch) + inner }
+            x += S2Draw.line(v, .into, on2, x: x, mid: r.midY) + gap
         }
     }
 
     private func drawLong(_ l: StripLayout) {
-        if let s = l.state { line((c.call ? "Call · " : "Recording · ") + c.time, s, a(stateFont, Native.muted)) }
-        if let t = l.text { line(c.title, t, a(Native.text(15), Native.ink)) }
-        let sides: [(String, CGFloat, NSColor)] = [("me", c.me, Native.ink)] + (c.them.map { [("them", $0, Native.muted)] } ?? [])
+        if let s = l.state { S2Draw.line((c.call ? "Call · " : "Recording · ") + c.time, .wingSmall, on, x: R(s).minX, mid: R(s).midY, width: R(s).width) }
+        if let t = l.text { S2Draw.line(c.title, .offer, on, x: R(t).minX, mid: R(t).midY, width: R(t).width) }
+        let sides: [(String, CGFloat, NSColor)] = [("me", c.me, on)] + (c.them.map { [("them", $0, on2)] } ?? [])
         for (i, (name, v, col)) in sides.enumerated() where i < l.levels.count {
             let r = R(l.levels[i])
-            Native.key.setFill(); NSBezierPath(roundedRect: r, xRadius: 2, yRadius: 2).fill()
+            S2Draw.c(.nkcBg).setFill(); NSBezierPath(roundedRect: r, xRadius: 2, yRadius: 2).fill()
             if v > 0 { col.setFill(); NSBezierPath(roundedRect: NSRect(x: r.minX, y: r.minY, width: max(4, (r.width * v).rounded()), height: r.height), xRadius: 2, yRadius: 2).fill() }
-            if i < l.labels.count { line(name, l.labels[i], a(Native.text(11), Native.muted)) }
+            if i < l.labels.count { S2Draw.line(name, S2Type(size: 12, line: 16, weight: 600), on2, x: R(l.labels[i]).minX, mid: R(l.labels[i]).midY) }
         }
         if let t2 = l.text2 {
+            let r = R(t2)
             if c.warning {
-                let s = NSMutableAttributedString(string: "⚠ ", attributes: a(Native.text(13), Native.warn))
-                s.append(NSAttributedString(string: c.point, attributes: a(Native.text(13), Native.ink)))
-                line(s, t2)
+                let w = S2Draw.line("⚠ ", .small, S2Draw.c(.lightB), x: r.minX, mid: r.midY)
+                S2Draw.line(c.point, .small, on, x: r.minX + w, mid: r.midY, width: r.width - w)
             } else {
-                line(c.point, t2, a(Native.text(13), Native.muted))
+                S2Draw.line(c.point, .small, on2, x: r.minX, mid: r.midY, width: r.width)
             }
         }
     }
 
     private func drawOffer(_ l: StripLayout) {
-        if let s = l.state { line(c.side.isEmpty ? c.kind : c.kind + " · " + c.side, s, a(stateFont, Native.muted)) }
-        if let t = l.text, let q = c.rows.first { line(q, t, a(Native.text(15), Native.ink)) }
-        if let t2 = l.text2, c.rows.count > 1 { line(c.rows.dropFirst().joined(separator: " · "), t2, a(Native.text(13), Native.muted)) }
+        if let s = l.state { S2Draw.line(c.side.isEmpty ? c.kind : c.kind + " · " + c.side, .wingSmall, on, x: R(s).minX, mid: R(s).midY, width: R(s).width) }
+        if let t = l.text, let q = c.rows.first { S2Draw.line(q, .offer, on, x: R(t).minX, mid: R(t).midY, width: R(t).width) }
+        if let t2 = l.text2, c.rows.count > 1 { S2Draw.line(c.rows.dropFirst().joined(separator: " · "), .small, on2, x: R(t2).minX, mid: R(t2).midY, width: R(t2).width) }
         if let cd = l.countdown, let (from, secs) = c.countdown {
             let left = max(0, 1 - Date().timeIntervalSince(from) / secs), r = R(cd)
-            Native.faint.setFill()
-            NSRect(x: r.minX, y: r.minY, width: (r.width * left).rounded(), height: r.height).fill()
+            S2Draw.c(.nkcBg).setFill(); NSBezierPath(roundedRect: r, xRadius: 1, yRadius: 1).fill()
+            on2.setFill(); NSBezierPath(roundedRect: NSRect(x: r.minX, y: r.minY, width: (r.width * left).rounded(), height: r.height), xRadius: 1, yRadius: 1).fill()
         }
     }
 
     private func drawMessage(_ l: StripLayout) {
-        guard let r = l.text, let t = c.rows.first else { return }
-        if c.lines > 1 { (t as NSString).draw(with: R(r), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: a(Native.text(13), Native.ink, wrap: true)) }
-        else { line(t, r, a(Native.text(13), Native.ink)) }
+        guard let r0 = l.text, let t = c.rows.first else { return }
+        let r = R(r0)
+        if c.lines > 1 { S2Draw.block(t, .base, on, x: r.minX, y: r.minY, width: r.width, max: c.lines) }
+        else { S2Draw.line(t, .base, on, x: r.minX, mid: r.midY, width: r.width) }
     }
 }
 

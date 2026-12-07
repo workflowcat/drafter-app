@@ -129,6 +129,8 @@ final class StripButton: NSButton {
     private var armed = false
     var spoken: String { key.isEmpty ? label : "\(label), \(key)" }
     var hover = false { didSet { if hover != oldValue { render() } } }
+    /// Soft 2 on the black notch (the composer): a capsule on its ledge, main for primary, the notch key face for plain.
+    var soft = false { didSet { if soft != oldValue { size(); render() } } }
 
     init(_ label: String, key: String, style: Style = .plain, confirm: String? = nil, run: @escaping () -> Void) {
         self.label = label; self.key = key; self.style = style; self.confirm = confirm; self.run = run
@@ -137,10 +139,12 @@ final class StripButton: NSButton {
         target = self; action = #selector(fire)
         wantsLayer = true; layer?.cornerRadius = 6; layer?.cornerCurve = .continuous
         setAccessibilityLabel(spoken)
-        // as wide as the longer of its two labels, so arming it never moves the row
+        size(); render()
+    }
+    /// As wide as the longer of its two labels, so arming it never moves the row.
+    private func size() {
         let w = max(title(label, armed: false).size().width, confirm.map { title($0, armed: true).size().width } ?? 0)
-        setFrameSize(NSSize(width: ceil(w) + (style == .quiet ? 16 : 26), height: 26))
-        render()
+        setFrameSize(NSSize(width: ceil(w) + (style == .quiet ? 16 : soft ? 30 : 26), height: soft ? 29 : 26))
     }
     required init?(coder: NSCoder) { fatalError() }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -163,7 +167,39 @@ final class StripButton: NSButton {
         case .stop: return Native.coral.withAlphaComponent(hover ? 0.26 : 0.16)
         }
     }
+    private func softTitle(_ text: String, armed: Bool) -> NSAttributedString {
+        let fg: S2Token = armed || style == .primary ? .onMain : style == .quiet && !hover ? .onNotch2 : .onNotch
+        var ink = NSColor.white
+        effectiveAppearance.performAsCurrentDrawingAppearance { ink = S2Draw.c(fg) }
+        let t = NSMutableAttributedString()
+        if style == .stop && !armed { t.append(NSAttributedString(string: "■ ", attributes: [.font: NSFont.systemFont(ofSize: 8), .foregroundColor: ink, .baselineOffset: 1.5])) }
+        t.append(NSAttributedString(string: text, attributes: [.font: Soft2.nsFont(style == .primary || armed ? .buttonMain : .button), .foregroundColor: ink]))
+        if !key.isEmpty && !armed { t.append(NSAttributedString(string: "  " + key, attributes: [.font: Soft2.nsFont(.keyCap), .foregroundColor: ink.withAlphaComponent(0.7)])) }
+        return t
+    }
+    private func softRender() {
+        attributedTitle = softTitle(armed ? confirm ?? label : label, armed: armed)
+        layer?.backgroundColor = nil
+        needsDisplay = true
+    }
+    /// Soft 2: the face on its 3 pt ledge (drawn, so offscreen previews show it too), the title centred on the face.
+    override func draw(_ dirty: NSRect) {
+        guard soft else { super.draw(dirty); return }
+        let main = armed || style == .primary
+        let h = bounds.height - 3, face = NSRect(x: 0, y: isFlipped ? 0 : 3, width: bounds.width, height: h)
+        if style != .quiet || hover {
+            let f: S2Token = main ? .main : .nkcBg, l: S2Token = main ? .notchMainLedge : .nkcLedge
+            let alpha: CGFloat = hover && !main ? 0.85 : 1
+            S2Draw.c(l).setFill()
+            NSBezierPath(roundedRect: face.offsetBy(dx: 0, dy: isFlipped ? 3 : -3), xRadius: h / 2, yRadius: h / 2).fill()
+            S2Draw.c(f).withAlphaComponent(alpha).setFill()
+            NSBezierPath(roundedRect: face, xRadius: h / 2, yRadius: h / 2).fill()
+        }
+        let t = attributedTitle, ts = t.size()
+        t.draw(at: NSPoint(x: (face.midX - ts.width / 2).rounded(), y: (face.midY - ts.height / 2).rounded()))
+    }
     private func title(_ text: String, armed: Bool) -> NSAttributedString {
+        if soft { return softTitle(text, armed: armed) }
         let ink = armed ? NSColor.black : self.ink
         let t = NSMutableAttributedString()
         if style == .stop && !armed { t.append(NSAttributedString(string: "■ ", attributes: [.font: NSFont.systemFont(ofSize: 8), .foregroundColor: ink, .baselineOffset: 1.5])) }
@@ -172,6 +208,7 @@ final class StripButton: NSButton {
         return t
     }
     private func render() {
+        if soft { softRender(); return }
         attributedTitle = title(armed ? confirm ?? label : label, armed: armed)
         layer?.backgroundColor = fill?.cgColor
     }
@@ -189,9 +226,11 @@ final class StripButton: NSButton {
 final class HitView: NSView {
     var buttons: [StripButton] = []
     var origin = NSPoint.zero                     // this view's origin in the strip's coordinates
+    var flippedHost = false                       // the strip's view runs y down (the composer): origin is its top-left
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     private func button(_ e: NSEvent) -> StripButton? {
-        let p = convert(e.locationInWindow, from: nil), q = NSPoint(x: p.x + origin.x, y: p.y + origin.y)
+        let p = convert(e.locationInWindow, from: nil)
+        let q = flippedHost ? NSPoint(x: p.x + origin.x, y: origin.y + bounds.height - p.y) : NSPoint(x: p.x + origin.x, y: p.y + origin.y)
         return buttons.first { $0.frame.insetBy(dx: -4, dy: -3).contains(q) }
     }
     override func mouseDown(with e: NSEvent) { button(e)?.fire() }

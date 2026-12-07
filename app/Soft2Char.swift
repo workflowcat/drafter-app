@@ -115,6 +115,77 @@ enum S2CharDraw {
     }
 }
 
+/// The same character for drawn AppKit views (the notch strip): one still pose into a Core Graphics context whose y
+/// runs down (a flipped view). The caller picks the moment, so the strip moves it only when its level updates arrive.
+/// The "z z" of asleep is left out here (no surface that draws this way shows it).
+enum S2CharCG {
+    static let blob = S2SVGPath.parse(S2CharPaths.blob)!, iris = S2SVGPath.parse(S2CharPaths.iris)!
+    static let slit = S2SVGPath.parse(S2CharPaths.slit)!, ink = S2SVGPath.parse(S2CharPaths.ink)!
+    static let smile = S2SVGPath.parse(S2CharPaths.smile)!, lid = S2SVGPath.parse(S2CharPaths.lid)!
+    static let bodyBox = blob.boundingBoxOfPath.union(iris.boundingBoxOfPath)
+    static let eyeBox = iris.boundingBoxOfPath.union(ink.boundingBoxOfPath).union(smile.boundingBoxOfPath).union(lid.boundingBoxOfPath)
+    static let dotsBox = S2CharDraw.dotsBox
+
+    struct Colors { var blob, iris, ink, shine, drop: CGColor }
+    /// The character's colours for one appearance (the same tokens as S2Character).
+    static func colors(dark: Bool) -> Colors {
+        func c(_ t: S2Token) -> CGColor { let v = t.rgba(dark: dark); return CGColor(srgbRed: v.r, green: v.g, blue: v.b, alpha: v.a) }
+        return Colors(blob: c(.lightA), iris: c(.lightB), ink: c(.notch), shine: c(.cShine), drop: c(.ink))
+    }
+
+    private static func around(_ c: CGContext, _ o: CGPoint, dx: CGFloat = 0, dy: CGFloat = 0, degrees: Double = 0,
+                               sx: CGFloat = 1, sy: CGFloat = 1, _ body: () -> Void) {
+        c.saveGState()
+        c.translateBy(x: o.x + dx, y: o.y + dy)
+        if degrees != 0 { c.rotate(by: CGFloat(degrees * .pi / 180)) }
+        c.scaleBy(x: sx, y: sy)
+        c.translateBy(x: -o.x, y: -o.y)
+        body()
+        c.restoreGState()
+    }
+    private static func circle(_ c: CGContext, _ p: CGPoint, _ r: CGFloat) { c.addEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)) }
+    private static func stroke(_ c: CGContext, _ path: CGPath, _ col: CGColor, _ w: CGFloat, dash: [CGFloat] = [], phase: CGFloat = 0) {
+        c.addPath(path); c.setStrokeColor(col); c.setLineWidth(w); c.setLineCap(.round); c.setLineJoin(.round)
+        c.setLineDash(phase: phase, lengths: dash); c.strokePath(); c.setLineDash(phase: 0, lengths: [])
+    }
+
+    /// Draws `pose` with the 100 x 100 box scaled into `r` (square).
+    static func draw(_ c: CGContext, in r: CGRect, pose p: S2CharPose, size: CGFloat, colors k: Colors) {
+        c.saveGState()
+        c.translateBy(x: r.minX, y: r.minY); c.scaleBy(x: r.width / 100, y: r.height / 100)
+        let bodyOrigin = CGPoint(x: bodyBox.midX, y: p.bodyOriginBottom ? bodyBox.maxY : bodyBox.midY)
+        around(c, bodyOrigin, dy: p.bodyDY, degrees: p.bodyDegrees, sx: p.bodyScale.width, sy: p.bodyScale.height) {
+            c.addPath(blob); c.setFillColor(k.blob); c.fillPath()
+            around(c, CGPoint(x: eyeBox.midX, y: eyeBox.midY), sy: p.eyeScaleY) {
+                if p.irisOutline { stroke(c, iris, k.ink, S2CharPaths.outlineWidth) }
+                else { c.addPath(iris); c.setFillColor(k.iris); c.fillPath() }
+                if p.showPupil {
+                    around(c, S2CharPaths.dot.c, dx: p.pupil.x, dy: p.pupil.y, sx: p.pupilScale, sy: p.pupilScale) {
+                        circle(c, S2CharPaths.dot.c, S2CharPaths.dot.r); c.setFillColor(k.ink); c.fillPath()
+                        if p.showShine { circle(c, S2CharPaths.shine.c, S2CharPaths.shine.r); c.setFillColor(k.shine); c.fillPath() }
+                    }
+                }
+                if p.showSlit { stroke(c, slit, k.blob, S2CharSize.slitWidth(size)) }
+                if p.showInk { stroke(c, ink, k.ink, S2CharPaths.inkWidth, dash: [S2CharPaths.inkDash], phase: p.inkOffset) }
+                if p.showSmile { stroke(c, smile, k.ink, S2CharPaths.smileWidth) }
+                if p.showLid { stroke(c, lid, k.ink, S2CharPaths.lidWidth) }
+            }
+        }
+        if p.showDrop && p.dropOpacity > 0 {
+            c.saveGState(); c.setAlpha(CGFloat(p.dropOpacity))
+            circle(c, CGPoint(x: S2CharPaths.drop.c.x + p.drop.x, y: S2CharPaths.drop.c.y + p.drop.y), S2CharPaths.drop.r)
+            c.setFillColor(k.drop); c.fillPath(); c.restoreGState()
+        }
+        if p.showDots {
+            around(c, CGPoint(x: dotsBox.midX, y: dotsBox.midY), dx: p.dots.x, dy: p.dots.y, sx: p.dotsScale, sy: p.dotsScale) {
+                for d in S2CharPaths.dots { circle(c, d.c, d.r) }
+                c.setFillColor(k.blob); c.fillPath()
+            }
+        }
+        c.restoreGState()
+    }
+}
+
 /// The menu-bar icon (`.s2c-mb`): a tilted nib outline with a round pupil and two satellite dots, all one colour, as a
 /// fillable shape (the outline is the nib's stroke turned into an area). 16 x 16 in the menu bar.
 struct S2MenuNibShape: Shape {
