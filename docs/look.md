@@ -110,6 +110,14 @@ screen by screen; until a screen moves over, it keeps the look above.
   `app/Soft2Entity.swift`. The same parts for drawn AppKit views: `app/Soft2Draw.swift`.
 - Moved over: the clipboard picker (`app/QuickView.swift`, the boards VSoft2Quick and VSoft2Quick-alt). Render it with
   `PREVIEW_ONLY=quick zsh scripts/look-preview.sh <out>`.
+- Moved over: the notch (board VSoft2Notch): the voice strip (`app/ComposerStrip.swift`, layout in
+  `app/StripRules.swift`), the small record notch and the call offer (`NotchView`, `NotchOfferView` in
+  `app/RecordWindow.swift`). Black with a flat top and straight sides in both themes (a 1 pt light edge in dark); the
+  character, listening and calm, beside the state word; the live words 26/36 with their newest two words quieter and
+  the amber caret; the foot says which app is in front ("into Notes") and shows the keys as notch key caps. The bottom
+  edge is the user's level: one smooth swell (`S2Swell` in `app/Soft2Rules.swift`: fast up, slow down; under Reduce
+  Motion three still steps), moved only by the level updates that already arrive. Render it with
+  `PREVIEW_ONLY=notch zsh scripts/look-preview.sh <out>`; `PREVIEW_ONLY=notchbench` prints what one level update costs.
 - Copy is the main button, Insert sits beside it in ink. Colour lives only in chips, the selection, the state light and
   the one main button; no gradients, no blue.
 - Reduce Motion: parts sink at once instead of animating, and the character stands still (in working the ink shows full).

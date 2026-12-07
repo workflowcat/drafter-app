@@ -37,6 +37,8 @@ enum UIShots {
         if only == "record" { try RecordPreview.run(folder, dark: dark); return }   // the recording window and the small notch
         if only == "record-window" { try RecordPreview.run(folder, dark: dark, windowOnly: true); return }   // the recording window alone
         if only == "strips" { try stripStyles(folder); return }   // every style, both themes, and the two contact sheets
+        if only == "notchbench" { notchBench(); return }   // the voice strip's draw cost per level update
+        if only == "notch" { try notchShots(folder); return }   // Soft 2 step 7: the strip at three levels, recording, the call offer
         if only == "quick" { try Quick.shared.preview(folder); return }
         if only == "welcome" { try welcomeShot(folder); return }   // the first-run window (app/Welcome.swift)
         try Pill.shared.preview(folder)
@@ -358,6 +360,81 @@ enum UIShots {
     }
 }
 
+// MARK: the voice strip's draw cost (Soft 2 step 7)
+
+extension UIShots {
+    /// Times what one level update costs the composer strip while the user speaks (two lines of words on screen): the
+    /// level maths plus drawing the part it marks dirty, and a whole redraw for scale. Offscreen (cacheDisplay).
+    static func notchBench() {
+        let comp = ComposerStrip.shared, v = comp.view
+        comp.previewStart(notch: 200, bar: 38)
+        comp.listening(); comp.draft("Let's move the review to Friday and keep the first half for the made-up launch plan"); comp.previewLevels(40)
+        let full = v.bounds, dirty = v.levelDirty
+        guard let repF = v.bitmapImageRepForCachingDisplay(in: full) else { return }
+        let reps = dirty.compactMap { v.bitmapImageRepForCachingDisplay(in: $0) }
+        func time(_ n: Int, _ body: () -> Void) -> Double { let t0 = CACurrentMediaTime(); for _ in 0..<n { body() }; return (CACurrentMediaTime() - t0) / Double(n) * 1000 }
+        func update() { for (r, rep) in zip(dirty, reps) { v.cacheDisplay(in: r, to: rep) } }
+        for _ in 0..<20 { v.cacheDisplay(in: full, to: repF); update() }
+        let lv = time(400) { comp.previewLevels(1); update() }
+        let all = time(200) { v.cacheDisplay(in: full, to: repF) }
+        let area = dirty.reduce(0) { $0 + Int($1.width * $1.height) }
+        print(String(format: "notch speed (%@): per level update (maths + %d dirty rects, %d pt²) %.3f ms · whole strip %dx%d pt %.3f ms",
+                     NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? "dark" : "light", dirty.count, area, lv, Int(full.width), Int(full.height), all))
+    }
+}
+
+extension UIShots {
+    /// Soft 2 step 7 (VSoft2Notch): the voice strip while the user speaks quietly, normally and loudly (the bottom edge
+    /// at rest after a second of that level), the same under Reduce Motion's steps, the small record notch and the call
+    /// offer, on a made-up screen top with a housing and on a display without one. Made-up text only.
+    static func notchShots(_ folder: String) throws {
+        let comp = ComposerStrip.shared, bar: CGFloat = 38
+        Pill.shared.forced = .composer
+        func pk(_ share: CGFloat) -> Float { Float(pow(10, (Double(share) * 44 - 50) / 20)) }
+        let words = "Let's move the review to Friday and keep the first half for the made-up launch plan"
+        for (screen, notch) in [("notch", CGFloat(200)), ("display", CGFloat(0))] {
+            for (name, share) in [("quiet", CGFloat(0.06)), ("speaking", 0.5), ("loud", 0.97)] {
+                comp.previewStart(notch: notch, bar: notch > 0 ? bar : 24)
+                comp.view.previewTime = 0.9
+                comp.listening(); comp.draft(words)
+                for _ in 0..<15 { comp.previewLevel(pk(share)) }
+                try composerScene(comp, folder + "/strip-\(name)-\(screen).png")
+            }
+        }
+        comp.previewStart(notch: 200, bar: bar); comp.view.previewTime = 0.9
+        comp.listening(); comp.draft(words)
+        for share in [CGFloat(0.06), 0.5, 0.97] {   // Reduce Motion: the still steps
+            comp.previewSet { $0.still = true; $0.swellStep = S2Swell.step(0, level: share); $0.swell = S2Swell.steps[$0.swellStep] }
+            try composerScene(comp, folder + "/strip-reduce-motion-\(Int(share * 100)).png")
+        }
+        comp.view.previewTime = nil
+        func scene(_ v: NSView, _ name: String, screen: NSRect, notch: CGFloat) throws {
+            guard let img = bitmap(v) else { return }
+            try picture(screen.size, folder + "/" + name + ".png") { r in
+                UIShots.scene(r, notch: notch, bar: bar)
+                img.over(v.frame)
+            }
+        }
+        for (screen, notch) in [("notch", CGFloat(200)), ("display", CGFloat(0))] {
+            let s1 = NSRect(x: 0, y: 0, width: 640, height: 90)
+            for (name, step, paused, warn) in [("record", 1, false, false), ("record-quiet", 0, false, false), ("record-loud", 2, false, false),
+                                               ("record-paused", 0, true, false), ("record-side-not-heard", 0, false, true)] {
+                let v = NotchView(frame: NotchPlace.frame(screen: s1, notch: notch, bar: bar))
+                v.notch = notch; v.bar = bar; v.time = "12:48"; v.swellStep = step; v.paused = paused; v.warn = warn
+                try scene(v, name + "-" + screen, screen: s1, notch: notch)
+            }
+            let s2 = NSRect(x: 0, y: 0, width: 720, height: 170)
+            let o = NotchOfferView(frame: NotchPlace.offer(screen: s2, notch: notch, bar: bar))
+            o.notch = notch; o.bar = notch > 0 ? bar : NotchPlace.offerTop
+            o.question = "Record this call?"; o.detail = "Ana Example, project review, starts in 1 min"
+            try scene(o, "offer-" + screen, screen: s2, notch: notch)
+            o.previewKey = KeyRules.callOfferKey(voice: true)
+            try scene(o, "offer-voice-on-" + screen, screen: s2, notch: notch)
+        }
+        print("notch: " + folder)
+    }
+}
+
 // MARK: the strip styles side by side (14 November 2026)
 
 extension UIShots {
@@ -505,8 +582,19 @@ extension UIShots {
         // a view with children: its own drawing, then each child put on it one by one
         if !(view is NSTextField), !view.subviews.isEmpty {
             NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = ctx
-            view.effectiveAppearance.performAsCurrentDrawingAppearance { view.draw(view.bounds) }
-            for sub in view.subviews where !sub.isHidden { bitmap(sub)?.over(sub.frame) }
+            if view.isFlipped {   // a view that runs y down (the composer strip): draw it the right way up
+                let cg = ctx.cgContext
+                cg.saveGState(); cg.translateBy(x: 0, y: view.bounds.height); cg.scaleBy(x: 1, y: -1)
+                NSGraphicsContext.current = NSGraphicsContext(cgContext: cg, flipped: true)
+                view.effectiveAppearance.performAsCurrentDrawingAppearance { view.draw(view.bounds) }
+                cg.restoreGState(); NSGraphicsContext.current = ctx
+            } else {
+                view.effectiveAppearance.performAsCurrentDrawingAppearance { view.draw(view.bounds) }
+            }
+            for sub in view.subviews where !sub.isHidden {
+                let f = sub.frame
+                bitmap(sub)?.over(view.isFlipped ? NSRect(x: f.minX, y: view.bounds.height - f.maxY, width: f.width, height: f.height) : f)
+            }
             NSGraphicsContext.restoreGraphicsState()
             return rep
         }

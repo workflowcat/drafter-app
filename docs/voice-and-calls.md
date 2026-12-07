@@ -32,7 +32,8 @@ A take is one stretch of dictation.
 
 The strip (`app/Pill.swift`) hangs from the notch, or floats under the menu bar on a screen without one. It shows
 the words heard so far. Words that two drafts agree on stay put. Only the newest words change. Nothing is typed
-into the field while you talk. A take that lands shows a check mark. During a long note or a call, the strip shows
+into the field while you talk. Its bottom edge swells with your voice, the time runs beside the camera, and the foot
+names the app in front. A take that lands shows the character's smile. During a long note or a call, the strip shows
 the time, levels for both sides and a live outline.
 
 ## The two readers
