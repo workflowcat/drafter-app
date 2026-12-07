@@ -92,6 +92,32 @@ enum IdleCheck {
         RunLoop.current.run(until: Date().addingTimeInterval(seconds))
         counts.append(("voice strip, not speaking: draws", ComposerView.draws - s0))
 
+        // the voice strip for real (a panel off every screen, not a preview): a note into silence, where the edge is flat
+        // and only the time may turn once a second; then a take's end, its receipt and its close (the fade up into the
+        // housing): afterwards nothing may draw and nothing may keep running
+        let comp = ComposerStrip.shared
+        comp.offscreen = NSRect(x: -9000, y: -9000, width: 1512, height: 982); comp.previewNotch = 185; comp.previewBar = 38
+        var audio: Timer?
+        comp.listening()
+        counts.append(("voice strip, speaking into silence: draws", idle({}, { ComposerView.draws }, reset: {
+            ComposerView.draws = 0
+            audio = Timer.scheduledTimer(withTimeInterval: 0.01, repeats: true) { _ in comp.level(0.0004) }   // the audio's rate
+        })))
+        audio?.invalidate()
+        var loud = 0
+        audio = Timer.scheduledTimer(withTimeInterval: 0.01, repeats: true) { _ in loud += 1; comp.level(Float(0.05 + 0.4 * abs(sin(Double(loud) * 0.05)))) }
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        audio?.invalidate()
+        comp.finishing(insert: true); RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        comp.inserted(); RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        let before = comp.panelFrame
+        comp.hide(after: 0); RunLoop.current.run(until: Date().addingTimeInterval(0.07))
+        let mid = (comp.panelAlpha, comp.panelFrame)
+        print(String(format: "idle (%@): voice strip close, halfway: alpha %.2f, risen %.1f pt", dark ? "dark" : "light", mid.0, mid.1.minY - before.minY))
+        counts.append(("voice strip, after a take closed: draws", idle({}, { ComposerView.draws }, reset: { ComposerView.draws = 0 })))
+        counts.append(("voice strip, after a take closed: still running (fade, settle, panel)", comp.busy ? limit + 1 : 0))
+        comp.offscreen = nil
+
         let tag = dark ? "dark" : "light"
         for (what, k) in counts { print(String(format: "idle (%@): %@ in %.0f s: %d%@", tag, what, seconds, k, k > limit ? "  TOO MANY" : "")) }
         let bad = counts.filter { $0.1 > limit }
