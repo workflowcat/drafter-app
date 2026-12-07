@@ -11,7 +11,7 @@ struct StripRulesTest {
     static func check(_ ok: Bool, _ what: String) { checks += 1; if !ok { failed += 1; print("FAIL " + what) } }
     static func main() {
         var modes: [StripMode] = [.long(call: true), .long(call: false), .offer(rows: 1), .offer(rows: 2)]
-        for k in 0...4 { modes += [.take(lines: k, level: true), .take(lines: k, level: false), .take(lines: k, level: false, buttons: true)] }
+        for k in 0...6 { modes += [.take(lines: k, level: true), .take(lines: k, level: false), .take(lines: k, level: false, buttons: true)] }
         for k in 1...4 { modes += [.message(lines: k, button: false), .message(lines: k, button: true)] }
         modes += [.message(lines: 1, button: false, inBand: true), .message(lines: 1, button: true, inBand: true)]
         for n: CGFloat in [0, 160, 185, 200, 230] {
@@ -23,6 +23,12 @@ struct StripRulesTest {
                         let bad = StripRules.problems(l, m)
                         check(bad.isEmpty, "notch \(n) bar \(bar) screen \(screen) \(m): \(bad)")
                         check(l.size.width <= screen - 40, "fits the screen")
+                        // a level update never touches letters: the swell and the character's rects stay off every text rect
+                        for d in StripRules.levelDirty(l) {
+                            for r in l.readable where d.intersects(r) { check(false, "level redraw over text: notch \(n) bar \(bar) \(m) \(d) \(r)") }
+                        }
+                        if case .take(_, true, _) = m { check(StripRules.levelDirty(l).count == 2, "a listening note redraws two parts") }
+                        else { check(StripRules.levelDirty(l).isEmpty, "no level, no level redraw") }
                         if n > 0 { check(abs(l.notch.midX - l.centre) < 0.5 && l.hangs, "centred on the housing") }
                         else { check(!l.hangs && l.notch == .zero && l.top > bar, "a capsule under the menu bar") }
                     }
@@ -37,6 +43,8 @@ struct StripRulesTest {
         check(t.text!.minY >= t.band && t.body == 58 + 8 + 72 + 4 + 10 + 33 + 6 && t.size.height == t.body + 72, "two lines under the band: \(t.body)")
         check(t.level! == CGRect(x: 0, y: t.body, width: 680, height: 72) && t.edge == 26, "the swell's room under the body")
         check(t.foot!.minY >= t.text!.maxY && t.hints!.minX > t.foot!.maxX && abs(t.hints!.maxX - (680 - 22)) < 0.5, "the foot: where, then the keys")
+        let dm = StripRules.levelDirty(t)[1]
+        check(dm.minX <= t.mark.minX - 4 && dm.maxX >= t.mark.maxX + 4 && dm.minY <= t.mark.minY - 4 && dm.maxY <= t.text!.minY, "the character's redraw: its swell's room, above the words: \(dm)")
         let t4 = StripRules.layout(.take(lines: 4, level: true), notch: 200, bar: 38), t9 = StripRules.layout(.take(lines: 9, level: true), notch: 200, bar: 38)
         check(t4.size == t9.size, "it grows to 4 lines, then holds")
         let t0 = StripRules.layout(.take(lines: 0, level: true), notch: 200, bar: 38)

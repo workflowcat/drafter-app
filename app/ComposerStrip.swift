@@ -64,11 +64,10 @@ final class ComposerStrip: StripFace {
     private var wordsShow: Bool { !(previewLive ?? (Drafter.shared.settings.voiceInsert == "live")) }
 
     private func make() -> NSPanel {
-        let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = false; p.ignoresMouseEvents = true
+        // the drawing panel: never takes the mouse over any of its area (the swell's room included), never key or main
+        // (PassivePanel, tests/notch_rules.swift); the buttons take clicks through the hit panel only
+        let p = PassivePanel.make(mouse: false)
         p.identifier = OwnChrome.strip   // left out of Drafter's own screen pictures
-        p.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 2)
-        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         p.contentView = view
         return p
     }
@@ -148,12 +147,9 @@ final class ComposerStrip: StripFace {
     private func placeHits(_ frame: NSRect) {
         guard !controls.isEmpty, !previewing, panel?.isVisible == true else { hits?.orderOut(nil); return }
         if hits == nil {
-            let h = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-            h.isOpaque = false; h.backgroundColor = .clear; h.hasShadow = false; h.ignoresMouseEvents = false
+            let h = PassivePanel.make(mouse: true, above: 3)
             h.identifier = OwnChrome.strip
             h.acceptsMouseMovedEvents = true
-            h.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 3)
-            h.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             h.contentView = hitView
             hits = h
         }
@@ -175,7 +171,7 @@ final class ComposerStrip: StripFace {
         pin()
     }
     private func present() { if !previewing { panel?.orderFrontRegardless() } }
-    private func close() { layoutGen += 1; panel?.orderOut(nil); hits?.orderOut(nil) }
+    private func close() { layoutGen += 1; panel?.orderOut(nil); hits?.orderOut(nil); c.started = nil }
     private func say(_ label: String) {
         view.setAccessibilityElement(true); view.setAccessibilityRole(.group); view.setAccessibilityLabel(label)
     }
@@ -220,6 +216,8 @@ final class ComposerStrip: StripFace {
     }
 
     func level(_ pk: Float, them: Float? = nil) {
+        // a hidden strip does nothing with the level: no smoothing, no redraw, no clock or app in front (review)
+        guard panel?.isVisible == true || previewing else { heldMe = 0; heldThem = 0; return }
         heldMe = max(heldMe, pk); if let them { heldThem = max(heldThem, them) }
         // the audio's rate of calls stops here; Reduce Motion is asked only for the ones drawn (native round)
         guard Date().timeIntervalSince(levelAt) > (c.phase == .recording ? 0.25 : 0.08) else { return }
@@ -507,7 +505,8 @@ final class ComposerView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     /// Room around the strip: the small outward curves where a hanging strip meets the top edge.
-    func inset(_ l: StripLayout) -> NSEdgeInsets { l.hangs ? NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8) : NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0) }
+    /// A floating capsule keeps 1 pt all round, so the dark edge's outer half is not cut by the panel.
+    func inset(_ l: StripLayout) -> NSEdgeInsets { l.hangs ? NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8) : NSEdgeInsets(top: 1, left: 1, bottom: 1, right: 1) }
     func outer(_ l: StripLayout) -> CGSize {
         let i = inset(l); return CGSize(width: l.size.width + i.left + i.right, height: l.size.height + i.top + i.bottom)
     }
@@ -517,11 +516,9 @@ final class ComposerView: NSView {
 
     func drawIn() { needsDisplay = true }   // the character's "done" says it; no extra frames (Soft 2)
 
-    /// The character's box with room for its listening swell.
-    private var markDirty: NSRect { R(layout.mark).insetBy(dx: -layout.mark.width * 0.15, dy: -layout.mark.height * 0.15) }
-    /// What a level update marks to redraw: the swell under the body and the character, apart (the time only when its
-    /// second changes, see redrawLevel).
-    var levelDirty: [NSRect] { layout.level.map { [R($0).insetBy(dx: -2, dy: -2), markDirty] } ?? [bounds] }
+    /// What a level update marks to redraw: the swell under the body and the character, apart and never over the words
+    /// (StripRules.levelDirty, tested); the time only when its second changes, see redrawLevel.
+    var levelDirty: [NSRect] { layout.level == nil ? [bounds] : StripRules.levelDirty(layout).map(R) }
     func redrawLevel(clock: Bool = false) {
         guard layout.level != nil else { needsDisplay = true; return }
         levelDirty.forEach { setNeedsDisplay($0) }
@@ -656,7 +653,7 @@ final class ComposerView: NSView {
 
     private func drawMark(_ l: StripLayout) {
         let m = R(l.mark)
-        guard needsToDraw(m.insetBy(dx: -m.width * 0.15, dy: -m.height * 0.15)) else { return }
+        guard needsToDraw(m.insetBy(dx: -StripRules.markRoom, dy: -StripRules.markRoom)) else { return }
         switch c.phase {
         case .recording:   // the record dot: an 18 pt halo, a 10 pt dot; a ring when a side is not heard
             let d = NSRect(x: m.midX - 9, y: m.midY - 9, width: 18, height: 18)

@@ -180,6 +180,22 @@ enum StripRules {
         return l
     }
 
+    // MARK: what a level update redraws
+
+    /// Room round the character for its calm listening swell (scale 1.06: 1.5 pt at 48) and the done hop (3.4 pt).
+    static let markRoom: CGFloat = 4
+    /// What one level update redraws (strip coordinates): the swell's room under the body and the character with its
+    /// room, cut off above anything with letters so the words are never rewrapped on a level update (review,
+    /// 7 December 2026). Empty when the note shows no level.
+    static func levelDirty(_ l: StripLayout) -> [CGRect] {
+        guard let lv = l.level else { return [] }
+        var m = l.mark.insetBy(dx: -markRoom, dy: -markRoom)
+        m.origin.y = max(0, m.minY); m.size.height = l.mark.maxY + markRoom - m.minY
+        let below = l.readable.filter { $0.minY >= l.mark.minY }.map(\.minY).min() ?? lv.minY
+        if m.maxY > below { m.size.height = max(0, below - m.minY) }
+        return [lv.insetBy(dx: -2, dy: -2).intersection(CGRect(x: -2, y: l.body - 2, width: l.size.width + 4, height: l.size.height - l.body + 4)), m]
+    }
+
     // MARK: the words
 
     /// The lines of the words to show: wrapped to `room`, at most `maxLines`, the newest last. When older lines were
