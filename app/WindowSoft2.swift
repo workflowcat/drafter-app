@@ -442,6 +442,8 @@ enum S2Ink {
     static let well = c(.well), paper = c(.paper), host = c(.host), host2 = c(.host2)
     static let main = c(.main), onMain = c(.onMain), solid = c(.solid), onSolid = c(.onSolid)
     static let selT = c(.selT), selS = c(.selS), ok = c(.ok), cScreen = c(.cScreen), onChip = c(.onChip), rec = c(.rec), depth = c(.depth)
+    /// A call's other side on the timeline, the level colour, a key cap's face (the Studio, step 16).
+    static let them = c(.s2pThem2), level = c(.s2pBar), kcBg = c(.kcBg)
 }
 
 /// A pane's section head on a Soft 2 page: main's PageSectionHead (glyph and 13 semibold title, no clicks) in the
@@ -492,13 +494,15 @@ struct S2Segments: View {
 
 /// The Soft 2 main button's face (the picker's and the capture deck's: `--main` on its ledge, words on `--on-main`)
 /// painted over a system button that keeps main's size, click area, keys and focus (the open row's main action, the
-/// player's Play). Paints only: no clicks, hidden from accessibility (the system button under it speaks). The system's
+/// player's Play, a recording's Share notes, Welcome's Open Accessibility). Paints only: no clicks, hidden from accessibility (the system button under it speaks). The system's
 /// own prominent button drew grey in a window that is not key and the window's blue otherwise, so nothing marked the
 /// one main button in Soft 2 (7 December 2026).
 struct S2MainFace: View {
     let word: String
     var key = ""
     var symbol: String? = nil
+    /// The words' size: the system button's under it (13, or 12 where its caller sets 12).
+    var size: CGFloat = 13
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let p = S2Palette(scheme), shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -507,7 +511,7 @@ struct S2MainFace: View {
             Text(word)
             if !key.isEmpty { Text(key).font(NativeFont.num(11)).opacity(0.75) }
         }
-        .font(NativeFont.text(13, .semibold)).foregroundStyle(p[.onMain]).lineLimit(1)
+        .font(NativeFont.text(size, .semibold)).foregroundStyle(p[.onMain]).lineLimit(1)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(shape.fill(p[.main]))
         .background(shape.fill(p[.mainLedge]).offset(y: 2))

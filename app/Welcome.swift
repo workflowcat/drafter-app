@@ -74,7 +74,7 @@ enum Welcome {
     }
 }
 
-struct VoiceModelRow: Identifiable {
+struct VoiceModelRow: Identifiable, Equatable {
     let id: String
     let name: String
     let diskGB: Double
@@ -85,7 +85,10 @@ struct VoiceModelRow: Identifiable {
 
 struct WelcomeView: View {
     let done: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
+    /// Previews and the idle check: made-up state only, no calls to an engine (one may be running on this Mac).
+    var preview = false
+    /// Previews only: the step shown open.
+    var previewStep: Int? = nil
     @State private var tick = 0
     @State private var name = LocalConfig.user("name")
     @State private var email = LocalConfig.user("email")
@@ -99,6 +102,7 @@ struct WelcomeView: View {
     @State private var sandboxText = ""
     @State private var nameDone = !LocalConfig.user("name").trimmingCharacters(in: .whitespaces).isEmpty
     @State private var picked: Int? = nil   // a step the user opened by its title
+    @State private var lastSeen = ""
     /// Rebuild B: the step you are on lifts and opens (the first one not done, or the one picked); done steps fade, the
     /// rest wait folded to their titles.
     private var doneFlags: [Bool] {
@@ -118,35 +122,43 @@ struct WelcomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Welcome to Drafter").font(NativeFont.display(22))
-                    Text("Grey text at the caret from a small model on this Mac, voice on Right Option, and notes from your calls. Your text stays on this Mac unless you connect a model.")
-                        .font(NativeFont.text(13)).foregroundStyle(UIInk.muted).fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 8) {
-                        if engineReady {
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color(nsColor: Native.ok))
-                            Text("Local engine ready · \(engineInfo)").font(NativeFont.text(12)).foregroundStyle(UIInk.muted)
-                        } else {
-                            ProgressView().controlSize(.small)
-                            Text("Engine: \(engineInfo)").font(NativeFont.text(12)).foregroundStyle(UIInk.muted)
-                        }
-                    }.padding(.top, 2)
+                // Soft 2 (hand-over step 16, board S2Welcome): the character saying hi, full and moving (Welcome is
+                // where it may), on the moving-character rule: at most 15 frames a second, only while this window is
+                // shown and key, still under Reduce Motion (app/Soft2Char.swift)
+                HStack(alignment: .top, spacing: 18) {
+                    S2Character(state: .idle, size: WelcomeLook.character)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Welcome to Drafter").s2Type(.welcome).foregroundStyle(S2Ink.ink)
+                        Text("Grey text at the caret from a small model on this Mac, voice on Right Option, and notes from your calls. Your text stays on this Mac unless you connect a model.")
+                            .s2Type(.small).foregroundStyle(S2Ink.g1).fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 8) {
+                            if engineReady {
+                                Image(systemName: "checkmark.circle.fill").foregroundStyle(S2Ink.ok)
+                                Text("Local engine ready · \(engineInfo)").font(NativeFont.text(12)).foregroundStyle(S2Ink.g1)
+                            } else {
+                                ProgressView().controlSize(.small)
+                                Text("Engine: \(engineInfo)").font(NativeFont.text(12)).foregroundStyle(S2Ink.g1)
+                            }
+                        }.padding(.top, 2)
+                    }
                 }
+                .padding(.bottom, 6)
                 step(1, "Allow Accessibility", done: item("accessibility")?.ok == true) {
                     Text("Drafter reads the field you type in and puts text into it. macOS asks once; quit and reopen Drafter after allowing it.")
                     HStack(spacing: 8) {
                         if let p = item("accessibility"), !p.ok {
                             Button("Open Accessibility") { Focus.trusted(prompt: true) }.buttonStyle(.borderedProminent)
+                                .overlay { S2MainFace(word: "Open Accessibility") }
                             Button("Reopen Drafter") { Welcome.relaunch() }
                         } else { ready }
                     }
                 }
                 step(2, "Your profile", done: !name.trimmingCharacters(in: .whitespaces).isEmpty) {
                     Text("Used for your lines in calls, the ;mail shortcut, and better suggestions. Saved locally on this Mac.")
-                    PageField(placeholder: "Your name", text: $name).frame(maxWidth: 340)
-                    PageField(placeholder: "Email (optional, seeds ;mail)", text: $email).frame(maxWidth: 340)
-                    PageField(placeholder: "Short role or context (optional)", text: $about).frame(maxWidth: 340)
-                    PageField(placeholder: "Languages, e.g. en, uk", text: $languages).frame(maxWidth: 340)
+                    S2PageField(placeholder: "Your name", text: $name).frame(maxWidth: 340)
+                    S2PageField(placeholder: "Email (optional, seeds ;mail)", text: $email).frame(maxWidth: 340)
+                    S2PageField(placeholder: "Short role or context (optional)", text: $about).frame(maxWidth: 340)
+                    S2PageField(placeholder: "Languages, e.g. en, uk", text: $languages).frame(maxWidth: 340)
                     HStack(spacing: 8) {
                         Button("Save") {
                             let langs = languages.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
@@ -154,7 +166,7 @@ struct WelcomeView: View {
                             saved = ok ? "Saved" : "Could not save. Check that data/ can be written."
                             if ok { nameDone = true; picked = nil }
                         }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-                        if !saved.isEmpty { Text(saved).foregroundStyle(UIInk.muted) }
+                        if !saved.isEmpty { Text(saved).foregroundStyle(S2Ink.g1) }
                     }
                 }
                 step(3, "Voice on Right Option", done: voice && item("microphone")?.ok == true) {
@@ -167,10 +179,10 @@ struct WelcomeView: View {
                                     Spacer()
                                     if vm.downloaded {
                                         Label("Ready", systemImage: "checkmark.circle.fill")
-                                            .font(NativeFont.text(11)).foregroundStyle(Color(nsColor: Native.ok))
+                                            .font(NativeFont.text(11)).foregroundStyle(S2Ink.ok)
                                     } else if vm.state == "downloading" {
                                         ProgressView(value: Double(vm.pct), total: 100).frame(width: 72)
-                                        Text("\(vm.pct)%").font(NativeFont.mono(11)).foregroundStyle(UIInk.muted)
+                                        Text("\(vm.pct)%").font(NativeFont.mono(11)).foregroundStyle(S2Ink.g1)
                                         Button("Cancel") { cancelVoiceDownload(vm.id) }.controlSize(.small)
                                     } else {
                                         Button("Download (\(String(format: "%.1f", vm.diskGB)) GB)") { startVoiceDownload(vm.id) }.controlSize(.small)
@@ -182,7 +194,7 @@ struct WelcomeView: View {
                             }
                         }
                         .padding(10)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(UIInk.well))
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(S2Ink.well))
                     }
                     HStack(spacing: 8) {
                         Toggle("Voice on Right Option", isOn: $voice).toggleStyle(.switch)
@@ -199,9 +211,9 @@ struct WelcomeView: View {
                 step(4, "Calls and calendars", done: item("screen")?.ok == true && item("calendar")?.ok == true, optional: true) {
                     Text("Screen & System Audio Recording hears the other side of a call and keeps screenshots while recording. Calendars name your meetings and offer notes before a call. Both stay on this Mac.")
                     HStack(spacing: 8) {
-                        if let p = item("screen") { p.ok ? AnyView(Text("Screen recording ready").foregroundStyle(UIInk.muted)) : AnyView(openButton(p)) }
+                        if let p = item("screen") { p.ok ? AnyView(Text("Screen recording ready").foregroundStyle(S2Ink.g1)) : AnyView(openButton(p)) }
                         if let p = item("calendar") {
-                            p.ok ? AnyView(Text("Calendars ready").foregroundStyle(UIInk.muted))
+                            p.ok ? AnyView(Text("Calendars ready").foregroundStyle(S2Ink.g1))
                                  : AnyView(Button("Allow Calendars") { Actions.store.requestFullAccessToEvents { _, _ in DispatchQueue.main.async { tick += 1 } } })
                         }
                     }
@@ -213,43 +225,43 @@ struct WelcomeView: View {
                 step(6, "Try it and start at login", done: false) {
                     Text("Type a sentence below and pause to see grey ghost text (Tab takes a word, ⇧Tab takes all), or hold Right Option to dictate.")
                     TextEditor(text: $sandboxText)
-                        .font(NativeFont.text(13))
+                        .font(NativeFont.text(13)).scrollContentBackground(.hidden)
                         .frame(height: 68)
                         .padding(6)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(UIInk.well))
-                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(UIInk.line, lineWidth: 1))
+                        .background(S2WellBox(radius: 10))
                     Toggle("Start Drafter at login", isOn: $loginItem).toggleStyle(.switch)
                         .onChange(of: loginItem) { _, on in
                             loginNote = LoginItem.set(on) ?? (on ? "Drafter will open automatically when you sign in." : "")
                             loginItem = LoginItem.enabled || (on && LoginItem.requiresApproval)
                         }
                     if !loginNote.isEmpty {
-                        Text(loginNote).font(NativeFont.text(12)).foregroundStyle(UIInk.muted)
+                        Text(loginNote).font(NativeFont.text(12)).foregroundStyle(S2Ink.g1)
                     }
                 }
                 HStack {
-                    Text("Open this again from the menu bar: Welcome and setup…").font(NativeFont.text(12)).foregroundStyle(UIInk.muted)
+                    Text("Open this again from the menu bar: Welcome and setup…").font(NativeFont.text(12)).foregroundStyle(S2Ink.g1)
                     Spacer()
-                    HudPill([], go: ("↵", "Done")) { done() }   // Rebuild B: the keys in one pill
+                    WelcomeDone { done() }   // main's one-key pill (HudPill's go end), on the Soft 2 main face
                 }.padding(.top, 12)
             }
-            .padding(24).font(NativeFont.text(13))
-            .glassCard()   // Rebuild B: one glass card on the washed ground
+            .padding(24).font(NativeFont.text(13)).foregroundStyle(S2Ink.ink)
+            .background(S2PaneGround(radius: 26))   // Soft 2: the window's face on its ledge, on the desk
             .padding(20)
         }
-        .background {
-            LinearGradient(colors: [UIInk.blue.opacity(0.06), UIInk.paper, UIInk.violet.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                .ignoresSafeArea()
-        }
+        .background { S2Ink.paper.ignoresSafeArea() }
         .frame(width: 620, height: 760)
-        .onAppear { refreshVoiceModels() }
+        .onAppear { lastSeen = seen(); if let n = previewStep { picked = n }; refreshVoiceModels() }
         .onReceive(timer) { _ in
-            tick += 1
+            // asks again every 2 s, but draws again only when an answer changed (idle round: a tick every 2 s laid
+            // the whole window out with nothing new to show)
+            let now = seen()
+            if now != lastSeen { lastSeen = now; tick += 1 }
             if voiceDownloading || voiceModels.isEmpty { refreshVoiceModels() }
         }
     }
 
     private func refreshVoiceModels() {
+        guard !preview else { return }
         Engine.shared.get("/voice/models") { j in
             guard let list = j?["models"] as? [[String: Any]] else { return }
             let rows = list.compactMap { m -> VoiceModelRow? in
@@ -262,7 +274,7 @@ struct WelcomeView: View {
                     pct: dl["pct"] as? Int ?? 0
                 )
             }
-            DispatchQueue.main.async { self.voiceModels = rows }
+            DispatchQueue.main.async { if self.voiceModels != rows { self.voiceModels = rows } }
         }
     }
 
@@ -278,8 +290,14 @@ struct WelcomeView: View {
         }
     }
 
+    /// What the 2 s tick looks at: the permissions, the engine and the connected model, as one string.
+    private func seen() -> String {
+        let p = Welcome.permissions(Drafter.shared.settings).map { "\($0.id)\($0.ok)" }.joined(separator: ",")
+        return p + "|\(Engine.shared.ready)|\(Engine.shared.info)|\(Drafter.shared.settings.connect.connected)"
+    }
+
     private var ready: some View {
-        Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(Color(nsColor: Native.ok))
+        Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(S2Ink.ok)
     }
 
     private func openButton(_ p: PermissionItem) -> some View {
@@ -290,31 +308,63 @@ struct WelcomeView: View {
         let on = n == current
         return HStack(alignment: .top, spacing: 14) {
             ZStack {
-                Circle().fill(on ? UIInk.blue : done ? Color(nsColor: Native.ok) : UIInk.soft).frame(width: 24, height: 24)
-                if done && !on { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white) }
-                else { Text("\(n)").font(NativeFont.mono(12)).foregroundStyle(on ? .white : UIInk.muted) }
+                Circle().fill(on ? S2Ink.solid : done ? S2Ink.ok : S2Ink.well).frame(width: 24, height: 24)
+                if done && !on { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(S2Ink.onSolid) }
+                else { Text("\(n)").font(JournalType.num).foregroundStyle(on ? S2Ink.onSolid : S2Ink.g1) }
             }.accessibilityLabel(done ? "Step \(n), done" : on ? "Step \(n), current" : "Step \(n)")
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
-                    Text(title).font(NativeFont.text(on ? 15 : 13, on ? .semibold : .regular)).foregroundStyle(on ? UIInk.ink : UIInk.muted)
-                    if optional { Text("optional").font(NativeFont.text(11)).foregroundStyle(UIInk.faint) }
+                    Text(title).font(on ? JournalType.title14b : JournalType.title13).foregroundStyle(on ? S2Ink.ink : S2Ink.g1)
+                    if optional { Text("optional").font(NativeFont.text(11)).foregroundStyle(S2Ink.g2) }
                     Spacer(minLength: 0)
                 }
                 .frame(minHeight: 24)
                 .contentShape(Rectangle())
                 .onTapGesture { if !on { picked = n } }
                 .accessibilityAddTraits(on ? [] : .isButton)
-                if on { content().foregroundStyle(UIInk.ink).fixedSize(horizontal: false, vertical: true).transition(.opacity) }
+                if on { content().foregroundStyle(S2Ink.ink).fixedSize(horizontal: false, vertical: true).transition(.opacity) }
             }
         }
         .padding(.horizontal, on ? 16 : 6).padding(.vertical, on ? 14 : 4)
         .background {
+            // the step you are on: lifted on the selection tint with its ledge (board .s2p-step-now), never an outline
             if on {
-                RoundedRectangle(cornerRadius: 14).fill(Color(nsColor: Native.lift))
-                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.4 : 0.10), radius: 14, y: 5)
+                let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+                ZStack { shape.fill(S2Ink.selS).offset(y: 4); shape.fill(S2Ink.selT) }
             }
         }
         .opacity(done && !on ? 0.55 : 1)
         .animation(.easeOut(duration: Native.motion("fold")), value: on)
+    }
+}
+
+/// Welcome's Soft 2 numbers (board S2Welcome).
+enum WelcomeLook {
+    /// The character saying hi: the full version, moving (Welcome is where it may).
+    static let character: CGFloat = 96
+}
+
+/// Done at the foot: main's one-key pill (`HudPill`'s go end: the word and its key cap, 24 high) at main's size, on the
+/// Soft 2 main face (`--main`, words and cap on `--on-main`). ↵ is not bound here, as in main.
+struct WelcomeDone: View {
+    let action: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let p = S2Palette(scheme)
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text("Done").font(.system(size: 12, weight: .bold, design: .rounded))
+                Text("↵").font(.system(size: 11, weight: .bold, design: .rounded))
+                    .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
+                    .background(RoundedRectangle(cornerRadius: Panel.key, style: .continuous).fill(p[.mainKc]))
+                    .foregroundStyle(p[.kcOnFg]).accessibilityLabel("key ↵")
+            }
+            .foregroundStyle(p[.onMain]).padding(.leading, 10).padding(.trailing, 6).frame(height: 24)
+            .background {
+                Capsule().fill(p[.mainLedge]).offset(y: 2)
+                Capsule().fill(p[.main])
+            }
+        }
+        .buttonStyle(.plain)
     }
 }

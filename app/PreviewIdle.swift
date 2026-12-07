@@ -87,6 +87,34 @@ enum IdleCheck {
         counts.append(("moving character, window not key or not shown: layout passes", idle({}, { chost.layouts }, reset: { chost.layouts = 0 })))
         cw.orderOut(nil); cw.contentView = nil
 
+        // Welcome (hand-over step 16): its character may move, but only in a window that is shown and key; this one
+        // is neither, so nothing may lay out. Then the same window counted as shown and key (assumeShown, preview only):
+        // what the moving character costs, reported, not held to the limit
+        let whost = CountingHost(rootView: WelcomeView(done: {}, preview: true).environment(\.colorScheme, scheme))
+        let ww = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: 620, height: 760), styleMask: [.borderless], backing: .buffered, defer: false)
+        ww.contentView = whost; ww.orderFrontRegardless()
+        counts.append(("Welcome, window not key: layout passes", idle({}, { whost.layouts }, reset: { whost.layouts = 0 })))
+        S2WindowShown.Probe.assumeShown = true
+        // the moving character alone, counted as shown and key: its clock must keep to 15 frames a second, and each
+        // frame may lay its window out once at most (held: 15 a second plus one)
+        let ch = CountingHost(rootView: S2Character(state: .idle, size: 96, reduceMotion: false).environment(\.colorScheme, scheme))
+        let cw2 = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: 120, height: 120), styleMask: [.borderless], backing: .buffered, defer: false)
+        cw2.contentView = ch; cw2.orderFrontRegardless()
+        var frames0 = 0
+        let charLayouts = idle({}, { ch.layouts }, reset: { ch.layouts = 0; frames0 = S2CharDraw.frames })
+        let charFrames = S2CharDraw.frames - frames0
+        cw2.orderOut(nil); cw2.contentView = nil
+        let cap = Int(seconds * 15) + 1
+        print(String(format: "idle (%@): moving character, shown and key: %d frames and %d layout passes in %.0f s (at most %d each)", dark ? "dark" : "light", charFrames, charLayouts, seconds, cap))
+        if charFrames > cap || charLayouts > cap { counts.append(("moving character over 15 frames a second: frames, layouts", max(charFrames, charLayouts))) }
+        ww.contentView = nil
+        let whost2 = CountingHost(rootView: WelcomeView(done: {}, preview: true).environment(\.colorScheme, scheme))
+        ww.contentView = whost2
+        let moving = idle({}, { whost2.layouts }, reset: { whost2.layouts = 0 })
+        S2WindowShown.Probe.assumeShown = false
+        ww.orderOut(nil); ww.contentView = nil
+        print(String(format: "idle (%@): Welcome, window shown and key, character moving: layout passes in %.0f s: %d (reported, not held)", dark ? "dark" : "light", seconds, moving))
+
         // the voice strip when nobody speaks: closed, so nothing may draw
         let s0 = ComposerView.draws
         RunLoop.current.run(until: Date().addingTimeInterval(seconds))

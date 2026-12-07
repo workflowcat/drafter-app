@@ -53,14 +53,53 @@ extension S2Character {
     static let still: Double = 0
 }
 
-/// A moving character's clock: ticks at most 15 times a second, and only while its window is shown and key.
+/// A moving character's clock: ticks at most 15 times a second, and only while its window is shown and key. It runs in
+/// its own small hosting view (`S2Island`), so a tick redraws the character, not the window's views around it. Step 16:
+/// a TimelineView here kept the window's update cycle running between its ticks (about 15,000 layout passes a second
+/// off screen, the Welcome window included); a plain timer draws 15 frames and lays out 15 times (PREVIEW_ONLY=idle).
 private struct S2CharacterLive<V: View>: View {
     let draw: (Double) -> V
+    @Environment(\.colorScheme) private var scheme
+    var body: some View { S2Island(content: S2CharacterClock(draw: draw).environment(\.colorScheme, scheme)) }
+}
+
+private struct S2CharacterClock<V: View>: View {
+    let draw: (Double) -> V
+    @StateObject private var clock = S2CharClock()
     @State private var shown = false
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 15, paused: !shown)) { ctx in draw(ctx.date.timeIntervalSinceReferenceDate) }
+        let _ = (S2CharDraw.frames += 1)
+        draw(clock.t)
             .background(S2WindowShown(shown: $shown))
+            .onChange(of: shown) { _, on in clock.run(on) }
+            .onDisappear { clock.run(false) }
     }
+}
+
+/// The character's own clock: a plain timer at 15 a second that runs only while asked to (the window shown and key).
+/// Not a TimelineView: an animation timeline keeps the window's update cycle going every frame, even between its ticks.
+final class S2CharClock: ObservableObject {
+    @Published private(set) var t: Double = 0
+    private var timer: Timer?
+    func run(_ on: Bool) {
+        if !on { timer?.invalidate(); timer = nil; return }
+        guard timer == nil else { return }
+        let tm = Timer(timeInterval: 1.0 / 15, repeats: true) { [weak self] _ in self?.t = Date().timeIntervalSinceReferenceDate }
+        RunLoop.main.add(tm, forMode: .common); timer = tm
+        t = Date().timeIntervalSinceReferenceDate
+    }
+    deinit { timer?.invalidate() }
+}
+
+/// A SwiftUI view in its own hosting view, sized by its caller: what changes inside it lays out only itself.
+struct S2Island<C: View>: NSViewRepresentable {
+    let content: C
+    func makeNSView(context: Context) -> NSHostingView<C> {
+        let h = NSHostingView(rootView: content)
+        h.sizingOptions = []   // its size comes from outside; nothing inside reports a new size to the window
+        return h
+    }
+    func updateNSView(_ h: NSHostingView<C>, context: Context) { h.rootView = content }
 }
 
 /// Whether the view's window is on screen, uncovered, not miniaturised and key, kept up to date from the window's own
@@ -83,8 +122,12 @@ struct S2WindowShown: NSViewRepresentable {
             }
             DispatchQueue.main.async { [weak self] in self?.check() }
         }
+        /// PREVIEW_ONLY=idle only: counts a window as shown and key, so the check can measure what a moving
+        /// character costs in a window off every screen (it can be neither on screen nor key there). Never set in the app.
+        nonisolated(unsafe) static var assumeShown = false
         static func shows(_ w: NSWindow?) -> Bool {
             guard let w else { return false }
+            if assumeShown { return w.isVisible }
             return w.isVisible && !w.isMiniaturized && w.occlusionState.contains(.visible) && w.isKeyWindow
         }
         func check() { report?(Self.shows(window)) }
@@ -93,6 +136,8 @@ struct S2WindowShown: NSViewRepresentable {
 }
 
 enum S2CharDraw {
+    /// Moving frames drawn, counted by PREVIEW_ONLY=idle (app/PreviewIdle.swift).
+    nonisolated(unsafe) static var frames = 0
     static let blob = Path(S2SVGPath.parse(S2CharPaths.blob)!)
     static let iris = Path(S2SVGPath.parse(S2CharPaths.iris)!)
     static let slit = Path(S2SVGPath.parse(S2CharPaths.slit)!)

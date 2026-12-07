@@ -285,6 +285,23 @@ screen by screen; until a screen moves over, it keeps the look above.
   it); recordings (Copy, no Insert) and screenshots (Insert, no Copy) are unchanged (`StreamRules.openRowOrder`, a
   named ruling in the controls check). Keys stay: ⌘C copy, ⌘↵ insert, ↵ edit on a text row. Not built: the
   native menus and buttons of the foot's notice and picked bar are unchanged system controls.
+- Moved over, step 16: Welcome (`app/Welcome.swift`, board S2Welcome) and the Studio, a recording's page
+  (`app/CallStudioView.swift` and `DocView`'s Share notes). Welcome: the character saying hi, full and moving, 96
+  (`WelcomeLook`), the title in the welcome type, the page on the pane's face on its ledge, the step you are on lifted
+  on the selection tint with its ledge (never an outline), step numbers on solid, done on the ok green, fields as
+  Soft 2 fields at main's sizes, Done as main's one-key pill on the main face (`WelcomeDone`, main's frame). The same
+  six steps, words, buttons and keys; switches and the other buttons stay the system's. The 2 s check now redraws
+  only when a permission, the engine or the connected model changed. The Studio: Soft 2 colours, no outlines (the
+  stage, the notes field), the frame on screen on the selection tint with its ledge, You on solid and the other side
+  on the "them" green on the timeline, Play on the main colour. One main button per surface wears the Soft 2 main
+  face over the system button that keeps main's size, click area and keys (`S2MainFace`: the open row's Copy, Play,
+  Share notes, Open Accessibility); `tests/window_controls_vs_main.sh` sets the painted face aside like an outline.
+  The moving character runs on its own 15-a-second timer in its own hosting view (`S2Island`), not a TimelineView,
+  which kept the window's update cycle going between ticks. `PREVIEW_ONLY=idle` covers Welcome: 0 layout passes in a
+  window that is not key; counted as shown and key, the character alone draws 45 frames and lays out 45 times in 3 s
+  (held to 15 a second). Not built (new on the board): the "Hi!" bubble, "Hi, I'm Drafter." and the board's shorter
+  words, three permission cards in place of today's six steps, the big Right ⌥ key to try, the Studio's chapters and
+  speakers side, entity underlines, the entity card over the page, "My notes" column, ⌘F search this recording.
 - Idle cost (7 December 2026): the character is calm inside working surfaces and moves only on Welcome and empty
   states. The sidebar's and the recording window's characters are one still drawing (`S2Character.still`, no timer);
   a moving one ticks at most 15 times a second and only while its window is shown, uncovered and key

@@ -860,6 +860,7 @@ struct DocView: View {
             forAgent
             Button { m.copyShareBrief(d, duration: totalSecs, chapters: chapters) } label: { Text("Share notes") }
                 .buttonStyle(.borderedProminent)
+                .overlay { S2MainFace(word: "Share notes", size: 12) }
                 .help("Copy the notes, to-dos, chapters and links, ready to paste")
             SwiftUI.Menu {
                 Button("Copy notes") { m.copyNotes(d) }

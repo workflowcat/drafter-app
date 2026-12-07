@@ -14,10 +14,16 @@ enum UIShots {
     /// The first-run window as a new user sees it (permissions as this preview copy has them).
     static func welcomeShot(_ folder: String) throws {
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 720), styleMask: [.titled], backing: .buffered, defer: false)
-        let v = NSHostingView(rootView: WelcomeView(done: {}))
+        let v = NSHostingView(rootView: WelcomeView(done: {}, preview: true))
         v.frame = NSRect(x: 0, y: 0, width: 600, height: 720); w.contentView = v
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         try save(v, folder + "/welcome.png")
+        for n in [1, 3, 6] {   // other steps open (Soft 2 step 16 renders)
+            let s = NSHostingView(rootView: WelcomeView(done: {}, preview: true, previewStep: n))
+            s.frame = v.frame; w.contentView = s
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            try save(s, folder + "/welcome-step\(n).png")
+        }
     }
     static func run(_ folder: String, dark: Bool) throws {
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)

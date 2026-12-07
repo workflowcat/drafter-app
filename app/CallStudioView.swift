@@ -21,14 +21,14 @@ struct CallVisualStage: View {
             if videoURL != nil {
                 HStack(spacing: 8) {
                     Text("VIDEO").font(NativeFont.text(10, .semibold))
-                        .padding(.horizontal, 6).padding(.vertical, 3).background(UIInk.selected, in: RoundedRectangle(cornerRadius: Native.corner(1)))
+                        .padding(.horizontal, 6).padding(.vertical, 3).background(S2Ink.selT, in: RoundedRectangle(cornerRadius: Native.corner(1)))
                     Text(m.studioVideoDuration > 0 ? CallTimelineRules.formatOffset(m.studioVideoDuration) : "Loading…")
-                        .font(NativeFont.mono(11)).foregroundStyle(UIInk.muted)
+                        .font(NativeFont.mono(11)).foregroundStyle(S2Ink.g1)
                     Spacer()
                 }.accessibilityElement(children: .combine)
             }
             ZStack {
-                UIInk.well
+                S2Ink.well
                 if videoURL != nil, let player = m.studioVideo {
                     VideoPlayer(player: player)
                 } else if let shot {
@@ -38,18 +38,17 @@ struct CallVisualStage: View {
                     VStack(spacing: 8) {
                         Glyph(videoURL == nil ? "image" : "play", size: 32)
                         Text(videoURL == nil ? "No screen frames" : "Loading video…").font(NativeFont.text(13))
-                    }.foregroundStyle(UIInk.muted)
+                    }.foregroundStyle(S2Ink.g1)
                 }
             }
             .aspectRatio(16 / 10, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: Native.radius("card")))
-            .overlay(RoundedRectangle(cornerRadius: Native.radius("card")).strokeBorder(UIInk.line, lineWidth: 1))
             .overlay(alignment: .topTrailing) {
                 if videoURL != nil, CallStudioRules.videoEnded(at: second, duration: m.studioVideoDuration) {
                     Text("Video ended at \(CallTimelineRules.formatOffset(m.studioVideoDuration))")
-                        .font(NativeFont.text(11)).foregroundStyle(UIInk.muted)
+                        .font(NativeFont.text(11)).foregroundStyle(S2Ink.g1)
                         .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(UIInk.card, in: Capsule()).padding(10).allowsHitTesting(false)
+                        .background(S2Ink.host, in: Capsule()).padding(10).allowsHitTesting(false)
                 }
             }
             .animation(.easeOut(duration: Native.motion("fade")), value: active)
@@ -60,7 +59,7 @@ struct CallVisualStage: View {
                     Text([shot.app, shot.title].filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(NativeFont.text(13, .medium)).lineLimit(2).textSelection(.enabled)
                     Text("Frame \(active + 1) of \(d.shots.count) · \(CallTimelineRules.formatOffset(shot.t))")
-                        .font(NativeFont.mono(11)).foregroundStyle(UIInk.muted)
+                        .font(NativeFont.mono(11)).foregroundStyle(S2Ink.g1)
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 8) { frameSteps; frameActions }
                         VStack(alignment: .leading, spacing: 8) {
@@ -72,7 +71,7 @@ struct CallVisualStage: View {
             }
             if !d.shots.isEmpty { filmstrip }
         }
-        .font(NativeFont.text(12)).foregroundStyle(UIInk.ink)
+        .font(NativeFont.text(12)).foregroundStyle(S2Ink.ink)
         .buttonStyle(.bordered).controlSize(.small)
         .sheet(isPresented: $lightbox) {
             CallStudioLightbox(d: d, second: second, seek: seek).environmentObject(m)
@@ -100,9 +99,10 @@ struct CallVisualStage: View {
                                 Text(CallTimelineRules.formatOffset(shot.t)).font(NativeFont.mono(10))
                                     .padding(.horizontal, 6).padding(.bottom, 4)
                             }
-                            .background(active == i ? UIInk.selected : UIInk.well)
+                            .background(active == i ? S2Ink.selT : S2Ink.well)
                             .clipShape(RoundedRectangle(cornerRadius: Native.corner(1)))
-                            .overlay(RoundedRectangle(cornerRadius: Native.corner(1)).strokeBorder(active == i ? UIInk.blue : UIInk.line, lineWidth: active == i ? 2 : 1))
+                            // the frame on screen: on the selection tint with its ledge, never an outline
+                            .background(alignment: .bottom) { if active == i { RoundedRectangle(cornerRadius: Native.corner(1)).fill(S2Ink.selS).offset(y: 3) } }
                         }
                         .buttonStyle(.plain).id(i)
                         .accessibilityLabel("Frame \(i + 1), \(CallTimelineRules.formatOffset(shot.t)), \(shot.title)")
@@ -127,14 +127,14 @@ struct CallStudioImage: View {
     @State private var requested: URL?
     var body: some View {
         ZStack {
-            UIInk.well
+            S2Ink.well
             if let loaded {
                 Image(nsImage: loaded).resizable().interpolation(.high).scaledToFit()
             } else {
                 VStack(spacing: 6) {
                     Glyph("image", size: 24)
                     if pixels > 300 { Text("Loading frame or file unavailable").font(NativeFont.text(12)) }
-                }.foregroundStyle(UIInk.muted)
+                }.foregroundStyle(S2Ink.g1)
             }
         }.onAppear(perform: load).onChange(of: url) { _, _ in load() }
     }
@@ -173,7 +173,7 @@ private struct CallStudioLightbox: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Text("Frame \(active + 1) of \(d.shots.count)").font(NativeFont.text(14, .medium))
-                Text(CallTimelineRules.formatOffset(shot.t)).font(NativeFont.mono(12)).foregroundStyle(UIInk.muted)
+                Text(CallTimelineRules.formatOffset(shot.t)).font(NativeFont.mono(12)).foregroundStyle(S2Ink.g1)
                 Spacer()
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
             }.padding(16)
@@ -186,10 +186,10 @@ private struct CallStudioLightbox: View {
                             .frame(width: image.size.width * scale, height: image.size.height * scale)
                             .frame(minWidth: g.size.width, minHeight: g.size.height)
                     } else {
-                        Text("Loading full-resolution frame…").foregroundStyle(UIInk.muted).frame(width: g.size.width, height: g.size.height)
+                        Text("Loading full-resolution frame…").foregroundStyle(S2Ink.g1).frame(width: g.size.width, height: g.size.height)
                     }
                 }
-            }.background(UIInk.well)
+            }.background(S2Ink.well)
             Divider()
             Text([shot.app, shot.title].filter { !$0.isEmpty }.joined(separator: " · "))
                 .font(NativeFont.text(13)).lineLimit(1).padding(.top, 12)
@@ -204,7 +204,7 @@ private struct CallStudioLightbox: View {
                 Button("Open in Preview") { CallStudioImage.open(url) }
             }.padding(16)
         }
-        .font(NativeFont.text(13)).foregroundStyle(UIInk.ink).background(UIInk.paper)
+        .font(NativeFont.text(13)).foregroundStyle(S2Ink.ink).background(S2Ink.paper)
         .frame(minWidth: 720, idealWidth: 1000, minHeight: 520, idealHeight: 720)
         .onAppear(perform: load).onChange(of: url) { _, _ in load() }
     }
@@ -254,13 +254,13 @@ struct CallMasterTimeline: View {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("You"); Text("Them")
-                }.font(NativeFont.text(11)).foregroundStyle(UIInk.muted).frame(width: 34, alignment: .leading).padding(.top, 26)
+                }.font(NativeFont.text(11)).foregroundStyle(S2Ink.g1).frame(width: 34, alignment: .leading).padding(.top, 26)
                 scrubber
             }
         }
-        .font(NativeFont.text(12)).foregroundStyle(UIInk.ink).controlSize(.small)
+        .font(NativeFont.text(12)).foregroundStyle(S2Ink.ink).controlSize(.small)
         .padding(.horizontal, 20).padding(.vertical, 12)
-        .background(UIInk.card).overlay(alignment: .top) { Rectangle().fill(UIInk.line).frame(height: 1) }
+        .background(S2Ink.host).overlay(alignment: .top) { Rectangle().fill(S2Ink.line).frame(height: 1) }
         .onChange(of: d.id) { _, _ in skipSilence = false; pendingSkip = nil }
         .onReceive(live.$playhead) { time in
             guard skipSilence, m.playing == d.id, scrubTime == nil, pendingSkip == nil,
@@ -287,7 +287,7 @@ struct CallMasterTimeline: View {
                                 Text(CallTimelineRules.formatOffset(chapter.start)).font(NativeFont.mono(10))
                                 Text(chapter.title).font(NativeFont.text(12)).lineLimit(1)
                             }.padding(.horizontal, 10).frame(height: 28)
-                                .background(selected ? UIInk.selected : UIInk.well, in: Capsule())
+                                .background(selected ? S2Ink.selT : S2Ink.well, in: Capsule())
                         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
@@ -306,7 +306,7 @@ struct CallMasterTimeline: View {
                     Text("Skip silence")
                 }
             }.toggleStyle(.button)
-                .background(skipSilence ? UIInk.selected : UIInk.well, in: Capsule())
+                .background(skipSilence ? S2Ink.selT : S2Ink.well, in: Capsule())
                 .disabled(!turns.contains { t in
                     guard let start = t.start, let end = t.end else { return false }
                     return start.isFinite && end.isFinite && end >= start
@@ -324,24 +324,24 @@ struct CallMasterTimeline: View {
     @ViewBuilder private var transport: some View {
         HStack(spacing: 6) {
             Button { seek(max(0, displayedSecond - 15)) } label: {
-                Text("−15s").font(NativeFont.mono(11)).foregroundStyle(UIInk.muted)
+                Text("−15s").font(NativeFont.mono(11)).foregroundStyle(S2Ink.g1)
                     .padding(.horizontal, 8).padding(.vertical, 5)
-                    .background(Capsule().fill(UIInk.well)).contentShape(Capsule())
+                    .background(Capsule().fill(S2Ink.well)).contentShape(Capsule())
             }.buttonStyle(.plain).help("Back 15 seconds")
             Button { togglePlay(displayedSecond >= totalSecs ? 0 : displayedSecond) } label: {
                 HStack(spacing: 6) { Glyph(m.playing == d.id ? "pause" : "play", size: 14); Text(m.playing == d.id ? "Pause" : "Play") }
                     .padding(.horizontal, 14).padding(.vertical, 7)
-                    .foregroundStyle(UIInk.onPrimary).background(Capsule().fill(UIInk.primary))
+                    .foregroundStyle(S2Ink.onMain).background(Capsule().fill(S2Ink.main))
             }.buttonStyle(.plain).accessibilityLabel(m.playing == d.id ? "Pause recording" : "Play recording")
             Button { seek(min(totalSecs, displayedSecond + 15)) } label: {
-                Text("+15s").font(NativeFont.mono(11)).foregroundStyle(UIInk.muted)
+                Text("+15s").font(NativeFont.mono(11)).foregroundStyle(S2Ink.g1)
                     .padding(.horizontal, 8).padding(.vertical, 5)
-                    .background(Capsule().fill(UIInk.well)).contentShape(Capsule())
+                    .background(Capsule().fill(S2Ink.well)).contentShape(Capsule())
             }.buttonStyle(.plain).help("Forward 15 seconds")
         }
-        Rectangle().fill(UIInk.line).frame(width: 1, height: 16)
+        Rectangle().fill(S2Ink.line).frame(width: 1, height: 16)
         Text("\(CallTimelineRules.formatOffset(displayedSecond)) / \(CallTimelineRules.formatOffset(totalSecs))")
-            .font(NativeFont.mono(12)).monospacedDigit().foregroundStyle(UIInk.muted).fixedSize()
+            .font(NativeFont.mono(12)).monospacedDigit().foregroundStyle(S2Ink.g1).fixedSize()
     }
     private var rates: some View {
         HStack(spacing: 0) {
@@ -349,11 +349,11 @@ struct CallMasterTimeline: View {
                 Button { m.playbackRate = rate } label: {
                     Text(CallStudioRules.formatRate(rate)).font(NativeFont.mono(11))
                         .padding(.horizontal, 8).padding(.vertical, 6)
-                        .background(Capsule().fill(m.playbackRate == rate ? UIInk.selected : .clear))
+                        .background(Capsule().fill(m.playbackRate == rate ? S2Ink.selT : .clear))
                 }.buttonStyle(.plain).accessibilityLabel("Playback speed \(CallStudioRules.formatRate(rate))")
                     .accessibilityAddTraits(m.playbackRate == rate ? .isSelected : [])
             }
-        }.background(Capsule().fill(UIInk.well)).accessibilityElement(children: .contain)
+        }.background(Capsule().fill(S2Ink.well)).accessibilityElement(children: .contain)
     }
     private var scrubber: some View {
         GeometryReader { g in
@@ -362,18 +362,18 @@ struct CallMasterTimeline: View {
             ZStack(alignment: .topLeading) {
                 Canvas { ctx, size in
                     for y in [CGFloat(26), 48] {
-                        ctx.fill(Path(roundedRect: CGRect(x: 8, y: y, width: width, height: 12), cornerRadius: 3), with: .color(UIInk.well))
+                        ctx.fill(Path(roundedRect: CGRect(x: 8, y: y, width: width, height: 12), cornerRadius: 3), with: .color(S2Ink.well))
                     }
                     for bar in bars {
                         let rect = CGRect(x: 8 + width * bar.startFrac, y: bar.isMe ? 26 : 48,
                                           width: max(1, width * (bar.endFrac - bar.startFrac)), height: 12)
-                        ctx.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(bar.isMe ? UIInk.blue : UIInk.coral))
+                        ctx.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(bar.isMe ? S2Ink.solid : S2Ink.them))
                     }
                     if !m.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         for turn in d.hits(CallDoc.terms(m.query)) {
                             guard let t = turn.start, t.isFinite else { continue }
                             let hitX = 8 + width * CallTimelineRules.progress(at: t, total: totalSecs)
-                            ctx.fill(Path(CGRect(x: hitX - 2, y: 64, width: 4, height: 5)), with: .color(UIInk.warn))
+                            ctx.fill(Path(CGRect(x: hitX - 2, y: 64, width: 4, height: 5)), with: .color(S2Ink.level))
                         }
                     }
                 }
@@ -390,25 +390,25 @@ struct CallMasterTimeline: View {
                     if resumeNativeVideo { m.play(d, from: time) }
                     wasPlayingVideo = false
                 })
-                Rectangle().fill(UIInk.ink).frame(width: 2, height: 52).offset(x: x - 1, y: 18)
+                Rectangle().fill(S2Ink.ink).frame(width: 2, height: 52).offset(x: x - 1, y: 18)
                     .animation(scrubTime == nil ? .linear(duration: 0.25) : nil, value: displayedSecond).allowsHitTesting(false)
                 if let preview = scrubTime ?? hoverTime {
                     Text(CallTimelineRules.formatOffset(preview)).font(NativeFont.mono(10))
-                        .padding(.horizontal, 6).padding(.vertical, 2).background(Capsule().fill(UIInk.key))
+                        .padding(.horizontal, 6).padding(.vertical, 2).background(Capsule().fill(S2Ink.kcBg))
                         .offset(x: min(max(0, 8 + width * CallTimelineRules.progress(at: preview, total: totalSecs) - 28), max(0, g.size.width - 64)), y: 0)
                         .allowsHitTesting(false)
                 }
                 // Buttons retain native keyboard and accessibility support; the rest of the track handles drags.
                 ForEach(Array(d.shots.enumerated()), id: \.offset) { i, shot in
                     Button { seek(shot.t) } label: {
-                        Text("◆").font(NativeFont.text(12)).foregroundStyle(active == i ? UIInk.blue : UIInk.muted).frame(width: 20, height: 24)
+                        Text("◆").font(NativeFont.text(12)).foregroundStyle(active == i ? S2Ink.ink : S2Ink.g2).frame(width: 20, height: 24)
                     }.buttonStyle(.plain)
                         .offset(x: 8 + width * CallTimelineRules.progress(at: shot.t, total: totalSecs) - 10, y: 10)
                         .accessibilityLabel("Frame \(i + 1) at \(CallTimelineRules.formatOffset(shot.t))")
                 }
                 ForEach(chapters) { chapter in
                     Button { seek(chapter.start) } label: {
-                        Rectangle().fill(UIInk.muted).frame(width: 1, height: 8)
+                        Rectangle().fill(S2Ink.g1).frame(width: 1, height: 8)
                             .frame(width: 24, height: 24).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                         .offset(x: 8 + width * CallTimelineRules.progress(at: chapter.start, total: totalSecs) - 12, y: 66)
@@ -469,7 +469,7 @@ struct CallStudioNotes: View {
                 if filled, notes.points.count > 1 {
                     Button(allOpen ? "Close all" : "Open all") {
                         open = allOpen ? [] : Set(notes.points.indices)
-                    }.buttonStyle(.borderless).font(NativeFont.text(12)).foregroundStyle(UIInk.muted)
+                    }.buttonStyle(.borderless).font(NativeFont.text(12)).foregroundStyle(S2Ink.g1)
                 }
                 SwiftUI.Picker("Notes view", selection: $filled) {
                     Text("Filled out").tag(true)
@@ -477,7 +477,7 @@ struct CallStudioNotes: View {
                 }.pickerStyle(.segmented).labelsHidden().fixedSize().controlSize(.small)
             }
             if filled { filledOut } else { editor }
-            if !draft.notice.isEmpty { Text(draft.notice).font(NativeFont.text(12)).foregroundStyle(UIInk.muted).textSelection(.enabled) }
+            if !draft.notice.isEmpty { Text(draft.notice).font(NativeFont.text(12)).foregroundStyle(S2Ink.g1).textSelection(.enabled) }
         }.font(NativeFont.text(13))
             .onAppear { draft.refresh(d) }
             .onChange(of: d.mine) { _, _ in draft.refresh(d) }
@@ -493,7 +493,7 @@ struct CallStudioNotes: View {
     @ViewBuilder private var filledOut: some View {
         if notes.isEmpty {
             Text(d.live ? "Write your points in the recording window. Drafter fills them in after the call." : "No notes yet. Switch to My notes to write your points.")
-                .foregroundStyle(UIInk.muted).fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(S2Ink.g1).fixedSize(horizontal: false, vertical: true)
         }
         if !notes.points.isEmpty {
             group("Your points") {
@@ -509,7 +509,7 @@ struct CallStudioNotes: View {
             group("To do") {
                 ForEach(Array(notes.todos.enumerated()), id: \.offset) { _, n in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Image(systemName: "circle").font(.system(size: 11)).foregroundStyle(UIInk.muted).accessibilityHidden(true)
+                        Image(systemName: "circle").font(.system(size: 11)).foregroundStyle(S2Ink.g1).accessibilityHidden(true)
                         Text(n.text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                         if let t = n.time { timeLink(t) }
                     }
@@ -520,7 +520,7 @@ struct CallStudioNotes: View {
 
     private func group<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(NativeFont.text(12, .semibold)).foregroundStyle(UIInk.muted)
+            Text(title).font(NativeFont.text(12, .semibold)).foregroundStyle(S2Ink.g1)
             content()
         }
     }
@@ -532,26 +532,26 @@ struct CallStudioNotes: View {
                 withAnimation(.easeOut(duration: Native.motion("fade"))) { if isOpen { open.remove(i) } else { open.insert(i) } }
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(UIInk.muted)
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(S2Ink.g1)
                         .rotationEffect(.degrees(isOpen ? 90 : 0)).frame(width: 10).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(p.title).font(NativeFont.text(13, .semibold)).foregroundStyle(UIInk.ink)
-                        if !isOpen { Text(p.gist).foregroundStyle(UIInk.muted).lineLimit(1) }
+                        Text(p.title).font(NativeFont.text(13, .semibold)).foregroundStyle(S2Ink.ink)
+                        if !isOpen { Text(p.gist).foregroundStyle(S2Ink.g1).lineLimit(1) }
                     }.frame(maxWidth: .infinity, alignment: .leading)
-                    if let t = p.time { Text(CallTimelineRules.formatOffset(t)).font(NativeFont.mono(11)).foregroundStyle(UIInk.muted) }
+                    if let t = p.time { Text(CallTimelineRules.formatOffset(t)).font(NativeFont.mono(11)).foregroundStyle(S2Ink.g1) }
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
             .accessibilityLabel(p.title).accessibilityValue(isOpen ? "open" : "closed").accessibilityHint("Shows what the call added")
             if isOpen {
                 VStack(alignment: .leading, spacing: 6) {
-                    if p.details.isEmpty { Text(p.gist).foregroundStyle(UIInk.muted) }
+                    if p.details.isEmpty { Text(p.gist).foregroundStyle(S2Ink.g1) }
                     ForEach(Array(p.details.enumerated()), id: \.offset) { _, n in detail(n) }
                     if let s = p.said, !p.details.contains(where: { $0.time == s }) {
-                        HStack(spacing: 6) { Text("Said at").foregroundStyle(UIInk.muted); timeLink(s) }
+                        HStack(spacing: 6) { Text("Said at").foregroundStyle(S2Ink.g1); timeLink(s) }
                     }
                 }
                 .padding(.leading, 10).padding(.vertical, 2)
-                .overlay(alignment: .leading) { Rectangle().fill(UIInk.line).frame(width: 2) }
+                .overlay(alignment: .leading) { Rectangle().fill(S2Ink.line).frame(width: 2) }
                 .padding(.leading, 4).padding(.bottom, 6)
             }
         }
@@ -559,7 +559,7 @@ struct CallStudioNotes: View {
 
     private func detail(_ n: NoteDetail) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(n.text).foregroundStyle(UIInk.ink.opacity(0.85)).textSelection(.enabled)
+            Text(n.text).foregroundStyle(S2Ink.ink.opacity(0.85)).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             if let t = n.time { timeLink(t) }
         }
@@ -572,17 +572,16 @@ struct CallStudioNotes: View {
     }
 
     @ViewBuilder private var editor: some View {
-        Text("One point a line. After the call each line fills in with what was said.").font(NativeFont.text(12)).foregroundStyle(UIInk.muted)
-        TextEditor(text: $draft.text).font(NativeFont.text(14)).foregroundStyle(UIInk.ink)
+        Text("One point a line. After the call each line fills in with what was said.").font(NativeFont.text(12)).foregroundStyle(S2Ink.g1)
+        TextEditor(text: $draft.text).font(NativeFont.text(14)).foregroundStyle(S2Ink.ink)
             .scrollContentBackground(.hidden).padding(8).frame(minHeight: 180)
-            .background(UIInk.well, in: RoundedRectangle(cornerRadius: Native.corner(2)))
-            .overlay(RoundedRectangle(cornerRadius: Native.corner(2)).strokeBorder(UIInk.line, lineWidth: 1))
+            .background(S2WellBox(radius: Native.corner(2)))
             .accessibilityLabel("Your meeting notes").disabled(d.live)
         HStack(spacing: 12) {
             Button("Save notes") { if draft.save() { m.loadDocs() } }.disabled(!draft.changed || d.live)
                 .keyboardShortcut(.return, modifiers: .command)
-            if draft.changed { Text("Draft kept").foregroundStyle(UIInk.muted) }
-            if d.live { Text("Edit in the recording window").foregroundStyle(UIInk.muted) }
+            if draft.changed { Text("Draft kept").foregroundStyle(S2Ink.g1) }
+            if d.live { Text("Edit in the recording window").foregroundStyle(S2Ink.g1) }
         }.buttonStyle(.bordered).controlSize(.small)
     }
 }
