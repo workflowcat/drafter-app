@@ -15,6 +15,7 @@ enum KeyHooks {
         guard let rev, Drafter.shared.settings.tabBack,
               let u = KeyRules.tabUndo(piece: piece, given: given, full: full, rev: rev, at: Date().timeIntervalSince1970) else { return }
         tabUndo = (u, s.el, s.app.processIdentifier)
+        Ghost.shared.backReady(until: u.at + KeyRules.tabBackSeconds)   // the look only: the tip says ⌫ back while it can
     }
 
     /// On the tap, for a Backspace with no modifiers: true = it took the Tab back and the key is swallowed. The field

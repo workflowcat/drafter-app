@@ -54,8 +54,19 @@ final class CaretTip: NSView {
         case .gap(let g): return g
         }
     }
-    /// The board's padding: 6 pt before a key cap, 12 pt before words and after the last part.
+    /// The board's padding: 6 pt before a key cap, 12 pt before words and after the last part. Measured once per
+    /// content (the realign after each typed letter asks again; the type does not change with light or dark).
+    private static var sizes: [String: NSSize] = [:]
     static func pillSize(_ t: GhostRules.Tip?) -> NSSize {
+        guard let t else { return .zero }
+        let key = String(describing: t)
+        if let s = sizes[key] { return s }
+        let s = measure(t)
+        if sizes.count > 64 { sizes.removeAll() }
+        sizes[key] = s
+        return s
+    }
+    private static func measure(_ t: GhostRules.Tip) -> NSSize {
         let ps = parts(t)
         guard let first = ps.first else { return .zero }
         let lead: CGFloat = { if case .cap = first { return 6 } else { return 12 } }()
