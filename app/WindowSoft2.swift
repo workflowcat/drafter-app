@@ -293,7 +293,7 @@ struct S2PagePill: View {
             let ledge: S2Token = face.primary && face.enabled ? .solidLedge : .depth
             HStack(spacing: 5) {
                 if let g = face.glyph { Glyph(g, size: 12) }
-                Text(face.title).font(.system(size: 12, weight: .bold, design: .rounded))
+                Text(face.title).font(.system(size: 12, weight: .medium, design: .rounded))   // main's weight: bold made pills 1-2 pt wider
             }
             .foregroundStyle(p[!face.enabled ? .disc : face.primary ? .onSolid : .ink])
             .padding(.horizontal, 11)
@@ -340,5 +340,81 @@ struct S2SnippetKey: View {
                 RoundedRectangle(cornerRadius: S2Radius.snippetKey, style: .continuous).fill(p[.paper])
             }
             .padding(.bottom, 3)
+    }
+}
+
+/// The page's search field: main's PageSearchField frame (30 high, 10 a side, 18 pt clear button) as a well pill;
+/// while typing, the paper face on a small ledge (no outline, no ring).
+struct S2PageSearchField: View {
+    let placeholder: String
+    @Binding var text: String
+    var loading: Bool = false
+    var focus: FocusState<Bool>.Binding? = nil
+    var onSubmit: (() -> Void)? = nil
+    var accessibility: String? = nil
+    @FocusState private var localFocus: Bool
+    @Environment(\.colorScheme) private var scheme
+    private var isFocused: Bool { focus?.wrappedValue ?? localFocus }
+    private var focusBinding: FocusState<Bool>.Binding { focus ?? $localFocus }
+    var body: some View {
+        let p = S2Palette(scheme)
+        HStack(spacing: 8) {
+            Glyph("search", size: 14).foregroundStyle(p[isFocused ? .ink : .g2])
+            TextField(placeholder, text: $text)
+                .textFieldStyle(.plain)
+                .font(NativeFont.text(13))
+                .foregroundStyle(p[.ink])
+                .focused(focusBinding)
+                .onSubmit { onSubmit?() }
+                .accessibilityLabel(accessibility ?? placeholder)
+            if loading { ProgressView().controlSize(.mini).accessibilityLabel("Loading") }
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                    focusBinding.wrappedValue = true
+                } label: {
+                    Glyph("close", size: 12).foregroundStyle(p[.g2]).frame(width: 18, height: 18).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help("Clear search").accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: WindowLookRules.mainFieldH)
+        .background {
+            if isFocused { Capsule(style: .continuous).fill(p[.selS]).offset(y: 2) }
+            Capsule(style: .continuous).fill(p[isFocused ? .paper : .well])
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { focusBinding.wrappedValue = true }
+    }
+}
+
+/// A list row's ground, drawn behind it (no room, no clicks): the chosen row on the tinted selection pill with its
+/// ledge (`.s2-sel-flat`, never an outline), a hovered row on the well.
+struct S2RowGround: View {
+    var on = false
+    var hover = false
+    var radius: CGFloat = 14
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let p = S2Palette(scheme), shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        ZStack {
+            if on { shape.fill(p[.selS]).offset(y: S2Ledge.selectionFlat.rest); shape.fill(p[.selT]) }
+            else if hover { shape.fill(p[.well]) }
+        }
+    }
+}
+
+/// A text field drawn as a Soft 2 well, inside the frame its caller gives it (main's sizes stay with the caller).
+struct S2WellBox: View {
+    var focused = false
+    var radius: CGFloat = 10
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let p = S2Palette(scheme), shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        ZStack {
+            if focused { shape.fill(p[.selS]).offset(y: 2) }
+            shape.fill(p[focused ? .paper : .well])
+        }
     }
 }
