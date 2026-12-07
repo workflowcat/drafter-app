@@ -39,7 +39,8 @@ enum UIShots {
         if only == "menubar" { try MenuBarPreview.run(folder, dark: dark); return }   // Soft 2 step 14: the menu-bar menu, with and without the look
         if only == "record-window" { try RecordPreview.run(folder, dark: dark, windowOnly: true); return }   // the recording window alone
         if only == "strips" { try stripStyles(folder); return }   // every style, both themes, and the two contact sheets
-        if only == "notchbench" { notchBench(); return }   // the voice strip's draw cost per level update
+        if only == "notchbench" { notchBench(); return }
+        if only == "journalbench" { StreamBench.journal(dark: dark); return }   // the Journal on 2,000 made-up rows: a keystroke in the field, a scroll step   // the voice strip's draw cost per level update
         if only == "ghostbench" { ghostBench(); return }
         if only == "capture" { try Capture.preview(folder, dark: ""); return }   // Soft 2 step 12: the capture overlay and pill, the deck, markup and scroll next to it
         if only == "caret" { try caretShots(folder); return }   // Soft 2 step 8: ghost, tip, glow, fix, fix mark on three grounds   // the ghost's main-thread cost per keystroke and per new ghost

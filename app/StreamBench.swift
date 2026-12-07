@@ -99,6 +99,71 @@ enum StreamBench {
         exit(0)
     }
 
+    /// The Journal page on about 2,000 made-up rows (320 made-up days; every day unfolded, all rows drawn as the user scrolls):
+    /// what one keystroke in the search field costs (the field's text set, then the page laid out and drawn), and what
+    /// one scroll step of 400 pt costs through the whole list. Made-up rows only; prints numbers only (Soft 2 Journal
+    /// step one: no per-keystroke cost added, scrolling no slower).
+    static func journal(dark: Bool) {
+        let model = WindowModel(); model.preview = true
+        let now = TapeBuild.cal.date(from: DateComponents(year: 2026, month: 11, day: 14, hour: 12))!.timeIntervalSince1970
+        model.now = now
+        UIShots.sampleTape(model, now: now, days: 320, perDay: 12)
+        model.rebuildTape()
+        let limit = Date().addingTimeInterval(60)
+        while Date() < limit && (model.rows.isEmpty || model.lines.isEmpty) { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        model.stream.limit = 4000
+        model.stream.openedDays = Set(model.rows.map { StreamZoomRules.dayKey($0.at, cal: .current) })
+        let host = NSHostingView(rootView: WindowView(titlebar: true).environmentObject(model).environment(\.colorScheme, dark ? .dark : .light))
+        let w = PreviewKeyWindow(contentRect: NSRect(x: -9000, y: -9000, width: 1280, height: 900), styleMask: [.borderless], backing: .buffered, defer: false)
+        w.contentView = host; host.frame = NSRect(x: 0, y: 0, width: 1280, height: 900); model.width = 1280
+        w.orderFrontRegardless()
+        model.show(.tape)
+        for _ in 0..<5 { settle(host); RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+        // one frame as the window would show it: SwiftUI's updates, layout, display, the layer tree committed
+        func frame() { for _ in 0..<2 { RunLoop.current.run(until: Date().addingTimeInterval(0.001)); host.layoutSubtreeIfNeeded(); host.displayIfNeeded(); CATransaction.flush() } }
+        func median(_ a: [Double]) -> Double { let s = a.sorted(); return s.isEmpty ? 0 : s[s.count / 2] }
+        func p90(_ a: [Double]) -> Double { let s = a.sorted(); return s.isEmpty ? 0 : s[min(s.count - 1, Int(Double(s.count) * 0.9))] }
+        // scrolling: the list's scroll view (the tallest one), stepped 400 pt down to the end and back to the top
+        func scrolls(_ v: NSView) -> [NSScrollView] { ((v as? NSScrollView).map { [$0] } ?? []) + v.subviews.flatMap(scrolls) }
+        var steps: [Double] = []
+        if let sv = scrolls(host).max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }) {
+            var y: CGFloat = 0
+            for pass in 0..<1 {
+                for _ in 0..<400 {
+                    let maxY = (sv.documentView?.frame.height ?? 0) - sv.contentView.bounds.height
+                    let next = pass == 0 ? min(maxY, y + 400) : max(0, y - 400)
+                    if next == y { break }
+                    y = next
+                    let t = CACurrentMediaTime()
+                    sv.contentView.scroll(to: NSPoint(x: 0, y: y)); sv.reflectScrolledClipView(sv.contentView)
+                    frame()
+                    steps.append((CACurrentMediaTime() - t) * 1000)
+                }
+            }
+            print(String(format: "journal bench (%@): %d rows · scroll step 400 pt: median %.2f ms, p90 %.2f ms, %d steps, list %.0f pt tall",
+                         dark ? "dark" : "light", model.rows.count, median(steps), p90(steps), steps.count, sv.documentView?.frame.height ?? 0))
+        } else { print("journal bench: no scroll view") }
+        // typing: "made-up plan" a letter at a time, then deleted, two rounds; each keystroke = the text set + one layout and draw
+        var keys: [Double] = []
+        let word = "made-up plan"
+        for _ in 0..<2 {
+            var cur = ""
+            for ch in word {
+                cur.append(ch)
+                let t = CACurrentMediaTime(); model.query = cur; frame(); keys.append((CACurrentMediaTime() - t) * 1000)
+            }
+            while !cur.isEmpty {
+                cur.removeLast()
+                let t = CACurrentMediaTime(); model.query = cur; frame(); keys.append((CACurrentMediaTime() - t) * 1000)
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        }
+        print(String(format: "journal bench (%@): keystroke in the search field: median %.2f ms, p90 %.2f ms, %d keys",
+                     dark ? "dark" : "light", median(keys), p90(keys), keys.count))
+        w.orderOut(nil)
+    }
+
     /// Runs SwiftUI's pending updates and draws once.
     static func settle(_ host: NSView) {
         for _ in 0..<3 {
