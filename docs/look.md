@@ -206,6 +206,13 @@ screen by screen; until a screen moves over, it keeps the look above.
   keep main's exact code for size and place: `zsh tests/window_controls_vs_main.sh` compares those views with
   origin/main after setting colours and drawn grounds aside and fails on any other difference. Not built: the boards'
   list and detail layouts, Copy and Insert on these pages. Links has no forget control today, so none was added.
+- Moved over: Screen (`app/InspectorView.swift`) and Settings (`app/SettingsView.swift`, `TapeSettings`,
+  `ModelSettings`, `ParitySettings`, `VoiceStyleSettings`, `ConnectSection` in `app/Connect.swift`): Soft 2 colours
+  through `S2Ink` (dynamic colours with S2Palette's values), panes, section heads, the search field and fields, the chosen
+  category and word on the selection pill, soft grounds without outlines. The state colours (ready, waiting, needs
+  attention) stay the system's. The same rows, order, words, switches and keys; every switch, picker, slider, field and
+  button is the system's or main's at main's size and place, checked by `tests/window_controls_vs_main.sh`. Not built:
+  the board's moving of menu switches into Settings, panes round each Settings group, Soft 2 switches.
 - Moved over, as far as AppKit allows: the menu-bar menu (board S2MenuBar). It stays a plain NSMenu with today's items,
   titles, keys and order; `MenuLook` in `app/MenuBar.swift` (`app/MenuBarLookRules.swift`) adds the board's marks in
   AppKit's own image column (red mic on Start meeting notes, Recent takes and Transcribe file, green copy on Clipboard

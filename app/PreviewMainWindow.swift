@@ -1,5 +1,5 @@
 // PREVIEW_ONLY=main (Soft 2 step 15): the main window's shell (sidebar, page head, paper ground) and its pages so far,
-// Shortcuts (board S2Snippets), Help, Words (S2Words) and Links & Files (S2Links), with made-up records only; the shell on the Journal, Names and Settings pages; the
+// Shortcuts (board S2Snippets), Help, Words (S2Words), Links & Files (S2Links), Screen and Settings, with made-up records only; the shell on the Journal and Names pages; the
 // usual 1040 x 760 window and a narrow one with main's rail. It fails when a control takes clicks over a larger area
 // than main's (`WindowLookRules.noLarger`). Main's look renders from origin/main with PREVIEW_ONLY=window.
 import AppKit
@@ -15,6 +15,11 @@ enum MainWindowPreview {
         defer { Entities.previewStore = nil }
         TapeBuild.tagCache = [:]
         let model = WindowModel(); model.preview = true; model.now = now
+        // made-up numbers for Settings' meters (the live ones come from data/app.log, never read here); the settings
+        // are the defaults of the scratch home look-preview.sh gives the app (no real config)
+        model.stats = [LogStats.suggest: .init(shown: 8400, taken: 410), LogStats.rework: .init(shown: 5, taken: 4),
+                       LogStats.typo: .init(shown: 380, taken: 130), LogStats.fixWord: .init(shown: 680, taken: 28),
+                       LogStats.layout: .init(shown: 18, taken: 18), "takes": .init(shown: 7, taken: 0)]
         UIShots.sampleTape(model, now: now, days: 60, perDay: 5)
         model.docs = try UIShots.sampleDocs()
         model.rebuildTape()
@@ -36,7 +41,6 @@ enum MainWindowPreview {
         // the shell round the other pages (their insides move over in later steps)
         try shot("main-journal", w: 1280, h: 1000, page: .tape)
         try shot("main-names", w: 1280, h: 1000, page: .names)
-        try shot("main-settings", w: 1280, h: 1000, page: .settings)
         // the next pages: Help, Words (made-up words, a word to learn chosen, then a word), Links & Files (made-up rows)
         try shot("main-help", w: 1280, h: 1000, page: .help)
         let dict = DictStore.shared; dict.preview = true; dict.use(DictPreview.file, waiting: DictPreview.waiting)
@@ -46,6 +50,16 @@ enum MainWindowPreview {
         try shot("main-words-word", w: 1280, h: 1000, page: .dictionary)
         try shot("main-links", w: 1280, h: 1000, page: .links, wait: 0.6)
         try shot("main-links-1040", w: 1040, h: 760, page: .links, wait: 0.6)
+        // Screen (the made-up snapshot), Settings and Settings with Advanced open on Soft 2 paper (made-up calendars)
+        try shot("main-screen", w: 1280, h: 1000, page: .screen)
+        try shot("main-settings", w: 1280, h: 1000, page: .settings)
+        let open = NSHostingView(rootView: SettingsView(advanced: true).environmentObject(model).foregroundStyle(S2Ink.ink).tint(S2Ink.main)
+            .padding(.top, 20).background(S2Ink.paper).environment(\.colorScheme, scheme))
+        let openWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 3200), styleMask: [.borderless], backing: .buffered, defer: false)
+        openWindow.contentView = open; open.frame = NSRect(x: 0, y: 0, width: 1000, height: 3200)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        try UIShots.save(open, folder + "/main-settings-advanced.png")
+        openWindow.contentView = nil
         // a narrow window: main's rail in Soft 2 colours, the page keeps main's room
         try shot("main-narrow", w: 640, h: 620, page: .shortcuts)
         print("main window: the same NSWindow as main (opens 1040x760, smallest \(Int(JournalLayout.minWindow.w))x\(Int(JournalLayout.minWindow.h)), system frame and shadow); full sidebar from \(Int(WindowLookRules.fullColumn + WindowLookRules.pad + WindowLookRules.mainLeastPage)) pt wide")
@@ -128,6 +142,19 @@ enum MainWindowPreview {
                     size(PageSearchField(placeholder: "Search links and files", text: b, loading: loading).frame(width: PageLayout.searchWidth)))
         }
         compare("Add word pill", size(S2PagePill(title: "Add word", glyph: "plus") {}), size(PagePillButton(title: "Add word", glyph: "plus") {}))
+        // Screen's Refresh pill, Settings' search field and Connect a model's fields, against main's
+        compare("Refresh pill", size(S2PagePill(title: "Refresh", glyph: "refresh") {}), size(PagePillButton(title: "Refresh", glyph: "refresh") {}))
+        for t in ["", "typo"] {
+            var q = t
+            let b = Binding(get: { q }, set: { q = $0 })
+            compare("settings search '\(t)'", size(S2PageSearchField(placeholder: "Search settings", text: b).frame(width: PageLayout.searchWidth)),
+                    size(PageSearchField(placeholder: "Search settings", text: b).frame(width: PageLayout.searchWidth)))
+        }
+        for ph in ["Fast model", "Careful model", "Base URL", "Model name"] {
+            var t = ""
+            let b = Binding(get: { t }, set: { t = $0 })
+            compare("\(ph) field", size(S2PageField(placeholder: ph, text: b, mono: true).frame(width: 300)), size(PageField(placeholder: ph, text: b, mono: true).frame(width: 300)))
+        }
         compare("Save pill", size(S2PagePill(title: "Save", glyph: "check", primary: true) {}), size(PagePillButton(title: "Save", glyph: "check", primary: true) {}))
         print("main targets: " + seen.joined(separator: "; "))
         print("main targets: \(seen.count) checked against main, \(bigger.isEmpty ? "none larger" : "LARGER: \(bigger)")\(excepted.isEmpty ? "" : "; named exception, \(excepted.count): " + Set(excepted.map { $0.components(separatedBy: ": ").dropFirst().joined() }).joined())")
