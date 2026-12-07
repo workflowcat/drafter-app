@@ -363,8 +363,64 @@ enum GhostRules {
     /// Ghost colour (sRGB r, g, b, alpha). A field colour from AX: that colour at 0.38. None (Chromium never gives one):
     /// a mid grey that reads on light and dark pages alike; before 17 November it was labelColor or secondaryLabelColor,
     /// which in Dark mode are near white, so on a white web page the ghost all but vanished.
+    ///
+    /// Soft 2 (step 8, 7 December 2026, the S2Caret board): the ghost is tinted, not grey. It draws over another app's
+    /// field, whose ground Drafter cannot see, so the tint goes on with some transparency and takes on the ground under it:
+    /// dark field text (a light ground) gets a deep mauve at 0.62, which reads as the board's --s2c-ghost #86636f on
+    /// white (5.0:1; text 21:1; the old grey 2.7:1); light field text (a dark ground) a pale pink at 0.70, the board's dark
+    /// #c49aab on #1e1e1e (6.6:1; the old 3.5:1). On a mid grey (#808080) the first gives 2.6:1, the old 2.1:1. No field
+    /// colour: one opaque mauve close to the old mid grey, 3.6:1 on white and 4.6:1 on #1e1e1e, and like the old grey
+    /// it all but vanishes on a mid grey (1.1:1): Drafter does not see that ground (not built: reading the pixels).
+    static let ghostOnLight = (0.227, 0.039, 0.118, 0.62)   // #3a0a1e
+    static let ghostOnDark = (1.0, 0.812, 0.894, 0.70)      // #ffcfe4
+    static let ghostUnknown = (0.627, 0.490, 0.541, 1.0)    // #a07d8a
     static func ghostColour(field: (Double, Double, Double)?) -> (Double, Double, Double, Double) {
-        if let f = field { return (f.0, f.1, f.2, 0.38) }
-        return (0.55, 0.55, 0.57, 1)
+        guard let dark = hostDark(field: field) else { return ghostUnknown }
+        return dark ? ghostOnDark : ghostOnLight
+    }
+
+    /// The ground under the field from its text colour: light text = a dark ground; nil = no colour from AX. The tip, the
+    /// fix line and the glow take the matching Soft 2 palette (light or dark), whatever the Mac's own appearance is.
+    static func hostDark(field: (Double, Double, Double)?) -> Bool? {
+        guard let f = field, f.0.isFinite, f.1.isFinite, f.2.isFinite else { return nil }
+        func lin(_ c: Double) -> Double { let c = max(0, min(1, c)); return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        return 0.2126 * lin(f.0) + 0.7152 * lin(f.1) + 0.0722 * lin(f.2) > 0.18
+    }
+
+    /// The one small tip under the caret (S2Caret): which of today's keys it names. ⇥ takes the next word, ⇧⇥ all of it
+    /// (named only when there is more than one word), and right after a ⇥ the tip says ⌫ gives it back, only while
+    /// that key does it (the `tabBack` setting). A fix ghost names the word and ⇥. No key here that Drafter lacks.
+    enum Tip: Equatable {
+        case keys([(key: String, words: String)])
+        case fix(String)                    // "→ word ⇥"
+        case yours(String, key: Bool)       // "yours: word ⇥" over a fixed word; ⇥ only while the caret is in it
+        static func == (a: Tip, b: Tip) -> Bool {
+            switch (a, b) {
+            case (.keys(let x), .keys(let y)): return x.map { $0.key + "|" + $0.words } == y.map { $0.key + "|" + $0.words }
+            case (.fix(let x), .fix(let y)): return x == y
+            case (.yours(let x, let k), .yours(let y, let l)): return x == y && k == l
+            default: return false
+            }
+        }
+    }
+    static func tip(ghost: String, fix: Bool, justTaken: Bool, tabBack: Bool) -> Tip? {
+        let t = ghost.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return nil }
+        if fix { return .fix(t) }
+        if justTaken, tabBack { return .keys([("⇥", "take"), ("⌫", "back")]) }
+        let words = t.split(whereSeparator: { $0 == " " || $0 == "\n" }).count
+        return .keys(words > 1 ? [("⇥", "take"), ("⇧⇥", "all")] : [("⇥", "take")])
+    }
+
+    /// Where the glow sits on the words just taken: the piece without its trailing spaces, padded 3 pt as the board's
+    /// .s2c-taken. `width(s)` measures in the field's font. Nil when nothing visible was taken.
+    static func glowSpan(piece: String, width: (String) -> Double) -> (lead: Double, width: Double)? {
+        var shown = piece
+        while let l = shown.last, l == " " || l == "\u{A0}" { shown.removeLast() }
+        guard !shown.isEmpty else { return nil }
+        let all = width(piece), w = width(shown)
+        guard all.isFinite, w.isFinite, w > 0 else { return nil }
+        // lead: from the start of the glow to the caret after the piece
+        return (all + 3, w + 6)
     }
 }

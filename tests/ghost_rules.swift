@@ -133,6 +133,49 @@ struct GhostRulesChecks {
         }
     }
 
+    /// Soft 2 step 8 (S2Caret): the tint over light, dark and mid-grey grounds, the tip's keys, the glow's span.
+    static func caret() {
+        typealias R = GhostRules
+        func lin(_ c: Double) -> Double { c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        func lum(_ c: (Double, Double, Double)) -> Double { 0.2126 * lin(c.0) + 0.7152 * lin(c.1) + 0.0722 * lin(c.2) }
+        func ratio(_ a: (Double, Double, Double), _ b: (Double, Double, Double)) -> Double { let x = lum(a), y = lum(b); return (max(x, y) + 0.05) / (min(x, y) + 0.05) }
+        func over(_ c: (Double, Double, Double, Double), _ bg: (Double, Double, Double)) -> (Double, Double, Double) {
+            (c.0 * c.3 + bg.0 * (1 - c.3), c.1 * c.3 + bg.1 * (1 - c.3), c.2 * c.3 + bg.2 * (1 - c.3))
+        }
+        let white = (1.0, 1.0, 1.0), grey = (0.502, 0.502, 0.502), dark = (0.118, 0.118, 0.118)
+        let black = (0.0, 0.0, 0.0), light = (0.95, 0.95, 0.95)
+        // dark text on white and on a mid grey; light text on a dark ground: readable, and quieter than the text
+        let onW = ratio(over(R.ghostColour(field: black), white), white)
+        check(onW >= 4.5 && onW < ratio(black, white), "on white: \(onW) between 4.5 and the text's own")
+        check(ratio(over(R.ghostColour(field: black), grey), grey) >= 2.4, "dark text on a mid grey: the tint still shows")
+        let onD = ratio(over(R.ghostColour(field: light), dark), dark)
+        check(onD >= 4.5 && onD < ratio(light, dark), "on a dark field: \(onD)")
+        check(ratio(over(R.ghostColour(field: light), grey), grey) >= 2, "light text on a mid grey: the tint still shows")
+        // better than the old field colour at 0.38 on each of them
+        func old(_ t: (Double, Double, Double)) -> (Double, Double, Double, Double) { (t.0, t.1, t.2, 0.38) }
+        check(onW > ratio(over(old(black), white), white) && onD > ratio(over(old(light), dark), dark), "reads better than the old ghost")
+        let u = R.ghostColour(field: nil)
+        check(ratio(over(u, white), white) >= 3 && ratio(over(u, dark), dark) >= 3, "no field colour: 3:1 on white and on dark")
+        check(R.hostDark(field: Optional<(Double, Double, Double)>.none) == nil && R.hostDark(field: black) == false && R.hostDark(field: light) == true, "the ground from the text")
+        check(R.hostDark(field: (Double.nan, 0, 0)) == nil, "a colour that is not a number: unknown")
+        // the tip: today's keys only
+        check(R.tip(ghost: "after lunch today", fix: false, justTaken: false, tabBack: true) == .keys([("⇥", "take"), ("⇧⇥", "all")]), "ghost: take and all")
+        check(R.tip(ghost: "today", fix: false, justTaken: false, tabBack: true) == .keys([("⇥", "take")]), "one word: no ⇧⇥")
+        check(R.tip(ghost: "lunch today", fix: false, justTaken: true, tabBack: true) == .keys([("⇥", "take"), ("⌫", "back")]), "just taken: ⌫ back")
+        check(R.tip(ghost: "lunch today", fix: false, justTaken: true, tabBack: false) == .keys([("⇥", "take"), ("⇧⇥", "all")]), "⌫ back off: never named")
+        check(R.tip(ghost: "receive", fix: true, justTaken: false, tabBack: true) == .fix("receive"), "fix: the word and ⇥")
+        check(R.tip(ghost: "  ", fix: false, justTaken: false, tabBack: true) == nil, "no words: no tip")
+        for t in [R.tip(ghost: "a b", fix: false, justTaken: false, tabBack: true), R.tip(ghost: "a b", fix: false, justTaken: true, tabBack: true)] {
+            if case .keys(let ks)? = t { check(ks.allSatisfy { ["⇥", "⇧⇥", "⌫"].contains($0.key) }, "only today's keys") }
+        }
+        // the glow: the piece without its space, padded
+        let m: (String) -> Double = { Double($0.count) * 8 }
+        let s = R.glowSpan(piece: "today, ", width: m)
+        check(s?.width == 54 && s?.lead == 59, "glow over 'today,' not its space")
+        check(R.glowSpan(piece: " ", width: m) == nil && R.glowSpan(piece: "", width: m) == nil, "nothing shown taken: no glow")
+        check(R.glowSpan(piece: "x", width: { _ in Double.nan }) == nil, "a width that is not a number: no glow")
+    }
+
     static func main() {
         typealias R = GhostRules
         // 9: the final line after a drawn part
@@ -284,9 +327,13 @@ struct GhostRulesChecks {
         check(R.fallbackSize(caretHeight: 4, web: true) == 11, "no smaller than 11")
         check(R.fallbackSize(caretHeight: 80, web: true) == 26, "no larger than 26")
         let g = R.ghostColour(field: nil)
-        check(g.3 == 1 && g.0 > 0.4 && g.0 < 0.7, "no field colour: a mid grey, fully opaque")
+        check(g.3 == 1 && g.0 > 0.4 && g.0 < 0.7, "no field colour: a mid tone, fully opaque")
+        check(g.0 > g.1 && g.2 > g.1, "no field colour: tinted (mauve), not grey")
         let f = R.ghostColour(field: (0.1, 0.2, 0.3))
-        check(f.0 == 0.1 && f.2 == 0.3 && f.3 == 0.38, "a field colour at 0.38")
+        check(f.3 == 0.62 && f.0 < 0.3, "dark field text: the deep tint, see-through")
+        let pale = R.ghostColour(field: (0.95, 0.95, 0.95))
+        check(pale.3 == 0.70 && pale.0 > 0.9, "light field text: the pale tint, see-through")
+        caret()
         ghostHide()
         tabDrops()
         if failures > 0 { print("\(failures) failed"); exit(1) }
