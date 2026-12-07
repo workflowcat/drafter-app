@@ -655,13 +655,11 @@ enum S2Pill {
                 S2Draw.miniCap(f.key, x: (r.midX - cw / 2).rounded(), mid: r.maxY - 11)
             }
             if f.on {
-                // `.s2p-tool-on`: lifted 3 pt and turned 1.5 degrees on the selection tint and its 4 pt ledge
-                NSGraphicsContext.saveGraphicsState()
-                let t = NSAffineTransform()
-                t.translateX(by: r.midX, yBy: r.midY - 3); t.rotate(byDegrees: -1.5); t.translateX(by: -r.midX, yBy: -r.midY); t.concat()
-                S2Draw.ledged(r, radius: 16, face: S2Draw.c(.selT), ledge: 4, ledgeColor: S2Draw.c(.selS))
+                // `.s2p-tool-on`, kept inside the button's own hit rect (review, 7 December 2026): the selection tint
+                // stands on its 4 pt ledge within the rect, no lift or turn, so what looks clickable is what clicks
+                S2Draw.ledged(NSRect(x: r.minX, y: r.minY, width: r.width, height: r.height - 4), radius: 16,
+                              face: S2Draw.c(.selT), ledge: 4, ledgeColor: S2Draw.c(.selS))
                 body()
-                NSGraphicsContext.restoreGraphicsState()
             } else {
                 if over { S2Draw.ledged(r, radius: 16, face: S2Draw.c(.well), ledge: 0) }
                 body()
@@ -865,13 +863,34 @@ extension Capture {
         four[1].caption = "this is the order form, the second step"
         note.pics = four; note.picked = 2
         note.view.reset(); note.view.maxH = .greatestFiniteMagnitude; note.view.fit(); try save(note.view, "capture-deck-four")
-        // click targets against round 5's (Panel buttons): none larger
-        let oldFoot = [DeckRules.FootAct.copyAll, .insertAll].map { f in Panel.buttonWidth(Panel.Button(glyph: f.glyph, word: f.word(count: 4), key: f.key(captureKey: "⌘⇧5", returnKey: true), prominent: f == .insertAll)) }
-        let oldWords = [DeckRules.ShotAct.copy, .insert].map { a in Panel.buttonWidth(Panel.Button(glyph: a.glyph, word: a.word()), font: Panel.hint) }
-        let newFoot = note.view.footButtons().map { "\($0.0) \(Int($0.1.width))x\(Int($0.1.height))" }
-        let newShot = note.view.shotButtons(2).map { "\($0.0) \(Int($0.1.width))x\(Int($0.1.height))" } + note.view.shotButtons(1).prefix(1).map { "row \($0.0) \(Int($0.1.width))x\(Int($0.1.height))" }
-        print("deck targets: round 5 foot copyAll/insertAll \(oldFoot.map { Int($0) }) x 30, next 36x30, words copy/insert \(oldWords.map { Int($0) }) x 26, tools 26x26, close 24x24")
-        print("deck targets: Soft 2 \(newFoot + newShot), close \(Int(note.view.closeRect.width))x\(Int(note.view.closeRect.height))")
+        // click targets against round 5's (main's Panel buttons, the same words, keys and fonts): none larger, for one
+        // and four shots, with and without the ↵ key cap (a key typed in the app ends it); the run fails otherwise
+        let keepPics = note.pics, keepReturn = note.view.previewReturn
+        var bigger: [String] = [], seen: [String] = []
+        func over(_ what: String, _ r: NSRect, _ w: CGFloat, _ h: CGFloat) {
+            seen.append("\(what) \(Int(r.width))x\(Int(r.height)) (main \(Int(w))x\(Int(h)))")
+            if r.width > w + 0.01 || r.height > h + 0.01 { bigger.append(seen.last!) }
+        }
+        for n in [1, 4] { for ret in [true, false] {
+            note.pics = Array(four.prefix(n)); note.picked = n - 1; note.view.previewReturn = ret
+            note.view.reset(); note.view.maxH = .greatestFiniteMagnitude; note.view.fit()
+            for (f, r) in note.view.footButtons() {
+                if f == .next { over("\(n) next", r, 36, 30); continue }
+                let old = Panel.buttonWidth(Panel.Button(glyph: f.glyph, word: f.word(count: n), key: f.key(captureKey: Capture.keys.first ?? "", returnKey: ret), prominent: f == .insertAll))
+                over("\(n)\(ret ? " ↵" : "") \(f)", r, old, 30)
+            }
+            for (a, r) in note.view.shotButtons(n - 1) {
+                if a == .copy || a == .insert { over("\(n) \(a)", r, Panel.buttonWidth(Panel.Button(glyph: a.glyph, word: a.word()), font: Panel.hint), 26) }
+                else { over("\(n) \(a)", r, 26, 26) }
+            }
+            if n > 1 { note.view.hovered = 0; for (a, r) in note.view.shotButtons(0) { over("row \(a)", r, 26, 26) }; note.view.hovered = nil }
+            over("close", note.view.closeRect, 24, 24)
+        } }
+        print("deck targets: " + seen.filter { $0.contains("All") || $0.contains("insertAll") || $0.contains("copyAll") }.joined(separator: "; "))
+        print("deck targets: \(seen.count) checked against main, \(bigger.isEmpty ? "none larger" : "LARGER: \(bigger)")")
+        if !bigger.isEmpty { throw NSError(domain: "Preview", code: 3, userInfo: [NSLocalizedDescriptionKey: "deck click targets larger than main's: \(bigger)"]) }
+        note.pics = keepPics; note.picked = 2; note.view.previewReturn = keepReturn
+        note.view.reset(); note.view.maxH = .greatestFiniteMagnitude; note.view.fit()
         let tb = ShotRules.toolbarPill(screen: size)
         print("capture pill: \(tb.items.count) buttons \(Int(tb.items[0].width))x\(Int(tb.items[0].height)), bar \(Int(tb.bar.width))x\(Int(tb.bar.height))")
         let r1 = note.view.box(1)
