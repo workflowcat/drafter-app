@@ -45,6 +45,15 @@ enum NotchPlace {
         }
         return frame(screen: screen, notch: 0, bar: bar)   // the capsule is the size it was
     }
+    /// The call offer's Record and Esc before Soft 2 (main): Record 26 high, its words + 22 wide; the ✕ 24 by 24. Both
+    /// took clicks 4 pt around (`clickPad`), as they still do.
+    static let mainRecordHeight: CGFloat = 26, mainRecordPad: CGFloat = 22, mainClose = CGSize(width: 24, height: 24)
+    static let clickPad: CGFloat = 4
+    /// Where a drawn control takes clicks: its rect, never wider or taller than main's `size`, centred on it.
+    static func hitArea(drawn r: CGRect, main size: CGSize) -> CGRect {
+        let w = min(r.width, size.width), h = min(r.height, size.height)
+        return CGRect(x: r.midX - w / 2, y: r.midY - h / 2, width: w, height: h)
+    }
     /// A rect drawn in a view that runs y down, inside a panel at `panel` (screen, y up), in screen coordinates.
     static func onScreen(_ r: CGRect, panel: CGRect) -> CGRect {
         CGRect(x: panel.minX + r.minX, y: panel.maxY - r.maxY, width: r.width, height: r.height)

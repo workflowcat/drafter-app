@@ -47,6 +47,13 @@ struct NotchRulesTest {
         check(ran == 1, "a click runs its action")
         hit.hide()
         check(!hit.panel.isVisible, "hidden")
+        // the call offer's Record and Esc take clicks over main's sizes at most, centred on what is drawn
+        let rec = NotchPlace.hitArea(drawn: CGRect(x: 300, y: 50, width: 160, height: 40), main: CGSize(width: 120, height: 26))
+        check(rec == CGRect(x: 320, y: 57, width: 120, height: 26), "a Record drawn larger takes clicks over main's size, centred (\(rec))")
+        let esc = NotchPlace.hitArea(drawn: CGRect(x: 10, y: 5, width: 34, height: 30), main: NotchPlace.mainClose)
+        check(esc.size == NotchPlace.mainClose && esc.midX == 27 && esc.midY == 20, "the Esc cap takes clicks over main's ✕ size, centred")
+        let small = CGRect(x: 0, y: 0, width: 20, height: 20)
+        check(NotchPlace.hitArea(drawn: small, main: NotchPlace.mainClose) == small, "a control smaller than main's keeps its own size")
         print(failed == 0 ? "notch rules: all \(checks) checks pass" : "notch rules: \(failed) of \(checks) checks failed")
         exit(failed == 0 ? 0 : 1)
     }

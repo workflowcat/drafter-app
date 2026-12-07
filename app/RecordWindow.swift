@@ -1084,10 +1084,22 @@ final class NotchOfferView: NSView {
     override var isFlipped: Bool { true }   // clicks come through RecordNotch's hit panels over Record and Esc only
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .group }
-    private var key: String { previewKey ?? KeyRules.callOfferKey(voice: Drafter.shared.settings.voice) }   // keys round three: Tab never records
+    var key: String { previewKey ?? KeyRules.callOfferKey(voice: Drafter.shared.settings.voice) }   // keys round three: Tab never records
     private var rowMid: CGFloat { bar + 8 + (NotchPlace.offerRow - 12) / 2 }
-    /// The Record button and the Esc cap, in this view (y down): drawn there and clicked there.
+    /// Where the Record button and the Esc cap take clicks, in this view (y down): over what is drawn, never larger
+    /// than main's Record and ✕ (NotchPlace.hitArea); RecordNotch adds main's 4 pt around both.
     func controlRects() -> (record: NSRect, close: NSRect) {
+        let d = drawnRects(), main = Self.mainSizes(key: key)
+        return (NotchPlace.hitArea(drawn: d.record, main: main.record), NotchPlace.hitArea(drawn: d.close, main: main.close))
+    }
+    /// Main's (pre-Soft 2) Record and ✕ for this key: Record's words at 12.5 semibold, the key at 11, + 22; ✕ 24 by 24.
+    static func mainSizes(key: String) -> (record: CGSize, close: CGSize) {
+        let rec = NSMutableAttributedString(string: "Record", attributes: [.font: NSFont.systemFont(ofSize: 12.5, weight: .semibold)])
+        if !key.isEmpty { rec.append(NSAttributedString(string: "  " + key, attributes: [.font: NSFont.systemFont(ofSize: 11)])) }
+        return (CGSize(width: ceil(rec.size().width) + NotchPlace.mainRecordPad, height: NotchPlace.mainRecordHeight), NotchPlace.mainClose)
+    }
+    /// The Record button and the Esc cap as drawn, in this view (y down).
+    func drawnRects() -> (record: NSRect, close: NSRect) {
         let b = bounds, escW = S2Draw.capWidth("Esc", .notch), h: CGFloat = 40
         let close = NSRect(x: b.maxX - 17 - escW, y: bar / 2 - 15, width: escW, height: 30)
         let capW = key.isEmpty ? 0 : S2Draw.capWidth(key, .onMain) + 10
@@ -1112,7 +1124,7 @@ final class NotchOfferView: NSView {
         S2Draw.c(.notchClip).setFill(); NSBezierPath(ovalIn: chip).fill()
         TapeDraw.glyph("phone", chip.insetBy(dx: 5.5, dy: 5.5), color: S2Draw.c(.notchClipGlyph))
         S2Draw.line("Call", .wingSmall, on, x: chip.maxX + 8, mid: mid)
-        let (recordRect, closeRect) = controlRects()
+        let (recordRect, closeRect) = drawnRects()
         S2Draw.keyCap("Esc", x: closeRect.minX, mid: mid, .notch)
         // the row: the main button right (its ledge on the notch is the darker #5e1a0d), the question and who left
         let key = self.key, word = "Record", h = recordRect.height
@@ -1216,8 +1228,29 @@ enum RecordPreview {
             v.notch = notch; v.bar = NotchPlace.offerBand(bar: bar, notch: notch); v.question = "Record «Weekly sync»?"; v.detail = "Microsoft Teams · with Mila Synthetic, Sava"
             scene.addSubview(v)
             try UIShots.save(scene, folder + "/" + name + "-" + tag + ".png")
+            try offerTargetCheck(v, name)
         }
         m.active = false; m.preview = false
+    }
+
+    /// The call offer's Record and Esc take clicks over no more than main's Record and ✕, with the key shown and
+    /// without (voice on and off). Fails the preview run otherwise.
+    static func offerTargetCheck(_ v: NotchOfferView, _ name: String) throws {
+        let keep = v.previewKey
+        var seen: [String] = [], bigger: [String] = []
+        func s(_ z: CGSize) -> String { "\(Int(z.width.rounded()))x\(Int(z.height.rounded()))" }
+        for key in ["", KeyRules.callOfferKey(voice: true)] {
+            v.previewKey = key
+            let hit = v.controlRects(), drawn = v.drawnRects(), main = NotchOfferView.mainSizes(key: key)
+            let tag = key.isEmpty ? "" : " " + key
+            seen.append("Record\(tag) drawn \(s(drawn.record.size)) clicks \(s(hit.record.size)) (main \(s(main.record)))")
+            seen.append("Esc drawn \(s(drawn.close.size)) clicks \(s(hit.close.size)) (main \(s(main.close)))")
+            if !RecordLookRules.noLarger(hit.record.size, than: main.record) { bigger.append("Record\(tag)") }
+            if !RecordLookRules.noLarger(hit.close.size, than: main.close) { bigger.append("Esc") }
+        }
+        v.previewKey = keep
+        print("offer targets (\(name), each + 4 pt around as main): " + seen.joined(separator: "; "))
+        if !bigger.isEmpty { throw NSError(domain: "Preview", code: 5, userInfo: [NSLocalizedDescriptionKey: "call offer click areas larger than main's: \(bigger)"]) }
     }
 
     /// Every control of the record window against main's (the same words, symbols and native styles main draws): none
