@@ -172,6 +172,8 @@ struct GhostRulesChecks {
         let m: (String) -> Double = { Double($0.count) * 8 }
         let s = R.glowSpan(piece: "today, ", width: m)
         check(s?.width == 54 && s?.lead == 59, "glow over 'today,' not its space")
+        let lead = R.glowSpan(piece: " drawings ", width: m)
+        check(lead?.width == 70 && lead?.lead == 75, "glow over 'drawings' not the spaces around it")
         check(R.glowSpan(piece: " ", width: m) == nil && R.glowSpan(piece: "", width: m) == nil, "nothing shown taken: no glow")
         check(R.glowSpan(piece: "x", width: { _ in Double.nan }) == nil, "a width that is not a number: no glow")
     }

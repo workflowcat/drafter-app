@@ -412,15 +412,18 @@ enum GhostRules {
         return .keys(words > 1 ? [("⇥", "take"), ("⇧⇥", "all")] : [("⇥", "take")])
     }
 
-    /// Where the glow sits on the words just taken: the piece without its trailing spaces, padded 3 pt as the board's
-    /// .s2c-taken. `width(s)` measures in the field's font. Nil when nothing visible was taken.
+    /// Where the glow sits on the words just taken: the piece without the spaces around it, padded 3 pt as the
+    /// board's .s2c-taken. `width(s)` measures in the field's font. `lead`: from the glow's left edge to the caret
+    /// after the piece. Nil when nothing visible was taken.
     static func glowSpan(piece: String, width: (String) -> Double) -> (lead: Double, width: Double)? {
-        var shown = piece
-        while let l = shown.last, l == " " || l == "\u{A0}" { shown.removeLast() }
+        func space(_ c: Character) -> Bool { c == " " || c == "\u{A0}" }
+        var shown = Substring(piece)
+        while let l = shown.last, space(l) { shown.removeLast() }
+        let front = shown.prefix(while: space)
+        shown = shown.dropFirst(front.count)
         guard !shown.isEmpty else { return nil }
-        let all = width(piece), w = width(shown)
-        guard all.isFinite, w.isFinite, w > 0 else { return nil }
-        // lead: from the start of the glow to the caret after the piece
-        return (all + 3, w + 6)
+        let all = width(piece), w = width(String(shown)), f = front.isEmpty ? 0 : width(String(front))
+        guard all.isFinite, w.isFinite, f.isFinite, w > 0 else { return nil }
+        return (all - f + 3, w + 6)
     }
 }

@@ -1182,7 +1182,7 @@ final class Keys {
         lastTab = Date()
         // word by word, the rest of the ghost moves right at once instead of blinking out for 80 ms (Codex review,
         // 2026-10-31, the iPad feel); the real caret puts it in place a beat later, or it goes if the word did not land
-        if given.count >= full.count || !Ghost.shared.consume(given) { Ghost.shared.hide("taken") }
+        if given.count >= full.count || !Ghost.shared.consume(given, taken: true) { Ghost.shared.hide("taken") }   // taken: the look only (tip, glow)
         let how = Focus.insert(piece, at: s)
         // the next fast Tab reads the field against what this one put in, never against the old spot (a repeated word
         // was taken off as "typed since", and the Tab put nothing in)

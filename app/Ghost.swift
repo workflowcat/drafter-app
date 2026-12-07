@@ -1,5 +1,8 @@
 // The grey text at the caret and the action chip under it. A non-activating panel: it never takes focus or clicks
 // (a click on the chip is caught on the event tap, Keys.handle and hitChip).
+// Soft 2 (step 8, the S2Caret board): the words tinted with a dotted line, one small tip under the caret naming today's
+// keys, a short glow on words just taken with ⇥, and a fix shown as a dotted line under the user's letters with the
+// word in the tip (app/CaretSoft2.swift). When a ghost is asked for, shown, taken or dropped is unchanged.
 import AppKit
 import ScreenCaptureKit
 
@@ -28,8 +31,26 @@ final class Ghost {
     let mark = KindMark()
     private var fontCache: (AXUIElement, NSFont, NSColor?)?
 
+    /// Soft 2 parts of the plain ghost and the fix ghost (none on a chip, the mid-line card, the boxed words or the
+    /// next-message card): the tip, the glow, the fix's dotted line.
+    let tip = CaretTip()
+    let glow = TakenGlow(frame: .zero)
+    let typo = DotLine()
+    /// The tip is out (the inline ghost or a fix).
+    private(set) var tipOn = false
+    /// Room in the panel left of the caret: the tip's tail side, the fix's letters, the words just taken.
+    private var lead: CGFloat = 0
+    /// Under the caret's line, in the panel (cocoa, up): the space for the tip; the line's height.
+    private var below: CGFloat = 0, lineH: CGFloat = 0
+    /// Words were just taken with ⇥ and the rest stays: the tip names ⌫ back (when on) and the glow runs.
+    private(set) var justTook = false
+    /// The ground under the field, from its text colour (GhostRules.hostDark); nil = not known, the Mac's own look.
+    private(set) var hostDark: Bool?
+    /// Previews only (`--ui-preview`, no field): the made-up field's text colour.
+    var previewField: NSColor?
+
     init() {
-        panel = NSPanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
+        panel = PassivePanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
         panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false
         panel.level = .popUpMenu; panel.ignoresMouseEvents = true; panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
@@ -37,8 +58,28 @@ final class Ghost {
         label.lineBreakMode = .byClipping
         chip.lineBreakMode = .byTruncatingTail
         chipBox.addSubview(mark); chipBox.addSubview(chip)
-        v.addSubview(midBox); v.addSubview(label); v.addSubview(chipBox)
-        midBox.isHidden = true
+        v.addSubview(midBox); v.addSubview(glow); v.addSubview(label); v.addSubview(chipBox); v.addSubview(typo); v.addSubview(tip)
+        midBox.isHidden = true; tip.isHidden = true; typo.isHidden = true; glow.isHidden = true
+        typo.token = .main
+    }
+
+    /// The tip, the glow and the fix line away (a chip, a card, the boxed or mid-line words, or nothing).
+    private func quietParts() {
+        if tipOn || !typo.isHidden { tip.isHidden = true; typo.isHidden = true }
+        if !glow.isHidden { glow.stop() }
+        tipOn = false; justTook = false; lead = 0
+    }
+
+    /// The ground under a field Drafter read the colour of, from the cache only (no Accessibility call): FixMarks' lines.
+    func hostDark(for el: AXUIElement) -> Bool? {
+        guard let c = fontCache, CFEqual(c.0, el) else { return nil }
+        let rgb = c.2?.usingColorSpace(.sRGB).map { (Double($0.redComponent), Double($0.greenComponent), Double($0.blueComponent)) }
+        return GhostRules.hostDark(field: rgb)
+    }
+
+    /// The panel's width for the words as laid out now.
+    private var fitWidth: CGFloat {
+        tipOn ? max(lead + label.frame.width + 4, tip.frame.maxX) : label.frame.width + (mid ? 2 * Ghost.midPad : 4)
     }
 
     /// The field's font and text colour at the caret (read once per field), else a size from the caret's height.
@@ -46,6 +87,7 @@ final class Ghost {
     private func fieldFont(_ height: CGFloat) -> (NSFont, NSColor) {
         func tint(_ c: NSColor?) -> NSColor {
             let rgb = c?.usingColorSpace(.sRGB).map { (Double($0.redComponent), Double($0.greenComponent), Double($0.blueComponent)) }
+            self.hostDark = GhostRules.hostDark(field: rgb)
             let g = GhostRules.ghostColour(field: rgb)
             return NSColor(srgbRed: g.0, green: g.1, blue: g.2, alpha: g.3)
         }
@@ -55,7 +97,7 @@ final class Ghost {
             if let (f, col) = Focus.font(s.el, caret: s.caret) { fontCache = (s.el, f, col); return (f, tint(col)) }
             web = Focus.isWeb(s.app)
         }
-        return (.systemFont(ofSize: GhostRules.fallbackSize(caretHeight: Double(height), web: web)), tint(nil))
+        return (.systemFont(ofSize: GhostRules.fallbackSize(caretHeight: Double(height), web: web)), tint(previewField))
     }
 
     /// A click (event tap location, top-left based) on the action chip: keys round three runs an outside action only
@@ -107,6 +149,7 @@ final class Ghost {
         if suggestion != text || action != nil || !replace.isEmpty {
             if plainVisible { gone(why, new: action == nil && replace.isEmpty ? suggestion.count : nil) }
             shownLen = suggestion.count; typedIn = 0
+            justTook = false; if !glow.isHidden { glow.stop() }
         }
         plain()
         self.mid = mid && action == nil && replace.isEmpty && !suggestion.isEmpty
@@ -158,14 +201,53 @@ final class Ghost {
             chipBox.isHidden = false; chipBox.needsDisplay = true; mark.needsDisplay = true
             w = max(w, chipW)
         } else { chipBox.isHidden = true }
-        if self.mid { placeMid(c, lh: lh); appear(); return }
-        if boxed { fitBoxed(at: c); appear(); return }
+        if self.mid { quietParts(); placeMid(c, lh: lh); appear(); return }
+        if boxed { quietParts(); fitBoxed(at: c); appear(); return }
+        if action == nil, layoutInline(c, lh: lh) { appear(); return }
+        quietParts()
         let gap: CGFloat = chipH > 0 ? 6 : 0
         let frame = NSRect(x: c.maxX, y: c.minY - chipH - gap, width: w + 4, height: lh + chipH + gap)
         panel.setFrame(frame, display: false)
         // baseline: the grey text sits on the caret's line, centred in its height like the text it continues
         label.frame = NSRect(x: 0, y: chipH + gap + (lh - label.frame.height) / 2, width: label.frame.width, height: label.frame.height)
         appear()
+    }
+
+    /// Soft 2 inline (S2Caret): the words on the caret's line from the caret, the tip under it (its tail 20 pt left
+    /// of the caret, or under the first of the user's letters for a fix), the fix's dotted line under those letters.
+    /// The panel reaches left of the caret by `lead` for these; all of it is click-through. False: nothing to tip.
+    private func layoutInline(_ c: CGRect, lh: CGFloat) -> Bool {
+        let fix = !replace.isEmpty
+        guard let t = GhostRules.tip(ghost: text, fix: fix, justTaken: justTook, tabBack: Drafter.shared.settings.tabBack) else { return false }
+        let look = NSAppearance.host(dark: hostDark)
+        if tip.appearance != look { tip.appearance = look; typo.appearance = look; glow.appearance = look; tip.needsDisplay = true; typo.needsDisplay = true }
+        tip.tip = t; tip.tailUp = true
+        let ts = CaretTip.size(t)
+        // the fix: the user's letters before the caret (and the space typed after them, for a fix at a word's end)
+        var typoLead: CGFloat = 0, typoW: CGFloat = 0
+        if fix, let f = label.font {
+            let a: [NSAttributedString.Key: Any] = [.font: f]
+            var word = replace
+            while word.last == " " || word.last == "\u{A0}" { word.removeLast() }
+            typoLead = ceil((replace as NSString).size(withAttributes: a).width)
+            typoW = ceil((word as NSString).size(withAttributes: a).width)
+        }
+        // the tail points at the caret; under a fix the tip sits lower so its tail stays clear of the dotted letters
+        let pillLeft: CGFloat = fix ? typoLead + 3 : 20
+        tip.tailX = pillLeft
+        lead = max(justTook ? lead : 0, pillLeft + CaretTip.roomSide, typoLead + 2)
+        below = (fix ? 12 : 7) + ts.height - CaretTip.roomTop; lineH = lh
+        let lw: CGFloat = fix ? 0 : label.frame.width
+        tip.frame = NSRect(x: lead - pillLeft - CaretTip.roomSide, y: 0, width: ts.width, height: ts.height)
+        label.frame = NSRect(x: lead, y: below + (lh - label.frame.height) / 2, width: lw, height: label.frame.height)
+        label.isHidden = fix
+        if fix {
+            typo.frame = NSRect(x: lead - typoLead, y: below - 1 - DotLine.height, width: typoW, height: DotLine.height)
+            typo.isHidden = typoW < 2; typo.needsDisplay = true
+        } else { typo.isHidden = true }
+        tip.isHidden = false; tipOn = true
+        panel.setFrame(NSRect(x: c.maxX - lead, y: c.minY - below, width: fitWidth, height: below + lh), display: false)
+        return true
     }
 
     /// The grey words as a chip: the action chip's ground and row, a mark, then the words; its top under `c` (a chip
@@ -256,6 +338,7 @@ final class Ghost {
             panel.contentView?.addSubview(cardKey)
             panel.contentView?.addSubview(cardMark)
         }
+        quietParts(); label.isHidden = false
         card.isHidden = false; head.isHidden = false; cardMark.isHidden = false; chipBox.isHidden = true
         card.needsDisplay = true
         // head: the kind's mark, the gist, "1/3 ←→" in quiet mono; one keycap on the right says what ↓/↑ do
@@ -306,9 +389,9 @@ final class Ghost {
         altHint = h
         paint(text)
         if boxed { fitBoxed(); return }
-        label.sizeToFit()
+        label.sizeToFit(); if tipOn { label.frame.origin.x = lead }
         var f = panel.frame
-        f.size.width = label.frame.width + (mid ? 2 * Ghost.midPad : 4)
+        f.size.width = fitWidth
         panel.setFrame(f, display: true)
         if mid { midBox.frame.size.width = f.size.width; midBox.needsDisplay = true }
     }
@@ -318,10 +401,16 @@ final class Ghost {
         let font = label.font ?? .systemFont(ofSize: 13)
         let cut = t.index(t.endIndex, offsetBy: -min(unsure, t.count))
         let m = NSMutableAttributedString()
-        // a fix: a coral arrow, then the whole word as it should be
-        if !replace.isEmpty { m.append(NSAttributedString(string: " → ", attributes: [.font: font, .foregroundColor: Native.warn])) }
-        m.append(NSAttributedString(string: String(t[..<cut]), attributes: [.font: font, .foregroundColor: ghostColor]))
-        m.append(NSAttributedString(string: String(t[cut...]), attributes: [.font: font, .foregroundColor: ghostColor.withAlphaComponent(ghostColor.alphaComponent * 0.55)]))
+        // a fix: no words at the caret; the word as it should be is in the tip, a dotted line under the user's letters
+        if !replace.isEmpty { label.attributedStringValue = m; return }
+        // Soft 2: the inline words keep a dotted line in their own tint (`.s2c-ghost`); none on a card
+        var line: [NSAttributedString.Key: Any] = [:]
+        if !mid, !boxed {
+            line = [.underlineStyle: NSUnderlineStyle.thick.rawValue | NSUnderlineStyle.patternDot.rawValue,
+                    .underlineColor: ghostColor.withAlphaComponent(ghostColor.alphaComponent * 0.5)]
+        }
+        m.append(NSAttributedString(string: String(t[..<cut]), attributes: [.font: font, .foregroundColor: ghostColor].merging(line) { a, _ in a }))
+        m.append(NSAttributedString(string: String(t[cut...]), attributes: [.font: font, .foregroundColor: ghostColor.withAlphaComponent(ghostColor.alphaComponent * 0.55)].merging(line) { a, _ in a }))
         if !altHint.isEmpty, replace.isEmpty {
             m.append(NSAttributedString(string: "  " + altHint, attributes: [.font: NSFont.systemFont(ofSize: max(9, font.pointSize * 0.7)),
                                                                         .foregroundColor: ghostColor.withAlphaComponent(ghostColor.alphaComponent * 0.6),
@@ -338,9 +427,13 @@ final class Ghost {
         unsure = max(0, min(tail, text.count))
         paint(text)
         if boxed { fitBoxed(); return }
-        label.sizeToFit()
+        label.sizeToFit(); if tipOn { label.frame.origin.x = lead }
+        if tipOn, case .keys(let ks)? = tip.tip, ks.count == 1, !justTook {   // one word became more: ⇧⇥ all
+            tip.tip = GhostRules.tip(ghost: text, fix: false, justTaken: false, tabBack: Drafter.shared.settings.tabBack)
+            tip.setFrameSize(CaretTip.size(tip.tip))
+        }
         var f = panel.frame
-        f.size.width = max(f.size.width, label.frame.width + (mid ? 2 * Ghost.midPad : 4))
+        f.size.width = max(f.size.width, fitWidth)
         panel.setFrame(f, display: true)
         if mid { midBox.frame.size.width = f.size.width; midBox.needsDisplay = true }
     }
@@ -355,14 +448,33 @@ final class Ghost {
         unsure = min(unsure, text.count); altHint = ""   // the other ideas were for the spot before these letters
         paint(text)
         if boxed { fitBoxed(); return true }   // a chip stays put while the user types into it
-        label.sizeToFit()
+        label.sizeToFit(); if tipOn { label.frame.origin.x = lead }
         var f = panel.frame
         // move right by the width of what was typed
         let typedW = (typed as NSString).size(withAttributes: [.font: label.font as Any]).width
-        f.origin.x += typedW; f.size.width = label.frame.width + (mid ? 2 * Ghost.midPad : 4)
+        f.origin.x += typedW
+        if tipOn, taken || justTook { took(typed, taken: taken, frame: &f) }
+        f.size.width = fitWidth
         panel.setFrame(f, display: true)
         if mid { midBox.frame.size.width = f.size.width; midBox.needsDisplay = true }
         return true
+    }
+
+    /// ⇥ took `piece` and the rest stays (taken), or a letter was typed after that (not taken): the tip says ⌫ back
+    /// while it can, and the words just taken glow once (never under Reduce Motion). Only here, never per letter typed.
+    private func took(_ piece: String, taken: Bool, frame f: inout NSRect) {
+        justTook = taken
+        let t = GhostRules.tip(ghost: text, fix: false, justTaken: taken, tabBack: Drafter.shared.settings.tabBack)
+        if t != tip.tip { tip.tip = t; tip.setFrameSize(CaretTip.size(t)) }
+        guard taken, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+              let span = GhostRules.glowSpan(piece: piece, width: { [font = label.font] in Double(($0 as NSString).size(withAttributes: [.font: font as Any]).width) }) else { return }
+        let need = CGFloat(span.lead)
+        if need > lead {   // more room on the left for the glow: everything moves right in the panel, the panel left
+            let d = ceil(need - lead)
+            lead += d; f.origin.x -= d
+            label.frame.origin.x += d; tip.frame.origin.x += d; typo.frame.origin.x += d
+        }
+        glow.flash(NSRect(x: lead - need, y: below - 2, width: CGFloat(span.width), height: lineH + 2))
     }
 
     func hide(_ why: String = "other") {
@@ -372,6 +484,7 @@ final class Ghost {
         gone(why)
         if !replace.isEmpty { Fixer.hidden() }   // a fix offer went: taken, typed over or expired (log)
         text = ""; action = nil; replace = ""; unsure = 0; altHint = ""; mid = false; boxed = false; midBox.isHidden = true; plain()
+        quietParts(); label.isHidden = false
         panel.orderOut(nil)
     }
 
