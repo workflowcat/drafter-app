@@ -72,13 +72,13 @@ struct WindowRail: View {
     }
 }
 
-/// The sidebar's head: the character, idle and calm at 24 (hand-over section 8), and "Drafter" 20/26 800.
+/// The sidebar's head: the character, idle, calm and still at 24 (hand-over section 8; still since the idle round), and "Drafter" 20/26 800.
 struct SidebarBrand: View {
     @Environment(\.colorScheme) private var scheme
     @EnvironmentObject var m: WindowModel
     var body: some View {
         HStack(spacing: 10) {
-            S2Character(state: .idle, size: 24, calm: true, time: m.preview ? 0 : nil)
+            S2Character(state: .idle, size: 24, calm: true, time: S2Character.still)   // still: a working surface, no timer
             Text("Drafter").font(.system(size: 20, weight: .heavy, design: .rounded)).foregroundStyle(S2Palette(scheme)[.ink])
         }
         .padding(EdgeInsets(top: 2, leading: 8, bottom: 14, trailing: 8))

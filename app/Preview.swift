@@ -40,6 +40,7 @@ enum UIShots {
         if only == "record-window" { try RecordPreview.run(folder, dark: dark, windowOnly: true); return }   // the recording window alone
         if only == "strips" { try stripStyles(folder); return }   // every style, both themes, and the two contact sheets
         if only == "notchbench" { notchBench(); return }   // the voice strip's draw cost per level update
+        if only == "idle" { try IdleCheck.run(dark: dark); return }   // what each surface does while nothing happens (app/PreviewIdle.swift)
         if only == "journalbench" { try StreamBench.journal(dark: dark); return }   // the Journal on 2,000 made-up rows: scroll steps against main's drawing, keystrokes
         if only == "ghostbench" { ghostBench(); return }
         if only == "capture" { try Capture.preview(folder, dark: ""); return }   // Soft 2 step 12: the capture overlay and pill, the deck, markup and scroll next to it

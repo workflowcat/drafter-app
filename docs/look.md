@@ -254,6 +254,14 @@ screen by screen; until a screen moves over, it keeps the look above.
   (sessions, days, weeks), the open row's insides (its text, editor, player, transcript, tags, action buttons), the
   Combine card, Go to a day, the empty state, the ⌘K command options, the top bar's Record and level meter, and the
   native menus and buttons of the foot's notice and picked bar.
+- Idle cost (7 December 2026): the character is calm inside working surfaces and moves only on Welcome and empty
+  states. The sidebar's and the recording window's characters are one still drawing (`S2Character.still`, no timer);
+  a moving one ticks at most 15 times a second and only while its window is shown, uncovered and key
+  (`S2WindowShown`), and stands still under Reduce Motion. The sidebar's selection pill moves at once (its spring laid
+  the window out thousands of times per page switch). The Journal's level meter has no clock while paused; the record
+  notch redraws only when its time, pause or warning changes. `PREVIEW_ONLY=idle` opens the main window off screen on
+  each page, the recording window paused, the notch paused, a moving character in a window that is not key and the
+  voice strip not speaking, lets each sit for 3 s and fails when any lays out or draws more than 5 times.
 - Moved over, as far as AppKit allows: the menu-bar menu (board S2MenuBar). It stays a plain NSMenu with today's items,
   titles, keys and order; `MenuLook` in `app/MenuBar.swift` (`app/MenuBarLookRules.swift`) adds the board's marks in
   AppKit's own image column (red mic on Start meeting notes, Recent takes and Transcribe file, green copy on Clipboard

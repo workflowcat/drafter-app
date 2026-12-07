@@ -128,16 +128,21 @@ struct LevelMeter: View {
     let call: Bool
     let paused: Bool
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.1)) { _ in
-            let me = m.stream.previewRecording?.me ?? RecordLive.shared.me
-            let them = m.stream.previewRecording?.them ?? RecordLive.shared.them
-            VStack(spacing: 3) {
-                bar(paused ? 0 : me)
-                if call { bar(paused ? 0 : them) }
+        if paused {   // paused: two empty bars, no clock (idle round, 7 December 2026)
+            bars(0, 0)
+        } else {
+            TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+                bars(m.stream.previewRecording?.me ?? RecordLive.shared.me, m.stream.previewRecording?.them ?? RecordLive.shared.them)
             }
-            .frame(width: 44)
-            .accessibilityLabel("Sound level")
         }
+    }
+    func bars(_ me: CGFloat, _ them: CGFloat) -> some View {
+        VStack(spacing: 3) {
+            bar(me)
+            if call { bar(them) }
+        }
+        .frame(width: 44)
+        .accessibilityLabel("Sound level")
     }
     func bar(_ v: CGFloat) -> some View {
         GeometryReader { g in

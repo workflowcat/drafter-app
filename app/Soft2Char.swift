@@ -5,8 +5,12 @@
 import AppKit
 import SwiftUI
 
-/// The character. `time` draws one still moment (previews and the gallery); without it the character moves on its own,
-/// and stands still when Reduce Motion is on (`reduceMotion` overrides the system setting for previews).
+/// The character. `time` draws one still moment: every working surface passes it (the owner's rule: calm inside
+/// working surfaces, full only on Welcome and empty states), and a still character is one drawing, no timer, no state.
+/// Without it the character moves on its own (Welcome and empty states only), at most 15 frames a second and only while
+/// its window is shown, not miniaturised, not covered and key; it stands still when Reduce Motion is on
+/// (`reduceMotion` overrides the system setting for previews). Idle round, 7 December 2026: the sidebar's character
+/// moved at the display's rate for as long as the window lived and laid the whole window out on every frame.
 struct S2Character: View {
     var state: S2CharState = .idle
     var size: CGFloat = S2CharSize.standard
@@ -21,7 +25,7 @@ struct S2Character: View {
         Group {
             if let t = time { frame(t, still: still) }
             else if still { frame(0, still: true) }
-            else { TimelineView(.animation) { ctx in frame(ctx.date.timeIntervalSinceReferenceDate, still: false) } }
+            else { S2CharacterLive(draw: { frame($0, still: false) }) }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
@@ -41,6 +45,50 @@ struct S2Character: View {
         }
         .frame(width: size + 2 * room, height: size + 2 * room)
         .frame(width: size, height: size)
+    }
+}
+
+extension S2Character {
+    /// The still moment working surfaces draw (the sidebar, the recording window): the same frame the previews show.
+    static let still: Double = 0
+}
+
+/// A moving character's clock: ticks at most 15 times a second, and only while its window is shown and key.
+private struct S2CharacterLive<V: View>: View {
+    let draw: (Double) -> V
+    @State private var shown = false
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 15, paused: !shown)) { ctx in draw(ctx.date.timeIntervalSinceReferenceDate) }
+            .background(S2WindowShown(shown: $shown))
+    }
+}
+
+/// Whether the view's window is on screen, uncovered, not miniaturised and key, kept up to date from the window's own
+/// notifications (no polling).
+struct S2WindowShown: NSViewRepresentable {
+    @Binding var shown: Bool
+    func makeNSView(context: Context) -> Probe { let v = Probe(); v.report = { s in if shown != s { shown = s } }; return v }
+    func updateNSView(_ v: Probe, context: Context) { v.report = { s in if shown != s { shown = s } } }
+    final class Probe: NSView {
+        var report: ((Bool) -> Void)?
+        private var watching: [NSObjectProtocol] = []
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            watching.forEach(NotificationCenter.default.removeObserver); watching = []
+            if let w = window {
+                for n in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
+                          NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+                    watching.append(NotificationCenter.default.addObserver(forName: n, object: w, queue: .main) { [weak self] _ in self?.check() })
+                }
+            }
+            DispatchQueue.main.async { [weak self] in self?.check() }
+        }
+        static func shows(_ w: NSWindow?) -> Bool {
+            guard let w else { return false }
+            return w.isVisible && !w.isMiniaturized && w.occlusionState.contains(.visible) && w.isKeyWindow
+        }
+        func check() { report?(Self.shows(window)) }
+        deinit { watching.forEach(NotificationCenter.default.removeObserver) }
     }
 }
 

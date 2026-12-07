@@ -572,6 +572,7 @@ struct RecordLid: NSViewRepresentable {
 }
 
 final class RecordLidView: NSView {
+    nonisolated(unsafe) static var draws = 0   // counted by PREVIEW_ONLY=idle (app/PreviewIdle.swift)
     var paused = false { didSet { if paused != oldValue { level = 0; needsDisplay = true } } }
     /// The louder side's level 0...1, set by RecordMeter.
     var level: CGFloat = 0 {
@@ -604,7 +605,7 @@ final class RecordLidView: NSView {
         p.addPath(S2Swell.path(width: w, depth: r.depth(swell), corner: r.lidEdge, top: body))
         return p
     }
-    override func draw(_ dirty: NSRect) {
+    override func draw(_ dirty: NSRect) { Self.draws += 1;
         guard let cg = NSGraphicsContext.current?.cgContext else { return }
         S2Notch.fill(cg, path())
     }
@@ -800,6 +801,7 @@ struct MeterBar: NSViewRepresentable {
 }
 
 final class MeterBarView: NSView {
+    nonisolated(unsafe) static var draws = 0   // counted by PREVIEW_ONLY=idle (app/PreviewIdle.swift)
     private let track = CALayer(), fill = CALayer()
     var who = ""
     var level: CGFloat = 0 { didSet { if level != oldValue { place() } } }
@@ -822,6 +824,7 @@ final class MeterBarView: NSView {
     override func accessibilityValue() -> Any? { "\(Int(level * 100)) percent" }
 
     private func place() {
+        Self.draws += 1
         let b = bounds, r = b.height / 2
         track.frame = b; track.cornerRadius = r
         fill.frame = CGRect(x: 0, y: 0, width: min(b.width, max(6, b.width * level)), height: b.height); fill.cornerRadius = r
@@ -1007,10 +1010,13 @@ final class RecordNotch {
 
     func update() {
         let m = RecordLive.shared
+        let before = (view.time, view.paused, view.warn, view.swellStep)
         view.time = RecordLive.clock(m.seconds); view.paused = m.paused; view.warn = m.warning != nil
         // the edge swells softly with the room, stepped once a second (flat under Reduce Motion or while paused)
         let room = Pill.share(m.takeRoomPeak())
         view.swellStep = m.paused || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : S2Swell.step(view.swellStep, level: room)
+        // drawn again only when what it shows changed (idle round: paused, the time stands and nothing redraws)
+        guard (view.time, view.paused, view.warn, view.swellStep) != before else { return }
         view.toolTip = "\(m.title) · \(view.time)\(m.paused ? " · paused" : "") · click to open"
         view.setAccessibilityLabel("Recording \(view.time), open the recording window")
         view.needsDisplay = true
@@ -1021,6 +1027,7 @@ final class RecordNotch {
 /// record dot (an 18 pt halo, a 10 pt dot) left, the time right, and a soft edge under it that swells with the room.
 /// In dark a 1 pt light glow keeps it apart from the dark menu bar.
 final class NotchView: NSView {
+    nonisolated(unsafe) static var draws = 0   // counted by PREVIEW_ONLY=idle (app/PreviewIdle.swift)
     var notch: CGFloat = 0, bar: CGFloat = 32
     var time = "0:00", paused = false, warn = false
     var progress: Double?      // a file being transcribed: 0...1 converting, -1 reading (turning arc)
@@ -1031,7 +1038,7 @@ final class NotchView: NSView {
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
     override func accessibilityPerformPress() -> Bool { RecordWindow.shared.open(activate: true); return true }
 
-    override func draw(_ r: NSRect) {
+    override func draw(_ r: NSRect) { Self.draws += 1;
         let b = bounds
         guard let cg = NSGraphicsContext.current?.cgContext else { return }
         let path: CGPath

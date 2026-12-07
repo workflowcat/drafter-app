@@ -496,6 +496,7 @@ enum S2Notch {
 /// The Soft 2 notch (VSoft2Notch), drawn with y down from the strip's top. Black in both appearances; in dark a 1 pt
 /// light glow (the hand-over's `--halo`) keeps it apart from the dark menu bar.
 final class ComposerView: NSView {
+    nonisolated(unsafe) static var draws = 0   // counted by PREVIEW_ONLY=idle (app/PreviewIdle.swift)
     var c = StripContent()
     var layout = StripRules.layout(.take(lines: 0, level: true), notch: 200, bar: 32)
     /// Previews: draw the character at this moment instead of now.
@@ -596,7 +597,7 @@ final class ComposerView: NSView {
 
     // MARK: draw
 
-    override func draw(_ dirty: NSRect) {
+    override func draw(_ dirty: NSRect) { Self.draws += 1;
         let l = layout
         drawGround(l)
         drawMark(l)

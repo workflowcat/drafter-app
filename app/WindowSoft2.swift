@@ -16,7 +16,6 @@ struct S2PlaceRow: View {
     let action: () -> Void
     @State private var hover = false
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduce
     var body: some View {
         let p = S2Palette(scheme), lift: S2Lift? = on ? .flat : nil
         HStack(spacing: 10) {
@@ -48,7 +47,8 @@ struct S2PlaceRow: View {
         }
         .scaleEffect(lift?.scale ?? 1)
         .zIndex(on ? 1 : 0)
-        .animation(reduce ? nil : .spring(response: 0.32, dampingFraction: 0.7), value: on)
+        // no spring on the pill: a page switch animated it for about a second and laid the whole window out
+        // thousands of times (PREVIEW_ONLY=idle); the sidebar is a working surface, so the pill moves at once
         .overlay(alignment: .leading) {
             // the click area: the whole drawn row at main's 42 high (page navigation, the named exception)
             GeometryReader { g in
