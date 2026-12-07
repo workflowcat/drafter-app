@@ -162,7 +162,8 @@ final class HandView: NSView {
     var previewTalking = false
     /// A shot held by the mouse: its index, where it was pressed, how far it went up or down, whether it reorders.
     var held: (i: Int, from: NSPoint, dy: CGFloat, moved: Bool)?
-    private var pressed: (key: String, at: Date)?
+    /// A button held down: its key, when, where it was pressed and the shot it belongs to (nil: a foot or head button).
+    private var pressed: (key: String, at: Date, from: NSPoint, shot: Int?)?
     private var dragDeck: NSPoint?
 
     func reset() {
@@ -171,11 +172,14 @@ final class HandView: NSView {
     func stopMotion() {}
     /// The deck's shots changed (added, taken out, moved, selected): the panel fits again.
     func cardsChanged() {
-        held = nil
-        if let h = hovered, h >= count { hovered = nil }
+        held = nil; hovered = nil; hoverAct = nil
         model?.refit()
         fit(); needsDisplay = true
+        // hover again from where the mouse is now: the shots under it moved
+        if let w = window { let p = convert(w.mouseLocationOutsideOfEventStream, from: nil); if bounds.contains(p) { hover(p) } }
     }
+    /// Shot `i` shows its buttons and takes clicks on them (DeckRules.showsButtons: one rule for both).
+    private func showsButtons(_ i: Int) -> Bool { DeckRules.showsButtons(i, selected: selected, hovered: hovered, holding: held != nil) }
     /// A new shot: the list scrolls to the bottom, where it is.
     func flyIn(_ id: UUID) { scrollY = .greatestFiniteMagnitude; fit(); needsDisplay = true }
 
@@ -193,15 +197,14 @@ final class HandView: NSView {
     override func mouseExited(with e: NSEvent) { hover(nil) }
     /// A shot's button under the mouse: the open card's always, a folded row's while the mouse is on it.
     private func actAt(_ p: NSPoint) -> (Int, DeckRules.ShotAct)? {
-        guard let i = shot(at: p) else { return nil }
+        guard let i = shot(at: p), showsButtons(i) else { return nil }
         return shotButtons(i).first { $0.1.contains(p) }.map { (i, $0.0) }
     }
     private func hover(_ p: NSPoint?) {
         guard held == nil, dragDeck == nil else { return }
         hoverClose = p.map { closeRect.contains($0) } ?? false
         hoverFoot = p.flatMap { q in footButtons().first { $0.1.contains(q) }?.0 }
-        let s = p.flatMap { shot(at: $0) }
-        if s != hovered { hovered = s }
+        hovered = p.flatMap { shot(at: $0) }
         hoverAct = p.flatMap { actAt($0) }
         if let q = p, headRect.contains(q), !hoverClose, hoverFoot == nil { NSCursor.openHand.set() } else { NSCursor.arrow.set() }
         needsDisplay = true
@@ -217,11 +220,11 @@ final class HandView: NSView {
         let p = convert(e.locationInWindow, from: nil)
         if closeRect.contains(p) { m.dismiss(); return }
         if let f = footButtons().first(where: { $0.1.contains(p) })?.0 {
-            if enabled(f) { pressed = ("foot\(f.rawValue)", Date()); needsDisplay = true }
+            if enabled(f) { pressed = ("foot\(f.rawValue)", Date(), p, nil); needsDisplay = true }
             return
         }
         if let (i, a) = actAt(p) {
-            if enabled(a) { pressed = ("shot\(i).\(a.rawValue)", Date()); needsDisplay = true }
+            if enabled(a) { pressed = ("shot\(i).\(a.rawValue)", Date(), p, i); needsDisplay = true }
             return
         }
         if headRect.contains(p) { dragDeck = NSEvent.mouseLocation; NSCursor.closedHand.set(); return }
@@ -229,7 +232,15 @@ final class HandView: NSView {
     }
     override func mouseDragged(with e: NSEvent) {
         let p = convert(e.locationInWindow, from: nil)
-        if pressed != nil { needsDisplay = true; return }
+        if let pr = pressed {
+            // a press that moves: a shot's button becomes that shot's reorder drag, any other is cancelled (DeckRules.pressMove)
+            switch DeckRules.pressMove(dx: p.x - pr.from.x, dy: p.y - pr.from.y, onShot: pr.shot != nil, count: count) {
+            case .stay: break
+            case .cancel: pressed = nil
+            case .reorder: pressed = nil; held = (pr.shot!, pr.from, p.y - pr.from.y, true); hoverAct = nil
+            }
+            needsDisplay = true; return
+        }
         if let d = dragDeck {
             let now = NSEvent.mouseLocation
             model?.drag(by: now.x - d.x, now.y - d.y); dragDeck = now
@@ -389,10 +400,10 @@ final class HandView: NSView {
         number(i, center: NSPoint(x: b.minX + 8 + 12, y: mid))
         picture(i, in: NSRect(x: b.minX + 40, y: mid - 19, width: 58, height: 38), radius: 8, fill: true)
         let tx = b.minX + 40 + 58 + 10
-        let actsX = over ? (shotButtons(i).first?.1.minX ?? b.maxX) - 6 : b.maxX - 12
-        if !over {
-            let t = Self.clock.string(from: m.pics[i].at)
-            let tw = S2Draw.width(t, .time)
+        let actsX = showsButtons(i) ? (shotButtons(i).first?.1.minX ?? b.maxX) - 6 : b.maxX - 12
+        if !showsButtons(i) {
+            let t = m.pics[i].at.map { Self.clock.string(from: $0) } ?? ""
+            let tw = t.isEmpty ? 0 : S2Draw.width(t, .time)
             S2Draw.line(t, .time, c(.g2), x: b.maxX - 14 - tw, mid: mid)
             let cap = m.pics[i].caption.trimmingCharacters(in: .whitespacesAndNewlines)
             S2Draw.line(cap.isEmpty ? "No caption" : cap, Self.rowType, c(cap.isEmpty ? .g2 : .ink), x: tx, mid: mid, width: max(0, b.maxX - 14 - tw - 10 - tx))
@@ -409,7 +420,7 @@ final class HandView: NSView {
         let parts = cardParts(b, i)
         S2Draw.ledged(b, radius: 22, face: c(.selT), ledge: 6, ledgeColor: c(.selS))
         number(i, center: NSPoint(x: parts.head.minX + 12, y: parts.head.midY))
-        S2Draw.line(Self.clock.string(from: m.pics[i].at), .time, c(.g2), x: parts.head.minX + 32, mid: parts.head.midY)
+        S2Draw.line(m.pics[i].at.map { Self.clock.string(from: $0) } ?? "", .time, c(.g2), x: parts.head.minX + 32, mid: parts.head.midY)
         c(.paper).setFill(); NSBezierPath(roundedRect: parts.image.insetBy(dx: -4, dy: -4), xRadius: 14, yRadius: 14).fill()
         picture(i, in: parts.image, radius: 10, fill: false)
         // the caption field
@@ -435,7 +446,7 @@ final class HandView: NSView {
                 S2Draw.line(l, Self.captionType, c(faint ? .g2 : .ink), x: tx, mid: top + (CGFloat(k) + 0.5) * Self.captionType.line, width: cf.maxX - 14 - tx)
             }
         }
-        drawButtons(i)
+        if showsButtons(i) { drawButtons(i) }
         if count > 1, let last = shotButtons(i).last?.1 {
             let w = S2Draw.width("this one", .small)
             if parts.acts.maxX - w > last.maxX + 8 { S2Draw.line("this one", .small, c(.g2), x: parts.acts.maxX - w, mid: parts.acts.midY) }

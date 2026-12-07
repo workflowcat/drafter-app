@@ -336,6 +336,24 @@ enum DeckRules {
     static func clampScroll(_ y: CGFloat, content: CGFloat, room: CGFloat) -> CGFloat { Swift.min(Swift.max(0, y), Swift.max(0, content - room)) }
     /// A drag on a shot reorders it once it went 8 pt up or down (more down than across).
     static func reordersInColumn(dx: CGFloat, dy: CGFloat) -> Bool { abs(dy) >= dragStart && abs(dy) >= abs(dx) }
+    /// A press on a button that then moves (Soft 2 review, 7 December 2026): on a shot's button, once it went 8 pt up
+    /// or down it becomes that shot's reorder drag and the button never acts; any other move of 8 pt (or any 8 pt move
+    /// on a foot or head button, or with one shot) cancels the press; less stays a press.
+    enum PressMove: Equatable { case stay, reorder, cancel }
+    static func pressMove(dx: CGFloat, dy: CGFloat, onShot: Bool, count: Int) -> PressMove {
+        if onShot, count > 1, reordersInColumn(dx: dx, dy: dy) { return .reorder }
+        return Swift.max(abs(dx), abs(dy)) >= dragStart ? .cancel : .stay
+    }
+    /// Whether shot `i` shows its own buttons, and so takes clicks on them (one rule for drawing and hit tests): the
+    /// open (selected) shot always, a folded one only under the mouse; none while a shot is held (as round 5).
+    static func showsButtons(_ i: Int, selected: Int?, hovered: Int?, holding: Bool) -> Bool {
+        !holding && (i == selected || i == hovered)
+    }
+    /// The time a reopened deck shows on picture `index`: the pack's capture time on its first picture; none on the
+    /// others (the pack keeps one time, and the picture files are written again on every save, so their dates lie).
+    static func reopenTime(index: Int, packT: Double) -> Date? {
+        index == 0 && packT > 0 ? Date(timeIntervalSince1970: packT) : nil
+    }
     /// A shot's own buttons (on the hovered or selected shot): Insert, Copy, Delete at its foot; Voice, Mark up,
     /// Take again as small round symbols at its top right (Pin left the deck: Soft 2, 7 December 2026, the owner's cut). The foot: Next shot, Copy all, Insert all (filled).
     enum ShotAct: Int, CaseIterable {

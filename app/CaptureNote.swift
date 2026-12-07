@@ -38,7 +38,7 @@ final class CaptureNote {
         var full = false               // a whole screen
         var inPlace = false            // its region is still on the screen as taken: ⌘E marks up in place
         var thumb: NSImage?
-        var at = Date()                // when it was taken (the deck shows its time)
+        var at: Date? = Date()         // when it was taken (the deck shows its time); nil: not known (a reopened deck)
     }
     private(set) var isOpen = false
     /// The screen is dimmed for the next shot (⌘N, +) or a retake; the deck stays up over it.
@@ -150,6 +150,7 @@ final class CaptureNote {
             var pc = Self.pic(d, region: nil, full: false, inPlace: false)
             pc.shot = sp
             pc.caption = sp.caption ?? ""
+            pc.at = DeckRules.reopenTime(index: i, packT: p.t)   // never the reopening time
             if let o = try? Data(contentsOf: folder.appendingPathComponent(ShotPack.originalFile(i))) {
                 pc.original = o; pc.marks = Markup.picMarks(sp.marks, crop: sp.crop)
             }
