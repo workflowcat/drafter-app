@@ -295,6 +295,35 @@ struct Soft2RulesTest {
             check(box.minX.isFinite && box.maxY.isFinite && box.minY >= 0, "path finite for w \(w) d \(d): \(box)")
         }
         check(S.edge(width: 10, depth: 50, corner: 26).corner == 5, "a corner fits half the width")
+        // the voice notch (8 December 2026): speech spread over the whole travel, a faster attack, a tighter bump
+        check(S.speech(0) == 0 && S.speech(0.3) == 0 && S.speech(S.speechFrom) == 0 && S.speech(S.speechTo) == 1 && S.speech(1) == 1, "speech: the ends")
+        check(near(Double(S.speech(0.6)), 0.5, 1e-6) && S.speech(0.45) < S.speech(0.6) && S.speech(0.6) < S.speech(0.75), "speech: the middle, louder is more")
+        check(S.speech(.nan) == 0 && S.speech(-1) == 0 && S.speech(7) == 1, "speech: not finite or out of range")
+        // a normal voice (0.45 ... 0.9 of the meter) now uses most of the travel; before it was a third of it
+        let span = S.speech(0.9) - S.speech(0.45), before = 0.9 - 0.45
+        check(span >= 0.79 && span > 1.5 * before, "speech: a normal voice spans \(span), before \(before)")
+        check(near(Double(S.smooth(0, toward: 1, dt: 0.03, attack: S.speakAttack)), 1 - exp(-1), 1e-6), "the voice notch's attack: 30 ms")
+        check(S.smooth(0, toward: 1, dt: 0.033, attack: S.speakAttack) > S.smooth(0, toward: 1, dt: 0.033), "faster than the board's")
+        check(near(Double(S.smooth(1, toward: 0, dt: 0.25, attack: S.speakAttack)), exp(-1), 1e-6), "release unchanged")
+        check(S.smooth(0.2, toward: 0.6, dt: 0.03, attack: .nan) == S.smooth(0.2, toward: 0.6, dt: 0.03), "a bad attack is the board's")
+        check(S.speakEvery <= 1.0 / 30 + 1e-9 && S.speakEvery >= 1.0 / 60, "at most 30 frames a second")
+        // the tight bump: the same lowest point, its sides start nearer the centre (narrower), still smooth and sane
+        let wide = S.edge(width: 275, depth: 18, corner: 3), tight = S.edge(width: 275, depth: 18, corner: 3, near: S.tightNear, far: S.tightFar)
+        check(tight.low == wide.low && tight.c1.x < wide.c1.x && tight.c4.x > wide.c4.x && tight.c2.x < wide.c2.x, "tight: narrower under the centre")
+        check(tight.c2.y == tight.low.y && tight.c3.y == tight.low.y && sane(tight), "tight: one smooth curve")
+        check(sane(S.edge(width: 275, depth: 18, corner: 3, near: 0.9, far: 0.2)) && sane(S.edge(width: 275, depth: 18, corner: 3, near: .nan, far: 0.5)), "controls clamped")
+        let tb = S.path(width: 275, depth: 18, corner: 3, top: 56, near: S.tightNear, far: S.tightFar).boundingBoxOfPath
+        check(tb.minY >= 56 - 1e-9 && tb.maxY <= 56 + 18 + 1e-9 && tb.maxX <= 275, "tight path in its room: \(tb)")
+        // the character's size follows the voice: 1 when quiet, 1.12 at the loudest, never past it; Reduce Motion still
+        typealias M = S2CharMotion
+        check(M.voiceScale(0) == 1 && near(Double(M.voiceScale(1)), 1.12, 1e-9) && M.voiceScale(5) == M.voiceScale(1) && M.voiceScale(.nan) == 1, "voice scale")
+        for t in [0.0, 0.9, 1.7, 3.1] {
+            let p = M.pose(.listening, calm: true, size: 22, t: t, reduceMotion: false, voice: 0.5)
+            check(near(Double(p.bodyScale.width), 1.06, 1e-9) && p.bodyScale.width == p.bodyScale.height, "voice 0.5 at \(t): 1.06, not the loop")
+            check(M.pose(.listening, calm: true, size: 22, t: t, reduceMotion: true, voice: 1).bodyScale == CGSize(width: 1, height: 1), "reduce motion: still")
+        }
+        let lk = M.pose(.listening, calm: true, size: 22, t: 1.7, reduceMotion: false, voice: 0.3)
+        check(lk.pupil == M.pose(.listening, calm: true, size: 22, t: 1.7, reduceMotion: false).pupil && lk.pupil != .zero, "the eye still looks around")
     }
 
     /// The per-theme table behind the kept Soft 2 colours: light and dark are separate keys, a switch back and forth

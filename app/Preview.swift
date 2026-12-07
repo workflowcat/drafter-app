@@ -47,6 +47,7 @@ enum UIShots {
         if only == "caret" { try caretShots(folder); return }   // Soft 2 step 8: ghost, tip, glow, fix, fix mark on three grounds   // the ghost's main-thread cost per keystroke and per new ghost
         if only == "notchscale" { try notchScaleShots(folder, dark: dark); return }   // every notch state on a 1512x982 screen at true scale
         if only == "notch" { try notchShots(folder); return }   // Soft 2 step 7: the strip at three levels, recording, the call offer
+        if only == "notchflow" { try notchFlowShots(folder, dark: dark); return }   // the voice notch through a dictation, frame by frame (PreviewNotchFlow.swift)
         if only == "quick" { try Quick.shared.preview(folder); return }
         if only == "welcome" { try welcomeShot(folder); return }   // the first-run window (app/Welcome.swift)
         try Pill.shared.preview(folder)

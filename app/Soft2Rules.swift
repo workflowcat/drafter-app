@@ -579,6 +579,10 @@ enum S2CharMotion {
     static let float = S2Keyframes([(0, [0, 0]), (0.5, [1, -2]), (1, [0, 0])], duration: 3)
     static let voice = S2Keyframes([(0, [1.05]), (0.25, [1.12]), (0.5, [0.97]), (0.75, [1.1]), (1, [1.05])], duration: 3.6)
     static let voiceCalm = S2Keyframes([(0, [1.02]), (0.25, [1.06]), (0.5, [0.99]), (0.75, [1.05]), (1, [1.02])], duration: 3.6)
+    /// The voice notch's character while the user speaks: its size follows the voice (S2Swell.speech, 0...1) from 1 to
+    /// 1.12 in place of the 3.6 s loop; quiet is 1 (8 December 2026).
+    static let voiceMax: CGFloat = 1.12
+    static func voiceScale(_ level: CGFloat) -> CGFloat { 1 + (voiceMax - 1) * S2Swell.unit(level) }
     static let fill = S2Keyframes([(0, [12]), (0.6, [0]), (0.85, [0]), (1, [-12])], duration: 2.4)
     static let down = S2Keyframes([(0, [0]), (0.5, [2]), (1, [0])], duration: 2.4)
     static let hop = S2Keyframes([(0, [0]), (0.3, [-7]), (0.55, [0]), (0.68, [-2]), (0.8, [0]), (1, [0])], duration: 1.6, ease: .hop)
@@ -593,7 +597,8 @@ enum S2CharMotion {
 
     /// The pose for a state at time `t` seconds. `reduceMotion`: every animation stops and the parts keep their still
     /// values (in working the ink shows full). `size` drops the parts too small to read.
-    static func pose(_ state: S2CharState, calm: Bool, size: CGFloat = S2CharSize.standard, t: Double, reduceMotion: Bool) -> S2CharPose {
+    /// `voice`: listening in the voice notch, the user's level 0...1: the size follows it (the eye still looks and blinks).
+    static func pose(_ state: S2CharState, calm: Bool, size: CGFloat = S2CharSize.standard, t: Double, reduceMotion: Bool, voice: CGFloat? = nil) -> S2CharPose {
         var p = S2CharPose()
         let move = !reduceMotion
         // the default (idle) rules
@@ -608,9 +613,9 @@ enum S2CharMotion {
         case .listening:
             p.bodyOriginBottom = false; p.bodyScale = CGSize(width: 1, height: 1)
             if move {
-                let s = CGFloat((calm ? voiceCalm : voice).value(t)[0])
+                let s = voice.map(voiceScale) ?? CGFloat((calm ? voiceCalm : S2CharMotion.voice).value(t)[0])
                 p.bodyScale = CGSize(width: s, height: s)
-                p.dots = .zero; p.dotsScale = CGFloat(voice.value(t)[0])
+                p.dots = .zero; p.dotsScale = CGFloat(S2CharMotion.voice.value(t)[0])
             } else { p.dots = .zero }
         case .working:
             p.showInk = true
@@ -653,6 +658,17 @@ enum S2Swell {
     static let smallCorner: CGFloat = 12, smallLoud: CGFloat = 18
     /// Smoothing (hand-over: a short attack, a slower release) so it reads as one breathing swell.
     static let attack = 0.05, release = 0.25
+    /// The voice notch reacts faster (8 December 2026, the owner: "more reactive"): a 30 ms attack, drawn at up to 30
+    /// frames a second while the user speaks (ComposerStrip.level).
+    static let speakAttack = 0.03, speakEvery = 1.0 / 30
+    /// Where speech sits on the meter's 0...1 (Pill.share: -50 ... -6 dB): a normal voice about 0.45-0.9, room noise
+    /// under 0.3. `speech` spreads 0.35...0.85 over the whole travel, so a person speaking uses all of it and silence
+    /// is flat (the owner: "the movement in the notch is barely noticeable at all").
+    static let speechFrom: CGFloat = 0.35, speechTo: CGFloat = 0.85
+    static func speech(_ share: CGFloat) -> CGFloat { unit((unit(share) - speechFrom) / (speechTo - speechFrom)) }
+    /// The voice notch's bump: narrower and steeper under the centre than the board's, so a few points of travel read
+    /// as motion (still one smooth curve: the controls each side of the lowest point stay level with it).
+    static let tightNear: CGFloat = 0.30, tightFar: CGFloat = 0.55
     /// Where the controls sit, as a share of the span from the peak to each side (fitted to the board's paths).
     static let near: CGFloat = 0.42, far: CGFloat = 0.70
 
@@ -660,10 +676,10 @@ enum S2Swell {
     static func unit(_ v: CGFloat) -> CGFloat { v.isFinite ? max(0, min(1, v)) : 0 }
 
     /// One smoothing step from `prev` toward `target` (both 0...1) after `dt` seconds: fast up, slow down.
-    static func smooth(_ prev: CGFloat, toward target: CGFloat, dt: Double) -> CGFloat {
+    static func smooth(_ prev: CGFloat, toward target: CGFloat, dt: Double, attack up: Double = attack) -> CGFloat {
         let t = unit(target), p = unit(prev)
         guard dt.isFinite, dt > 0 else { return p }
-        let a = CGFloat(1 - exp(-dt / (t > p ? attack : release)))
+        let a = CGFloat(1 - exp(-dt / (t > p ? (up.isFinite && up > 0 ? up : attack) : release)))
         return p + (t - p) * a
     }
 
@@ -692,13 +708,16 @@ enum S2Swell {
         var width: CGFloat, corner: CGFloat
         var rightEnd: CGPoint, c1: CGPoint, c2: CGPoint, low: CGPoint, c3: CGPoint, c4: CGPoint, leftStart: CGPoint
     }
-    static func edge(width w: CGFloat, depth d: CGFloat, corner c: CGFloat = corner, peak p: CGFloat = 0.5) -> Edge {
+    static func edge(width w: CGFloat, depth d: CGFloat, corner c: CGFloat = corner, peak p: CGFloat = 0.5, near nr: CGFloat = near, far fr: CGFloat = far) -> Edge {
         // never self-crossing, never NaN: a width that is not finite is 0, the corner fits in half the width, the depth is
         // at least the corner, the peak sits inside the span
         let w = w.isFinite ? max(0, w) : 0
         let c = c.isFinite ? max(0, min(c, w / 2)) : 0
         let dd = d.isFinite ? max(c, d) : c, pk = p.isFinite ? max(0, min(1, p)) : 0.5
         let span = max(0, w - 2 * c)
+        // the controls' shares: finite, 0...1, the near one never past the far one (the curve never crosses itself)
+        let fa = nr.isFinite && fr.isFinite ? max(0, min(1, fr)) : far, ne = nr.isFinite && fr.isFinite ? max(0, min(fa, nr)) : near
+        let near = ne, far = fa
         func x(_ f: CGFloat) -> CGFloat { c + f * span }
         return Edge(width: w, corner: c,
                     rightEnd: CGPoint(x: w - c, y: c),
@@ -709,8 +728,9 @@ enum S2Swell {
     }
     /// The whole shape under the body, closed along y 0 (the body's bottom): `M0 0 H w V0 Q w c (w-c) c C … Q 0 c 0 0 Z`,
     /// moved down by `top`.
-    static func path(width w: CGFloat, depth d: CGFloat, corner c: CGFloat = corner, top: CGFloat = 0, peak: CGFloat = 0.5) -> CGPath {
-        let e = edge(width: w, depth: d, corner: c, peak: peak)
+    static func path(width w: CGFloat, depth d: CGFloat, corner c: CGFloat = corner, top: CGFloat = 0, peak: CGFloat = 0.5,
+                     near nr: CGFloat = near, far fr: CGFloat = far) -> CGPath {
+        let e = edge(width: w, depth: d, corner: c, peak: peak, near: nr, far: fr)
         let ew = e.width, ec = e.corner, y0 = top.isFinite ? top : 0
         func p(_ q: CGPoint) -> CGPoint { CGPoint(x: q.x, y: q.y + y0) }
         let m = CGMutablePath()

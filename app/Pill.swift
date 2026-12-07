@@ -149,6 +149,21 @@ final class StripButton: NSButton {
     }
     required init?(coder: NSCoder) { fatalError() }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    /// This button's size before Soft 2 (main's StripButton: its words at 12, the key in mono 11, + 26 or + 16 quiet,
+    /// 26 high). A Soft 2 button is drawn a little larger; it never takes clicks over more than this (NotchCaps).
+    var mainSize: CGSize {
+        func w(_ text: String, armed: Bool) -> CGFloat {
+            let t = NSMutableAttributedString()
+            if style == .stop && !armed { t.append(NSAttributedString(string: "■ ", attributes: [.font: NSFont.systemFont(ofSize: 8)])) }
+            t.append(NSAttributedString(string: text, attributes: [.font: Native.text(12, style == .primary || armed ? .semibold : .medium)]))
+            if !key.isEmpty && !armed { t.append(NSAttributedString(string: "  " + key, attributes: [.font: Native.mono(11)])) }
+            return t.size().width
+        }
+        let tw = max(w(label, armed: false), confirm.map { w($0, armed: true) } ?? 0)
+        return CGSize(width: ceil(tw) + (style == .quiet ? 16 : 26), height: NotchCaps.mainButtonHeight)
+    }
+    /// Where it takes clicks, in its superview: over what is drawn, at most main's size, main's pad around it.
+    var clicks: CGRect { NotchCaps.buttonClicks(drawn: frame, main: mainSize) }
 
     private var ink: NSColor {
         if armed { return .black }
@@ -232,7 +247,7 @@ final class HitView: NSView {
     private func button(_ e: NSEvent) -> StripButton? {
         let p = convert(e.locationInWindow, from: nil)
         let q = flippedHost ? NSPoint(x: p.x + origin.x, y: origin.y + bounds.height - p.y) : NSPoint(x: p.x + origin.x, y: p.y + origin.y)
-        return buttons.first { $0.frame.insetBy(dx: -4, dy: -3).contains(q) }
+        return buttons.first { $0.clicks.contains(q) }
     }
     override func mouseDown(with e: NSEvent) { button(e)?.fire() }
     override func mouseMoved(with e: NSEvent) { let b = button(e); buttons.forEach { $0.hover = $0 === b } }

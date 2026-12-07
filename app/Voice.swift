@@ -695,7 +695,7 @@ final class Talk {
             return
         }
         state = .reading
-        if long { Pill.shared.reading() } else { flowEvent(.stop); Pill.shared.finishing(insert: flowInsertPending) }
+        if !long { flowEvent(.stop) }
         let t = Date()
         let mine = started
         let takeAudio = audio, takeDraft = lastDraft, app = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
@@ -726,6 +726,8 @@ final class Talk {
             else if heardPeak < 0.002, segmentsSent == 0 { Pill.shared.flash("No mic signal") } else { Pill.shared.hide() }
             return
         }
+        // the same notch says "Finishing" only now: a take that showed nothing has closed above without it (no flash)
+        if long { Pill.shared.reading() } else { Pill.shared.finishing(insert: flowInsertPending) }
         // never stay stuck with the mark on screen: no answer in 15 s ends the take
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
             guard self.state == .reading, self.started == mine else { return }
@@ -766,7 +768,9 @@ final class Talk {
                 self.captureSupertag(tag, audio: takeAudio, app: app, loud: loud, raw: heard)
                 return
             }
-            if !self.long { History.take(text, audio: takeAudio, app: app, loud: loud, raw: heard); Pill.shared.hide() }
+            // the strip stays up here: the draft, the insert or the clipboard takes it over from "Finishing" (no close and
+            // reopen); every way below that shows nothing else hides it
+            if !self.long { History.take(text, audio: takeAudio, app: app, loud: loud, raw: heard) }
             if self.long {
                 self.long = false
                 guard let (dir, me, them, kept) = files else { Pill.shared.flash("Recording was not saved"); return }
@@ -776,6 +780,7 @@ final class Talk {
             }
             // the shot strip was open: the words are its note, nothing goes into the app
             if self.toNote {
+                Pill.shared.hide()
                 self.toNote = false
                 self.editing = nil
                 self.flushTimer?.invalidate(); self.flushTimer = nil
@@ -798,11 +803,13 @@ final class Talk {
             }
             // "mode email" as the whole take: the mode for the app in front, nothing typed (research item 3)
             if self.editing == nil, let name = VoiceModeRules.spoken(text) {
+                Pill.shared.hide()
                 self.flowReset("a mode command")
                 self.pickMode(name, from: "voice")
                 return
             }
             if let original = self.editing, !text.isEmpty {
+                Pill.shared.hide()   // an instruction shows its own line (edit)
                 self.editing = nil
                 self.flowReset("an edit of the selection")
                 self.edit(original, with: text)
@@ -814,7 +821,7 @@ final class Talk {
             // nothing (or only what was never shown) is not pasted; no second reading of noise either: Whisper invents
             // words in it (2026-10-20, the user: "I'm just shutting it down after a use")
             if text.isEmpty || !sawWords {
-                self.flowEvent(.cancel)
+                self.flowEvent(.cancel)   // the flow arms what was there before, or hides the strip
                 if heardPeak < 0.002, self.segmentsSent == 0 { Pill.shared.flash("No mic signal") }
                 log("take ended: nothing new to paste" + (text.isEmpty ? "" : " (\(text.count) chars heard only at the end, dropped)"))
                 return
@@ -825,7 +832,7 @@ final class Talk {
                 if self.keptNote { self.keptNote = false; Pill.shared.copied("The field changed under the words") } else { Pill.shared.landed() }
             } else if self.testing {
                 self.flowReset("a voice test"); self.put(text); Pill.shared.landed()   // tests write only into their marked field
-            } else {
+            } else {   // .arm, .insert (In the field or the clipboard) or .hide: the flow says what the strip does
                 self.flowEvent(.final(text))   // enter mode: the draft waits for ↩ (or ↩ came already: it goes in now)
             }
             let c = self.clock, e = c.end ?? t

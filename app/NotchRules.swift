@@ -64,12 +64,15 @@ enum NotchPlace {
     }
 }
 
-/// The largest each notch state may be drawn (the owner, 7 December 2026: "much smaller"). Every state at most its
-/// size before Soft 2 (main); while the user speaks, about the housing's width and at most 36 pt under the menu bar.
-/// tests/notch_rules.swift measures every state against these.
+/// The largest each notch state may be drawn (the owner, 7 December 2026: "much smaller"; 8 December 2026: "one
+/// [width] with no jump"). A voice note, from the first word to the receipt, is never wider than the record notch (the
+/// housing plus 46 a side); while the user speaks, finishes or sees "In the field" it hangs at most 36 pt under the menu
+/// bar; a receipt with its words at most 74; a draft never more than main's largest draft. A recording in the strip,
+/// an offer and a message keep main's (pre-Soft 2) size. tests/notch_rules.swift measures every state against these.
 enum NotchCaps {
-    /// Speaking: the housing plus at most this a side, and at most this far under the menu bar at the loudest.
-    static let speakWing: CGFloat = 56, speakBelow: CGFloat = 36
+    /// A voice note: the housing plus at most this a side (the record notch's wing); speaking, finishing and "In the
+    /// field" at most `speakBelow` under the menu bar at the loudest; a receipt with words at most `receiptBelow`.
+    static let speakWing: CGFloat = 46, speakBelow: CGFloat = 36, receiptBelow: CGFloat = 74
     /// Speaking without a housing: at most this wide and this tall (main's capsule was 560 by 68 and more).
     static let speakFloat = CGSize(width: 320, height: 44)
     /// The record notch's soft edge may hang this far under main's band (main had none; the edge is the room's level).
@@ -102,5 +105,14 @@ enum NotchCaps {
     }
     static func mainCallOffer(notch n: CGFloat, bar: CGFloat) -> CGSize {
         CGSize(width: max(400, n + 92), height: n > 0 ? bar + 48 : 48)
+    }
+    /// A draft's buttons before Soft 2 (main's StripButton): 26 high, the words + 26 wide (+ 16 for a quiet one), and
+    /// they took clicks 4 pt to each side and 3 above and below (HitView).
+    static let mainButtonHeight: CGFloat = 26, mainButtonPad = CGSize(width: 4, height: 3)
+    /// Where a strip button takes clicks (its view's coordinates): over what is drawn, never larger than main's button
+    /// with the same words (`main`), plus main's pad around it.
+    static func buttonClicks(drawn r: CGRect, main: CGSize) -> CGRect {
+        NotchPlace.hitArea(drawn: r, main: CGSize(width: main.width, height: min(main.height, mainButtonHeight)))
+            .insetBy(dx: -mainButtonPad.width, dy: -mainButtonPad.height)
     }
 }

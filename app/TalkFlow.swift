@@ -63,7 +63,10 @@ extension Talk {
         case .holdReturn: Pill.shared.held(); log("voice flow: ↩ held while the note finishes")
         case .willInsert: Pill.shared.finishing(insert: true)
         case .closeSegment(let p): closeSegment(p)
-        case .hide: break   // the end of a note handles its own strip
+        case .hide:
+            // a note that ends with nothing to show (live words already in, an empty take, given up): the strip goes. A
+            // receipt's own time (In the field, In the journal, on the clipboard) is the strip's: those hide themselves.
+            switch was { case .listening, .finishing: Pill.shared.hide(); default: break }
         }
     }
 

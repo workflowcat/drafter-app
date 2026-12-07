@@ -8,13 +8,17 @@
 // checking that it exists"):
 //   - while the user speaks: the housing's black with a narrow wing each side, the character (its eye looking around)
 //     left and the time right; under it one small line, the newest words cut at the start; then the bottom edge, which
-//     is the user's level: one smooth swell (S2Swell in Soft2Rules.swift), 4 pt at rest, 12 at the loudest, its room
-//     part of the size so it never changes size while the user speaks. No state word, no "into", no keys.
-//   - once the user stops (finishing, a draft, a receipt) and for a recording, an offer or a message: main's
-//     (pre-Soft 2) footprint, the character and state left of the housing, the keys right, the words in lines of 20
-//     under it, a calm edge of 8 taken out of main's bottom room.
-//   - no housing (an external display): a capsule at the top centre under the menu bar with the same content; while
-//     speaking a single row (the character, the line, the time).
+//     is the user's level: one smooth swell (S2Swell in Soft2Rules.swift), its room part of the size so it never
+//     changes size while the user speaks. No state word, no "into", no keys.
+//   - one width for the whole dictation (8 December 2026, the owner: "the sizes of all the notches are a little
+//     different", "one with no jump"): listening, speaking, finishing, the draft, every receipt are the record notch's
+//     width (the housing plus 46 a side, its panel; the black 1 pt in from each side, as the record notch). Finishing
+//     and "In the field" are the speaking size, the state in its one line; a draft and the other receipts only grow
+//     DOWNWARD under that line: small words like the speaking line, a draft's buttons under them.
+//   - a recording, an offer or a message: main's (pre-Soft 2) footprint, the character and state left of the
+//     housing, the keys right, the words in lines of 20 under it, a calm edge of 8 taken out of main's bottom room.
+//   - no housing (an external display): a capsule at the top centre under the menu bar; a voice note keeps the
+//     speaking capsule's width (one row: the character, the line, the time) and grows down the same way.
 // Every rect counts from the strip's top-left corner, y down.
 import Foundation
 import CoreGraphics   // CGRect geometry only; no AppKit
@@ -56,6 +60,8 @@ struct StripLayout {
     var countdown: CGRect? = nil
     var body: CGFloat = 0           // the black body's bottom; the bottom edge hangs under it
     var edge: CGFloat = 0           // the bottom edge's corner (its sides drop this far); 0: none (a plain capsule)
+    var loud: CGFloat = 0           // a note: the bottom edge at its deepest (the swell's room); else the edge
+    var voice = false               // a voice note's layout: one width, the record notch's sides (no fillets)
     /// Everything with letters in it.
     var readable: [CGRect] { [text, text2, state, count, foot, hints].compactMap { $0 } + labels }
     var bounds: CGRect { CGRect(origin: .zero, size: size) }
@@ -70,28 +76,38 @@ enum StripRules {
     static let offerWidth: CGFloat = 480
     // Made smaller (the owner, 7 December 2026: "it's covering half the screen"). While the user speaks the notch is a
     // glance, not a reader: the housing with a narrow wing each side (the character left, the time right), one small
-    // line of the newest words under it, then the swell. Every other state keeps main's (pre-Soft 2) footprint.
-    static let speakWing: CGFloat = 50, speakLine: CGFloat = 16, speakCharacter: CGFloat = 22
+    // line of the newest words under it, then the swell. A voice note keeps that width to the end (8 December 2026).
+    /// A voice note's wing each side of the housing: the record notch's (NotchPlace.wing, checked in
+    /// tests/notch_rules.swift), so the two notches are one width. The black sits 1 pt in from each side of the panel.
+    static let voiceWing: CGFloat = 46, speakLine: CGFloat = 16, speakCharacter: CGFloat = 22
     static let speakFloat: CGFloat = 300, speakFloatRow: CGFloat = 30
-    /// The swell while speaking: a few points at rest, 12 at the loudest (its room is part of the size, so it never
-    /// changes size while the user speaks).
-    static let speakCorner: CGFloat = 4, speakFloatCorner: CGFloat = 6, speakLoud: CGFloat = 12
+    /// The swell while speaking: the record notch's corner of 3 at rest, 18 at the loudest (14 in a capsule, whose cap
+    /// is 44 tall). The body hangs 18 under the band (1, the line, 1) so the swell has that room inside 36.
+    static let speakCorner: CGFloat = 3, speakFloatCorner: CGFloat = 6, speakLoud: CGFloat = 18, speakFloatLoud: CGFloat = 14
+    /// A note once the user stopped: lines of the speaking line's size; at most 3 of the newest words in the journal,
+    /// a draft's whole text in 4; its buttons (the Soft 2 button, 29 with its ledge) under them.
+    static let keptLines = 3, draftLines = 4, voiceButton: CGFloat = 29
     /// The rest: lines of 20 as before Soft 2, a 20 pt character, a calm edge of 8 taken out of main's bottom room.
     static let line: CGFloat = 20, character: CGFloat = 20, calm: CGFloat = 8
 
     /// How far the strip reaches under the menu bar (its black, the edge included; the loudest swell while speaking).
     static func below(_ l: StripLayout) -> CGFloat { drawn(l).height - (l.hangs ? l.notch.height : 0) }
     /// The black's size at its largest (the loudest swell while speaking), without the small top fillets.
-    static func drawn(_ l: StripLayout) -> CGSize { CGSize(width: l.size.width, height: l.body + (l.level != nil ? speakLoud : l.edge)) }
-    /// The width one line of a note's words has once the user stops speaking (lines are counted for it).
-    static func wordsWidth(notch n: CGFloat, screen: CGFloat = 1512) -> CGFloat {
-        min(n > 0 ? 2 * wing + n : floatWidth, screen - 40) - 36
+    static func drawn(_ l: StripLayout) -> CGSize { CGSize(width: l.size.width, height: l.body + (l.level != nil ? l.loud : l.edge)) }
+    /// A voice note's one width (its black): the housing plus the record notch's wing each side, less the 1 pt each
+    /// side the black sits in from its panel; without a housing the speaking capsule.
+    static func voiceWidth(notch n: CGFloat, screen: CGFloat = 1512) -> CGFloat {
+        min(n > 0 ? n + 2 * voiceWing - 2 : speakFloat, screen - 40)
     }
+    /// The width one line of a note's words has (lines are counted for it while the user speaks).
+    static func wordsWidth(notch n: CGFloat, screen: CGFloat = 1512) -> CGFloat { voiceWidth(notch: n, screen: screen) - 24 }
 
     /// `notch` 0: a screen without one. `bar`: the menu bar's height. `buttons`: the width of the buttons' row (0 = none).
     static func layout(_ m: StripMode, notch n: CGFloat, bar: CGFloat, screen: CGFloat = 1512, buttons bw: CGFloat = 0) -> StripLayout {
         let hangs = n > 0
-        if case .take(_, true, _) = m { return speaking(notch: n, bar: bar, screen: screen) }
+        if case .take(let k, let level, let keys) = m {
+            return level ? speaking(notch: n, bar: bar, screen: screen) : after(lines: k, buttons: keys ? bw : nil, notch: n, bar: bar, screen: screen)
+        }
         let hb: CGFloat = hangs ? max(28, bar) : 32
         let mid = hb / 2
         let want: CGFloat = {
@@ -109,22 +125,7 @@ enum StripRules {
         /// The black ends `calm` above main's bottom, its calm edge filling the rest: main's footprint exactly.
         func end(_ bottom: CGFloat, edge e: CGFloat = calm) { l.edge = e; l.body = bottom - e; l.size.height = bottom }
         switch m {
-        case .take(let lines, _, let keys):
-            // a note once the user stopped: the character and the state left of the housing, the keys right of it (as
-            // before Soft 2), the words under it in lines of 20, a draft's buttons under them
-            l.mark = CGRect(x: 14, y: mid - character / 2, width: character, height: character)
-            l.state = CGRect(x: 42, y: mid - 10, width: leftEnd - 42, height: 20)
-            let k = CGFloat(min(max(0, lines), maxLines))
-            if k > 0 { l.text = CGRect(x: 18, y: hb + 4, width: w - 36, height: k * line) }
-            if keys {
-                let y = k > 0 ? hb + 4 + k * line + 4 : hb + 2
-                l.buttons = CGRect(x: w - 12 - bw, y: y, width: bw, height: row2)
-                l.foot = CGRect(x: 18, y: y, width: max(1, w - 12 - bw - 12 - 18), height: row2)
-                end(y + row2 + 10)
-            } else {
-                l.hints = CGRect(x: rightStart, y: mid - 10, width: w - 14 - rightStart, height: 20)
-                if k > 0 { end(hb + 4 + k * line + 12) } else { end(hb, edge: min(calm, max(2, hb - (mid + 10)))) }
-            }
+        case .take: break   // above
         case .long(let call):
             l.mark = CGRect(x: 18, y: mid - 9, width: 18, height: 18)
             l.state = CGRect(x: 44, y: mid - 10, width: leftEnd - 44, height: 20)
@@ -180,28 +181,52 @@ enum StripRules {
     /// the line, the time) with the swell under it. No state word, no "into", no keys: the character says it listens.
     static func speaking(notch n: CGFloat, bar: CGFloat, screen: CGFloat) -> StripLayout {
         let hangs = n > 0
+        let w = voiceWidth(notch: n, screen: screen)
         if hangs {
-            let w = min(n + 2 * speakWing, screen - 40), side = (w - n) / 2, hb = bar, mid = hb / 2
+            let side = (w - n) / 2, hb = bar, mid = hb / 2
             var l = StripLayout(size: .zero, hangs: true, top: 0, centre: w / 2, notch: CGRect(x: side, y: 0, width: n, height: hb), band: hb,
                                 mark: CGRect(x: ((side - speakCharacter) / 2).rounded(), y: mid - speakCharacter / 2, width: speakCharacter, height: speakCharacter))
-            let cx = side + n + gap
-            l.count = CGRect(x: cx, y: mid - 8, width: max(1, w - 6 - cx), height: 16)
-            l.text = CGRect(x: 12, y: hb + 2, width: w - 24, height: speakLine)
-            l.body = hb + 2 + speakLine + 4
-            l.edge = speakCorner
-            l.level = CGRect(x: 0, y: l.body, width: w, height: speakLoud)
-            l.size = CGSize(width: w, height: l.body + speakLoud)
+            // the time centred in the right wing (as the record notch's), 4 pt clear of the housing
+            let cx = side + n + 4
+            l.count = CGRect(x: cx, y: mid - 8, width: max(1, w - 4 - cx), height: 16)
+            l.text = CGRect(x: 12, y: hb + 1, width: w - 24, height: speakLine)
+            l.body = hb + 1 + speakLine + 1
+            l.edge = speakCorner; l.loud = speakLoud; l.voice = true
+            l.level = CGRect(x: 0, y: l.body, width: w, height: l.loud)
+            l.size = CGSize(width: w, height: l.body + l.loud)
             return l
         }
-        let w = min(speakFloat, screen - 40), hb = speakFloatRow, mid = hb / 2
+        let hb = speakFloatRow, mid = hb / 2
         var l = StripLayout(size: .zero, hangs: false, top: bar + 6, centre: w / 2, notch: .zero, band: hb,
                             mark: CGRect(x: 8, y: mid - speakCharacter / 2, width: speakCharacter, height: speakCharacter))
         l.count = CGRect(x: w - 44, y: mid - 8, width: 36, height: 16)
         l.text = CGRect(x: 38, y: mid - speakLine / 2, width: w - 44 - 6 - 38, height: speakLine)
         l.body = hb
-        l.edge = speakFloatCorner
-        l.level = CGRect(x: 0, y: l.body, width: w, height: speakLoud)
-        l.size = CGSize(width: w, height: l.body + speakLoud)
+        l.edge = speakFloatCorner; l.loud = speakFloatLoud; l.voice = true
+        l.level = CGRect(x: 0, y: l.body, width: w, height: l.loud)
+        l.size = CGSize(width: w, height: l.body + l.loud)
+        return l
+    }
+
+    /// A note once the user stopped (a draft, in the journal, on the clipboard): the speaking notch, its width and its
+    /// top unchanged; its one line says the state (the view puts a key hint, or where a draft goes, at its right when
+    /// they fit); `lines` small lines of words under it, then a draft's buttons at the right; then a calm edge. With no
+    /// words and no buttons it is the speaking notch at rest. It only ever grows downward.
+    static func after(lines k0: Int, buttons bw: CGFloat?, notch n: CGFloat, bar: CGFloat, screen: CGFloat = 1512) -> StripLayout {
+        var l = speaking(notch: n, bar: bar, screen: screen)
+        let w = l.size.width, rest = l.body
+        l.level = nil
+        l.state = l.text; l.text = nil
+        var y = l.hangs ? l.state!.maxY : l.band
+        let k = CGFloat(min(max(0, k0), maxLines))
+        if k > 0 { l.text = CGRect(x: 12, y: y + 2, width: w - 24, height: k * speakLine); y += 2 + k * speakLine }
+        if let bw {
+            l.buttons = CGRect(x: w - 12 - bw, y: y + 4, width: bw, height: voiceButton)
+            y += 4 + voiceButton
+        }
+        l.body = k > 0 || bw != nil ? y + (bw != nil ? 5 : 4) : rest
+        l.loud = l.edge
+        l.size = CGSize(width: w, height: l.body + l.edge)
         return l
     }
 
@@ -218,7 +243,7 @@ enum StripRules {
         m.origin.y = max(0, m.minY); m.size.height = l.mark.maxY + markRoom - m.minY
         let below = l.readable.filter { $0.minY >= l.mark.minY && $0.maxX > m.minX && $0.minX < m.maxX }.map(\.minY).min() ?? lv.minY
         if m.maxY > below { m.size.height = max(0, below - m.minY) }
-        return [lv.insetBy(dx: -2, dy: -2).intersection(CGRect(x: -2, y: l.body - 2, width: l.size.width + 4, height: l.size.height - l.body + 4)), m]
+        return [lv.insetBy(dx: -2, dy: -2).intersection(CGRect(x: -2, y: l.body - 1, width: l.size.width + 4, height: l.size.height - l.body + 3)), m]
     }
 
     // MARK: the words
@@ -238,7 +263,9 @@ enum StripRules {
         if !cur.isEmpty { out.append(cur) }
         if out.count > k {
             out = Array(out.suffix(k))
+            // the first shown line loses its oldest words for the "… " (never its end: it runs on into the next line)
             var first = "… " + out[0]
+            while measure(first) > room, let sp = first.dropFirst(2).firstIndex(of: " ") { first = "… " + first[first.index(after: sp)...] }
             while measure(first) > room, first.count > 3 { first.removeLast() }
             out[0] = first
         }
@@ -309,12 +336,15 @@ enum StripRules {
         for r in [l.text, l.text2, l.state, l.hints] { apart(r, l.buttons, "a button over text") }
         apart(l.state, l.hints, "state over the keys"); apart(l.foot, l.hints, "where it goes over the keys"); apart(l.state, l.count, "state over the time")
         apart(l.mark, l.text, "mark over the words"); apart(l.mark, l.state, "mark over the state")
-        if case .take(let k, false, _) = m, k <= maxLines, let t = l.text, t.height < CGFloat(k) * line - 0.5 { bad.append("no room for \(k) lines") }
+        if case .take(let k, false, _) = m, k <= maxLines, let t = l.text, t.height < CGFloat(k) * speakLine - 0.5 { bad.append("no room for \(k) lines") }
         if case .take(_, true, _) = m, let t = l.text, t.height < speakLine - 0.5 { bad.append("no room for the line") }
         if case .take(_, let level, let keys) = m {
-            if !keys && !level && l.hints == nil { bad.append("a note without its keys") }
+            if !level && l.state == nil { bad.append("a note without its state line") }
+            if keys && l.buttons == nil { bad.append("a draft without its buttons") }
+            if !l.voice { bad.append("a note not in the voice notch") }
             for r in [l.foot, l.hints, l.buttons].compactMap({ $0 }) where r.maxY > l.body { bad.append("the foot below the body") }
             if let t = l.text, let f = l.foot, f.minY < t.maxY { bad.append("the foot over the words") }
+            if let t = l.text, let b = l.buttons, b.minY < t.maxY { bad.append("the buttons over the words") }
         }
         if let lv = l.level, lv.minY < l.body - 0.5 { bad.append("the swell inside the body") }
         for r in l.readable where r.maxY > l.body + 0.5 { bad.append("letters below the body at \(Int(r.minX)),\(Int(r.minY))") }
