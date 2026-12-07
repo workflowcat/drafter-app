@@ -208,13 +208,13 @@ struct EntityWorkspaceView: View {
                 content.frame(maxWidth: .infinity, alignment: .leading)
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack {
-                Text(notice).font(NativeFont.text(12)).foregroundStyle(UIInk.muted)
+                Text(notice).font(NativeFont.text(12)).foregroundStyle(S2Ink.g2)
                 Spacer()
-                if m.preview { Text("Sample").font(NativeFont.text(12)).foregroundStyle(UIInk.muted) }
+                if m.preview { Text("Sample").font(NativeFont.text(12)).foregroundStyle(S2Ink.g2) }
             }.frame(height: 18)
         }
         .padding(24).frame(width: 880, height: 640)
-        .background(UIInk.paper).foregroundStyle(UIInk.ink)
+        .background(S2Ink.paper).foregroundStyle(S2Ink.ink)
         .onAppear { s.start(entry, rows: m.rows, preview: m.preview) }
         .onChange(of: m.rowsGen) { _, _ in s.rebuild(m.rows, delay: 0.3) }
         .onDisappear { s.stop() }
@@ -223,15 +223,15 @@ struct EntityWorkspaceView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
-                Glyph(NameRules.glyph(entity.kind), size: 24).foregroundStyle(UIInk.muted).padding(.top, 3)
+                Glyph(NameRules.glyph(entity.kind), size: 24).foregroundStyle(S2Ink.g2).padding(.top, 3)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(entity.display).font(NativeFont.display(22)).lineLimit(2).textSelection(.enabled)
                     if !entity.latin.isEmpty, entity.latin != entity.display {
-                        Text(entity.latin).font(NativeFont.text(14)).foregroundStyle(UIInk.muted).textSelection(.enabled)
+                        Text(entity.latin).font(NativeFont.text(14)).foregroundStyle(S2Ink.g2).textSelection(.enabled)
                     }
                 }
                 Text(entity.kind.capitalized).font(NativeFont.text(12)).padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(Capsule().fill(UIInk.well))
+                    .background(Capsule().fill(S2Ink.well))
                 Spacer(minLength: 8)
                 Button("Share notes") {
                     copy(ShareBriefRules.formatShareBrief(title: entity.display, subtitle: entity.kind,
@@ -247,7 +247,7 @@ struct EntityWorkspaceView: View {
             }
             let forms = entity.names.filter { $0 != entity.display && $0 != entity.latin }
             if !forms.isEmpty {
-                Text(forms.joined(separator: " · ")).font(NativeFont.text(12)).foregroundStyle(UIInk.muted)
+                Text(forms.joined(separator: " · ")).font(NativeFont.text(12)).foregroundStyle(S2Ink.g2)
                     .lineLimit(2).textSelection(.enabled)
             }
             if !entity.phones.isEmpty || !entity.emails.isEmpty {
@@ -264,7 +264,7 @@ struct EntityWorkspaceView: View {
     private func copyChip(_ value: String, glyph: String) -> some View {
         Button { copy(value) } label: {
             HStack(spacing: 6) { Glyph(glyph, size: 12); Text(value).font(NativeFont.text(12)) }
-                .padding(.horizontal, 8).frame(height: 28).background(Capsule().fill(UIInk.well)).contentShape(Capsule())
+                .padding(.horizontal, 8).frame(height: 28).background(Capsule().fill(S2Ink.well)).contentShape(Capsule())
         }.buttonStyle(.plain).help("Copy \(value)").accessibilityLabel("Copy \(value)")
     }
 
@@ -275,7 +275,7 @@ struct EntityWorkspaceView: View {
                 ForEach(EntityContextLevel.allCases, id: \.self) { level in
                     Button { notice = ""; s.loadContext(level) } label: {
                         Text(level.label).font(NativeFont.text(12)).padding(.horizontal, 10).frame(height: 28)
-                            .background(Capsule().fill(s.level == level ? UIInk.pick : .clear)).contentShape(Capsule())
+                            .background(S2RowGround(on: s.level == level, radius: 14)).contentShape(Capsule())
                     }.buttonStyle(.plain).accessibilityAddTraits(s.level == level ? .isSelected : [])
                         .accessibilityLabel("Level \(level.rawValue), \(level.label.dropFirst(3))")
                 }
@@ -290,17 +290,17 @@ struct EntityWorkspaceView: View {
                     retry(s.contextError) { s.loadContext(s.level) }
                 } else if s.context.count <= 140 && !s.context.contains("\n") {
                     Text(s.context.isEmpty ? "No context pack found." : s.context).font(NativeFont.text(13))
-                        .foregroundStyle(s.context.isEmpty ? UIInk.muted : UIInk.ink)
+                        .foregroundStyle(s.context.isEmpty ? S2Ink.g2 : S2Ink.ink)
                         .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     ScrollView {
                         Text(s.context).font(NativeFont.text(13))
-                            .foregroundStyle(UIInk.ink)
+                            .foregroundStyle(S2Ink.ink)
                             .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                     }.frame(maxHeight: 112)
                 }
             }
-        }.padding(12).background(RoundedRectangle(cornerRadius: Native.corner(2)).fill(UIInk.well))
+        }.padding(12).background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(S2Ink.host))
     }
 
     private var tabs: some View {
@@ -312,8 +312,8 @@ struct EntityWorkspaceView: View {
                         Text(section.label).font(NativeFont.text(12))
                         Text("\(s.model.counts.count(section))").font(NativeFont.mono(11))
                     }.padding(.horizontal, 10).frame(height: 30)
-                        .background(Capsule().fill(tab == section ? UIInk.pick : .clear)).contentShape(Capsule())
-                }.buttonStyle(.plain).foregroundStyle(tab == section ? UIInk.ink : UIInk.muted)
+                        .background(S2RowGround(on: tab == section, radius: 15)).contentShape(Capsule())
+                }.buttonStyle(.plain).foregroundStyle(tab == section ? S2Ink.ink : S2Ink.g2)
                     .accessibilityLabel("\(section.label), \(s.model.counts.count(section))")
                     .accessibilityAddTraits(tab == section ? .isSelected : [])
             }
@@ -339,7 +339,7 @@ struct EntityWorkspaceView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             EntityWorkspaceThumbnail(picture: picture, preview: m.preview)
                             Text(picture.title).font(NativeFont.text(12)).lineLimit(1)
-                            Text(date(picture.when)).font(NativeFont.mono(10)).foregroundStyle(UIInk.muted)
+                            Text(date(picture.when)).font(NativeFont.mono(10)).foregroundStyle(S2Ink.g2)
                         }.contentShape(Rectangle())
                     }.buttonStyle(.plain).help("Open picture in Journal").accessibilityLabel("Open \(picture.title) in Journal")
                 }
@@ -351,14 +351,14 @@ struct EntityWorkspaceView: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(content.promises) { promise in
                     HStack(alignment: .top, spacing: 10) {
-                        Glyph("check", size: 14).foregroundStyle(UIInk.muted)
+                        Glyph("check", size: 14).foregroundStyle(S2Ink.g2)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(promise.what).font(NativeFont.text(14)).textSelection(.enabled)
                             Text([promise.who, promise.app].filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(NativeFont.text(12)).foregroundStyle(UIInk.muted)
+                                .font(NativeFont.text(12)).foregroundStyle(S2Ink.g2)
                         }
                         Spacer()
-                        if let due = promise.due { Text(date(due)).font(NativeFont.mono(11)).foregroundStyle(UIInk.muted) }
+                        if let due = promise.due { Text(date(due)).font(NativeFont.mono(11)).foregroundStyle(S2Ink.g2) }
                     }.padding(.vertical, 12)
                 }
             }
@@ -369,7 +369,7 @@ struct EntityWorkspaceView: View {
         HStack(alignment: .top, spacing: 10) {
             Button { open(row) } label: {
                 HStack(alignment: .top, spacing: 10) {
-                    Glyph(row.glyph, size: 15).foregroundStyle(UIInk.muted).frame(width: 20)
+                    Glyph(row.glyph, size: 15).foregroundStyle(S2Ink.g2).frame(width: 20)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(row.title.isEmpty ? row.text : row.title).font(NativeFont.text(14, .medium)).lineLimit(details ? 2 : 1)
                         HStack(spacing: 8) {
@@ -377,10 +377,10 @@ struct EntityWorkspaceView: View {
                             if row.duration > 0 { Text(CallDoc.length(row.duration)).font(NativeFont.mono(11)) }
                             if !row.pictures.isEmpty { Glyph("image", size: 11); Text("\(row.pictures.count)").font(NativeFont.mono(11)) }
                             if !row.app.isEmpty { Text(row.app).font(NativeFont.text(11)) }
-                        }.foregroundStyle(UIInk.muted)
+                        }.foregroundStyle(S2Ink.g2)
                         if details {
                             ForEach(Array(row.points.prefix(4).enumerated()), id: \.offset) { _, point in
-                                Text("· " + point).font(NativeFont.text(12)).foregroundStyle(UIInk.muted).lineLimit(2)
+                                Text("· " + point).font(NativeFont.text(12)).foregroundStyle(S2Ink.g2).lineLimit(2)
                             }
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
@@ -390,24 +390,24 @@ struct EntityWorkspaceView: View {
                 Button { jump(row.id) } label: {
                     HStack(spacing: 4) { Glyph("list", size: 12); Text("Journal").font(NativeFont.text(11)) }
                         .padding(.horizontal, 8).frame(height: 24)
-                        .background(Capsule().fill(UIInk.well)).contentShape(Capsule())
-                }.buttonStyle(.plain).foregroundStyle(UIInk.muted).help("Open in Journal").accessibilityLabel("Open in Journal")
+                        .background(Capsule().fill(S2Ink.well)).contentShape(Capsule())
+                }.buttonStyle(.plain).foregroundStyle(S2Ink.g2).help("Open in Journal").accessibilityLabel("Open in Journal")
             }
         }.padding(.vertical, 10)
-            .overlay(alignment: .bottom) { Rectangle().fill(UIInk.line).frame(height: 0.5) }
+            .overlay(alignment: .bottom) { Rectangle().fill(S2Ink.line).frame(height: 0.5) }
     }
 
     private func linkRow(_ link: LinkItem) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Glyph(link.url.isEmpty ? "file" : "link", size: 15).foregroundStyle(UIInk.muted)
+            Glyph(link.url.isEmpty ? "file" : "link", size: 15).foregroundStyle(S2Ink.g2)
             VStack(alignment: .leading, spacing: 4) {
                 Text(link.title).font(NativeFont.text(14, .medium)).lineLimit(1)
-                Text(link.url.isEmpty ? link.filePath ?? "" : link.url).font(NativeFont.text(12)).foregroundStyle(UIInk.muted).lineLimit(1)
+                Text(link.url.isEmpty ? link.filePath ?? "" : link.url).font(NativeFont.text(12)).foregroundStyle(S2Ink.g2).lineLimit(1)
                 HStack(spacing: 5) {
                     Glyph(link.source.glyph, size: 11)
                     Text([link.source.label, link.origin].filter { !$0.isEmpty }.joined(separator: " · "))
                     Text(date(link.when)).font(NativeFont.mono(10))
-                }.font(NativeFont.text(11)).foregroundStyle(UIInk.muted)
+                }.font(NativeFont.text(11)).foregroundStyle(S2Ink.g2)
             }.frame(maxWidth: .infinity, alignment: .leading)
             Button("Open") {
                 guard let target = target(link) else { return }
@@ -424,7 +424,7 @@ struct EntityWorkspaceView: View {
     }
 
     private func status(_ text: String) -> some View {
-        Text(text).font(NativeFont.text(13)).foregroundStyle(UIInk.muted).padding(.vertical, 12)
+        Text(text).font(NativeFont.text(13)).foregroundStyle(S2Ink.g2).padding(.vertical, 12)
     }
     private func retry(_ text: String, action: @escaping () -> Void) -> some View {
         HStack(spacing: 8) { status(text); Button("Retry", action: action).controlSize(.small) }
@@ -463,9 +463,9 @@ private struct EntityWorkspaceThumbnail: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: Native.corner(2)).fill(UIInk.well)
+            RoundedRectangle(cornerRadius: Native.corner(2)).fill(S2Ink.well)
             if let image { Image(nsImage: image).resizable().scaledToFit() }
-            else { Glyph("image", size: 28).foregroundStyle(UIInk.muted).accessibilityLabel(preview ? "Sample picture" : "Thumbnail unavailable") }
+            else { Glyph("image", size: 28).foregroundStyle(S2Ink.g2).accessibilityLabel(preview ? "Sample picture" : "Thumbnail unavailable") }
         }.frame(height: 112).clipShape(RoundedRectangle(cornerRadius: Native.corner(2)))
             .onAppear { active = true; token = UUID(); load(token) }
             .onDisappear { active = false; token = UUID(); image = nil }

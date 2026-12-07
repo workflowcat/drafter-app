@@ -27,7 +27,7 @@ struct TopicTidyView: View {
     var body: some View {
         VStack(spacing: 0) {
             PageHeader("Tidy") {
-                PagePillButton(title: "Close", glyph: "close") { dismiss() }
+                S2PagePill(title: "Close", glyph: "close") { dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, PageLayout.margin)
@@ -37,7 +37,7 @@ struct TopicTidyView: View {
                     Text("Clean up clutter").tag(1)
                     Text("Archived (\(m.journalStore.hiddenCount))").tag(2)
                 }.pickerStyle(.segmented).labelsHidden().font(NativeFont.text(12))
-                PageSearchField(placeholder: "Find", text: $query).frame(width: 160)
+                S2PageSearchField(placeholder: "Find", text: $query).frame(width: 160)
             }
             .padding(16)
             Group {
@@ -49,20 +49,20 @@ struct TopicTidyView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.horizontal, PageLayout.margin)
-            Divider().overlay(UIInk.line)
+            Divider().overlay(S2Ink.line)
             HStack(spacing: 12) {
-                StatusText(live: m.live, font: NativeFont.text(12), color: UIInk.muted)
+                StatusText(live: m.live, font: NativeFont.text(12), color: S2Ink.g2)
                 Spacer(minLength: 0)
                 if m.journalStore.hiddenCount > 0, tab != 2 {
-                    PagePillButton(title: "\(m.journalStore.hiddenCount) archived · Restore", glyph: "arrow-back-up") { tab = 2; query = "" }
+                    S2PagePill(title: "\(m.journalStore.hiddenCount) archived · Restore", glyph: "arrow-back-up") { tab = 2; query = "" }
                 }
-                PagePillButton(title: "Undo", glyph: "arrow-back-up", enabled: !m.undos.isEmpty) { m.undoLast() }
+                S2PagePill(title: "Undo", glyph: "arrow-back-up", enabled: !m.undos.isEmpty) { m.undoLast() }
                     .keyboardShortcut("z", modifiers: .command)
             }.padding(16)
         }
         .frame(width: 860, height: 620)
-        .background(UIInk.paper)
-        .foregroundStyle(UIInk.ink)
+        .background(S2Ink.paper)
+        .foregroundStyle(S2Ink.ink)
         .onChange(of: tab) { _, _ in query = "" }
         .onChange(of: m.tapeTick) { _, _ in selected.formIntersection(Set(snapshot.candidates.map(\.id))) }
         .onChange(of: m.rowsGen) { _, _ in selected.formIntersection(Set(snapshot.candidates.map(\.id))) }
@@ -79,12 +79,12 @@ struct TopicTidyView: View {
                                 Glyph(cluster.primaryTag?.glyph ?? "folder", size: 14)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(cluster.title).font(NativeFont.text(13, .medium)).lineLimit(2)
-                                    Text(cluster.subtitle).font(NativeFont.text(11)).foregroundStyle(UIInk.muted)
+                                    Text(cluster.subtitle).font(NativeFont.text(11)).foregroundStyle(S2Ink.g2)
                                 }
                                 Spacer(minLength: 0)
                             }
                             .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: Native.corner(2)).fill(topic?.id == cluster.id ? UIInk.soft : .clear))
+                            .background(S2RowGround(on: topic?.id == cluster.id, radius: 14))
                             .contentShape(Rectangle())
                         }.buttonStyle(.plain)
                             .accessibilityAddTraits(topic?.id == cluster.id ? .isSelected : [])
@@ -97,14 +97,13 @@ struct TopicTidyView: View {
                         Text(m.topicPreview(topic)).font(NativeFont.text(14)).textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .topLeading).padding(14)
                     }
-                    .background(RoundedRectangle(cornerRadius: Native.corner(2)).fill(UIInk.card))
-                    .overlay { RoundedRectangle(cornerRadius: Native.corner(2)).strokeBorder(UIInk.line, lineWidth: 0.5) }
+                    .background(RoundedRectangle(cornerRadius: S2Radius.pane, style: .continuous).fill(S2Ink.host))
                     ShareNotesButton(brief: ShareBriefRules.formatShareBrief(title: topic.title,
                         summary: topicBody(topic), links: LinksRules.extractURLs(from: topicBody(topic))))
                     Toggle("Archive raw fragments after merge", isOn: $archiveSources)
                         .toggleStyle(.checkbox).font(NativeFont.text(12))
                         .help("Pinned notes stay visible. Archived fragments can be restored at any time.")
-                    PagePillButton(title: "Merge into clean note", glyph: "file-edit", primary: true) {
+                    S2PagePill(title: "Merge into clean note", glyph: "file-edit", primary: true) {
                         m.consolidateTopic(topic, archiveSources: archiveSources)
                         selectedTopic = nil
                     }.keyboardShortcut(.return, modifiers: .command)
@@ -121,13 +120,13 @@ struct TopicTidyView: View {
     private var clutterPane: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                PagePillButton(title: "Select all", glyph: "check", enabled: !candidates.isEmpty) {
+                S2PagePill(title: "Select all", glyph: "check", enabled: !candidates.isEmpty) {
                     selected.formUnion(candidates.map(\.id))
                 }
-                PagePillButton(title: "Clear selection", enabled: !selected.isEmpty) { selected = [] }
+                S2PagePill(title: "Clear selection", enabled: !selected.isEmpty) { selected = [] }
                 Spacer()
-                Text("\(selected.count) selected").font(NativeFont.text(12)).foregroundStyle(UIInk.muted)
-                PagePillButton(title: "Archive selected", glyph: "folder", primary: true, enabled: !selected.isEmpty) {
+                Text("\(selected.count) selected").font(NativeFont.text(12)).foregroundStyle(S2Ink.g2)
+                S2PagePill(title: "Archive selected", glyph: "folder", primary: true, enabled: !selected.isEmpty) {
                     m.archiveItems(selected.sorted()); selected = []
                 }.keyboardShortcut(.return, modifiers: .command)
             }
@@ -137,7 +136,7 @@ struct TopicTidyView: View {
                     ForEach(TidyReason.allCases, id: \.self) { reason in
                         let group = candidates.filter { $0.reason == reason }
                         if !group.isEmpty {
-                            PageSectionHead(title: reason.title, glyph: reason == .duplicate ? "copy" : "text")
+                            S2SectionHead(title: reason.title, glyph: reason == .duplicate ? "copy" : "text")
                             ForEach(group) { candidate in
                                 Toggle(isOn: Binding(get: { selected.contains(candidate.id) }, set: { on in
                                     if on { selected.insert(candidate.id) } else { selected.remove(candidate.id) }
@@ -149,7 +148,7 @@ struct TopicTidyView: View {
                                                 .font(NativeFont.text(13)).lineLimit(3)
                                             if let target = candidate.duplicateOf, let kept = archiveRows[target] {
                                                 Text("Keeps: " + String(kept.current.prefix(180)))
-                                                    .font(NativeFont.text(11)).foregroundStyle(UIInk.muted).lineLimit(2)
+                                                    .font(NativeFont.text(11)).foregroundStyle(S2Ink.g2).lineLimit(2)
                                             }
                                         }.frame(maxWidth: .infinity, alignment: .leading)
                                         stamp(candidate.at)
@@ -173,7 +172,7 @@ struct TopicTidyView: View {
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Spacer()
-                PagePillButton(title: "Restore all", glyph: "arrow-back-up", enabled: !snapshot.archivedIDs.isEmpty) {
+                S2PagePill(title: "Restore all", glyph: "arrow-back-up", enabled: !snapshot.archivedIDs.isEmpty) {
                     m.restoreArchived(snapshot.archivedIDs)
                 }
             }
@@ -192,7 +191,7 @@ struct TopicTidyView: View {
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .help("The original is outside the loaded journal window. Restore still removes its archive mark.")
                             }
-                            PagePillButton(title: "Restore", glyph: "arrow-back-up") { m.restoreArchived([id]) }
+                            S2PagePill(title: "Restore", glyph: "arrow-back-up") { m.restoreArchived([id]) }
                         }.padding(.vertical, 4)
                     }
                 }.padding(.trailing, 8)
@@ -204,11 +203,11 @@ struct TopicTidyView: View {
         HStack(spacing: 8) {
             Glyph(glyph, size: 16)
             Text(title).font(NativeFont.text(13))
-        }.foregroundStyle(UIInk.muted).padding(.vertical, 24)
+        }.foregroundStyle(S2Ink.g2).padding(.vertical, 24)
     }
     private func stamp(_ at: Double) -> some View {
         Text(Date(timeIntervalSince1970: at), format: .dateTime.month(.abbreviated).day().hour().minute())
-            .font(NativeFont.mono(10)).foregroundStyle(UIInk.muted)
+            .font(NativeFont.mono(10)).foregroundStyle(S2Ink.g2)
     }
     private func glyph(_ kind: String) -> String {
         kind == "spoken" ? "waves" : kind == "copied" ? "copy" : "keys"
@@ -227,7 +226,7 @@ private struct ShareNotesButton: View {
                 if !m.preview { History.copy(brief) }
                 notice = m.preview ? "Sample brief copied" : "Brief copied"
             }.disabled(brief.isEmpty).help("Copy a brief to share")
-            if !notice.isEmpty { Text(notice).font(NativeFont.text(11)).foregroundStyle(UIInk.muted) }
+            if !notice.isEmpty { Text(notice).font(NativeFont.text(11)).foregroundStyle(S2Ink.g2) }
         }.controlSize(.small)
     }
 }
