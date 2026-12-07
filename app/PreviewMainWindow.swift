@@ -1,5 +1,5 @@
-// PREVIEW_ONLY=main (Soft 2 step 15): the main window's shell (sidebar, page head, paper ground) and its first page,
-// Shortcuts (board S2Snippets), with made-up records only; the shell on the Journal, Names and Settings pages; the
+// PREVIEW_ONLY=main (Soft 2 step 15): the main window's shell (sidebar, page head, paper ground) and its pages so far,
+// Shortcuts (board S2Snippets), Help, Words (S2Words) and Links & Files (S2Links), with made-up records only; the shell on the Journal, Names and Settings pages; the
 // usual 1040 x 760 window and a narrow one with main's rail. It fails when a control takes clicks over a larger area
 // than main's (`WindowLookRules.noLarger`). Main's look renders from origin/main with PREVIEW_ONLY=window.
 import AppKit
@@ -37,6 +37,15 @@ enum MainWindowPreview {
         try shot("main-journal", w: 1280, h: 1000, page: .tape)
         try shot("main-names", w: 1280, h: 1000, page: .names)
         try shot("main-settings", w: 1280, h: 1000, page: .settings)
+        // the next pages: Help, Words (made-up words, a word to learn chosen, then a word), Links & Files (made-up rows)
+        try shot("main-help", w: 1280, h: 1000, page: .help)
+        let dict = DictStore.shared; dict.preview = true; dict.use(DictPreview.file, waiting: DictPreview.waiting)
+        dict.chosen = dict.rows.first?.id
+        try shot("main-words", w: 1280, h: 1000, page: .dictionary)
+        dict.chosen = dict.rows.first { $0.group != .learn }?.id
+        try shot("main-words-word", w: 1280, h: 1000, page: .dictionary)
+        try shot("main-links", w: 1280, h: 1000, page: .links, wait: 0.6)
+        try shot("main-links-1040", w: 1040, h: 760, page: .links, wait: 0.6)
         // a narrow window: main's rail in Soft 2 colours, the page keeps main's room
         try shot("main-narrow", w: 640, h: 620, page: .shortcuts)
         print("main window: the same NSWindow as main (opens 1040x760, smallest \(Int(JournalLayout.minWindow.w))x\(Int(JournalLayout.minWindow.h)), system frame and shadow); full sidebar from \(Int(WindowLookRules.fullColumn + WindowLookRules.pad + WindowLookRules.mainLeastPage)) pt wide")
@@ -111,6 +120,15 @@ enum MainWindowPreview {
             compare("\(ph) field", size(S2PageField(placeholder: ph, text: b, mono: mono).frame(width: w)),
                     size(PageField(placeholder: ph, text: b, mono: mono).frame(width: w)))
         }
+        // the pages' search field (Words, Links), empty, with words and loading, against main's
+        for (t, loading) in [("", false), ("lark", false), ("lark", true)] {
+            var q = t
+            let b = Binding(get: { q }, set: { q = $0 })
+            compare("search field '\(t)'\(loading ? " loading" : "")", size(S2PageSearchField(placeholder: "Search links and files", text: b, loading: loading).frame(width: PageLayout.searchWidth)),
+                    size(PageSearchField(placeholder: "Search links and files", text: b, loading: loading).frame(width: PageLayout.searchWidth)))
+        }
+        compare("Add word pill", size(S2PagePill(title: "Add word", glyph: "plus") {}), size(PagePillButton(title: "Add word", glyph: "plus") {}))
+        compare("Save pill", size(S2PagePill(title: "Save", glyph: "check", primary: true) {}), size(PagePillButton(title: "Save", glyph: "check", primary: true) {}))
         print("main targets: " + seen.joined(separator: "; "))
         print("main targets: \(seen.count) checked against main, \(bigger.isEmpty ? "none larger" : "LARGER: \(bigger)")\(excepted.isEmpty ? "" : "; named exception, \(excepted.count): " + Set(excepted.map { $0.components(separatedBy: ": ").dropFirst().joined() }).joined())")
         if !bigger.isEmpty { throw NSError(domain: "Preview", code: 6, userInfo: [NSLocalizedDescriptionKey: "main window controls larger than main's: \(bigger)"]) }

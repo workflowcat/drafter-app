@@ -198,6 +198,14 @@ screen by screen; until a screen moves over, it keeps the look above.
   Render with `PREVIEW_ONLY=main zsh scripts/look-preview.sh <out>`; it fails when a control is larger than main's.
   Not built (new behaviour or the owner's): the status card "Ready to listen", the page head's search field, the
   board's list and detail layout with Copy and Insert, "Try it", the frame's own 32 pt corners and ledge.
+- Moved over: Help (no board; `app/HelpViews.swift`): the same sections and text on `--host` panes, keys as key caps,
+  rounded body type.
+- Moved over: Words (board S2Words; `app/Dictionary.swift`) and Links & Files (board S2Links; `app/LinksView.swift`):
+  palette colours, panes, the search field, well fields, the chosen row and the filter on the tinted pill. Fonts, rows
+  and every control that changes stored data (Learn, Ignore, Edit, Remove, Add word, Save, Undo) and every row action
+  keep main's exact code for size and place: `zsh tests/window_controls_vs_main.sh` compares those views with
+  origin/main after setting colours and drawn grounds aside and fails on any other difference. Not built: the boards'
+  list and detail layouts, Copy and Insert on these pages. Links has no forget control today, so none was added.
 - Moved over, as far as AppKit allows: the menu-bar menu (board S2MenuBar). It stays a plain NSMenu with today's items,
   titles, keys and order; `MenuLook` in `app/MenuBar.swift` (`app/MenuBarLookRules.swift`) adds the board's marks in
   AppKit's own image column (red mic on Start meeting notes, Recent takes and Transcribe file, green copy on Clipboard
