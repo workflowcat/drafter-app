@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 // swiftc -parse-as-library app/GhostRules.swift tests/ghost_rules.swift -o app/build/ghost-rules-test && app/build/ghost-rules-test
 // Argon review 2026-11-14, findings 9-12: when a streamed ghost's later lines, a retried part or a queued Tab may
@@ -157,17 +158,57 @@ struct GhostRulesChecks {
         let u = R.ghostColour(field: nil)
         check(ratio(over(u, white), white) >= 3 && ratio(over(u, dark), dark) >= 3, "no field colour: 3:1 on white and on dark")
         check(R.hostDark(field: Optional<(Double, Double, Double)>.none) == nil && R.hostDark(field: black) == false && R.hostDark(field: light) == true, "the ground from the text")
-        check(R.hostDark(field: (Double.nan, 0, 0)) == nil, "a colour that is not a number: unknown")
+        check(R.hostDark(field: (Double.nan, 0.0, 0.0)) == nil, "a colour that is not a number: unknown")
         // the tip: today's keys only
-        check(R.tip(ghost: "after lunch today", fix: false, justTaken: false, tabBack: true) == .keys([("⇥", "take"), ("⇧⇥", "all")]), "ghost: take and all")
-        check(R.tip(ghost: "today", fix: false, justTaken: false, tabBack: true) == .keys([("⇥", "take")]), "one word: no ⇧⇥")
-        check(R.tip(ghost: "lunch today", fix: false, justTaken: true, tabBack: true) == .keys([("⇥", "take"), ("⌫", "back")]), "just taken: ⌫ back")
-        check(R.tip(ghost: "lunch today", fix: false, justTaken: true, tabBack: false) == .keys([("⇥", "take"), ("⇧⇥", "all")]), "⌫ back off: never named")
-        check(R.tip(ghost: "receive", fix: true, justTaken: false, tabBack: true) == .fix("receive"), "fix: the word and ⇥")
-        check(R.tip(ghost: "  ", fix: false, justTaken: false, tabBack: true) == nil, "no words: no tip")
-        for t in [R.tip(ghost: "a b", fix: false, justTaken: false, tabBack: true), R.tip(ghost: "a b", fix: false, justTaken: true, tabBack: true)] {
+        check(R.tip(ghost: "after lunch today", fix: false, back: false, everyGhost: true) == .keys([("⇥", "take"), ("⇧⇥", "all")]), "ghost: take and all")
+        check(R.tip(ghost: "today", fix: false, back: false, everyGhost: true) == .keys([("⇥", "take")]), "one word: no ⇧⇥")
+        check(R.tip(ghost: "lunch\u{A0}today", fix: false, back: false, everyGhost: true) == .keys([("⇥", "take"), ("⇧⇥", "all")]), "a no-break space parts words too")
+        check(R.tip(ghost: "lunch today", fix: false, back: true, everyGhost: true) == .keys([("⇥", "take"), ("⌫", "back")]), "undo live: ⌫ back")
+        check(R.tip(ghost: "lunch today", fix: false, back: false, everyGhost: true) == .keys([("⇥", "take"), ("⇧⇥", "all")]), "undo gone (expired, invalid or off): never named")
+        check(R.tip(ghost: "receive", fix: true, back: false, everyGhost: true) == .fix("receive"), "fix: the word and ⇥")
+        check(R.tip(ghost: "  ", fix: false, back: false, everyGhost: true) == nil, "no words: no tip")
+        // the switch: no take tip under every ghost, only the fix and ⌫ back
+        check(R.tip(ghost: "lunch today", fix: false, back: false, everyGhost: false) == nil, "switch off: no tip under a plain ghost")
+        check(R.tip(ghost: "lunch today", fix: false, back: true, everyGhost: false) == .keys([("⌫", "back")]), "switch off: ⌫ back still told")
+        check(R.tip(ghost: "receive", fix: true, back: false, everyGhost: false) == .fix("receive"), "switch off: the fix keeps its tip")
+        check(R.takeTipEveryGhost, "default: the board's take tip")
+        for t in [R.tip(ghost: "a b", fix: false, back: false), R.tip(ghost: "a b", fix: false, back: true)] {
             if case .keys(let ks)? = t { check(ks.allSatisfy { ["⇥", "⇧⇥", "⌫"].contains($0.key) }, "only today's keys") }
         }
+        // a colour read from AX: see-through says nothing; mid-grey text says nothing
+        check(R.fieldColour(0, 0, 0, alpha: 0) == nil && R.fieldColour(0, 0, 0, alpha: 0.05) == nil, "clear text colour: unknown")
+        check(R.fieldColour(0.1, 0.1, 0.1, alpha: 1).map { $0.0 } == 0.1, "a solid colour is kept")
+        check(R.hostDark(field: (0.5, 0.5, 0.5)) == nil, "mid-grey text on white: the ground is not known, no pale tint")
+        check(R.ghostColour(field: (0.5, 0.5, 0.5)) == R.ghostUnknown, "mid-grey text: the balanced fallback")
+        check(R.hostDark(field: (0.4, 0.4, 0.4)) == false && R.hostDark(field: (0.75, 0.75, 0.75)) == true, "#666 dark text, #bfbfbf light text")
+        check(ratio(over(u, white), white) >= 4 && ratio(over(u, dark), dark) >= 4, "fallback: 4:1 on white and on dark")
+        // placement: below the caret by choice; flipped above at the bottom; slid inside the sides; stacked displays
+        let scr = CGRect(x: 0, y: 0, width: 1000, height: 800), pill = CGSize(width: 200, height: 36)
+        let mid = R.place(anchor: 500, line: CGRect(x: 500, y: 400, width: 1, height: 20), pill: pill, left: 20, above: false, screen: scr)
+        check(!mid.above && mid.fits && mid.x == 480 && mid.y == 400 - 7 - 36 && mid.tailX == 20, "room: under the caret, tail at it")
+        let low = R.place(anchor: 500, line: CGRect(x: 500, y: 10, width: 1, height: 20), pill: pill, left: 20, above: false, screen: scr)
+        check(low.above && low.fits && low.y == 37, "bottom line: flipped above the caret")
+        let lft = R.place(anchor: 6, line: CGRect(x: 6, y: 400, width: 1, height: 20), pill: pill, left: 20, above: false, screen: scr)
+        check(lft.x == 4 && lft.fits && lft.tailX == 18, "left edge: slid in, tail as near the caret as it goes")
+        let rgt = R.place(anchor: 990, line: CGRect(x: 990, y: 400, width: 1, height: 20), pill: pill, left: 20, above: false, screen: scr)
+        check(rgt.x == 796 && rgt.fits && rgt.tailX == 182, "right edge: slid in, tail at the caret")
+        let top = R.place(anchor: 500, line: CGRect(x: 500, y: 770, width: 1, height: 20), pill: pill, left: 8, above: true, screen: scr)
+        check(!top.above && top.fits, "a tip over a word on the top line goes under it")
+        let upper = CGRect(x: 0, y: 800, width: 1000, height: 800)   // a display stacked over `scr`
+        let st = R.place(anchor: 500, line: CGRect(x: 500, y: 810, width: 1, height: 20), pill: pill, left: 20, above: false, screen: upper)
+        check(st.above && st.y >= 800 && st.fits, "stacked displays: the tip stays on the caret's display")
+        let tiny = R.place(anchor: 50, line: CGRect(x: 50, y: 10, width: 1, height: 20), pill: CGSize(width: 200, height: 36), left: 20, above: false,
+                           screen: CGRect(x: 0, y: 0, width: 150, height: 50))
+        check(!tiny.fits, "no room on either side: does not fit (a fix is then drawn at the caret, not in a tip)")
+        // the yours tip's click area: inside main's, inside the pill's solid part
+        let word = CGRect(x: 300, y: 400, width: 40, height: 20)
+        let pillR = CGRect(x: 292, y: 427, width: 127, height: 36)
+        if let hit = R.yoursHit(word: word, pill: pillR, mainTextWidth: 24) {
+            let main = CGRect(x: 266, y: 423, width: 70, height: 30).insetBy(dx: -2, dy: -2)
+            check(main.contains(hit) && hit.width * hit.height <= main.width * main.height, "no larger than main's chip")
+            check(pillR.insetBy(dx: 5, dy: 5).contains(hit), "the round ends' clear corners do not click")
+        } else { check(false, "a yours tip over the word can be clicked") }
+        check(R.yoursHit(word: word, pill: CGRect(x: 292, y: 340, width: 127, height: 36), mainTextWidth: 24) == nil, "flipped under the word: no click (⇥ still)")
         // the glow: the piece without its space, padded
         let m: (String) -> Double = { Double($0.count) * 8 }
         let s = R.glowSpan(piece: "today, ", width: m)

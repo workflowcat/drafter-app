@@ -2,6 +2,7 @@
 // screen that Tab would not insert as drawn, a part drawn after a newer key or after an empty final). Keys.answer and
 // Keys.accept ask these; tests/ghost_rules.swift checks them. No AppKit.
 import Foundation
+import CoreGraphics
 
 enum GhostRules {
     /// What a later line of a streamed answer does to the part of it already on screen.
@@ -369,23 +370,37 @@ enum GhostRules {
     /// dark field text (a light ground) gets a deep mauve at 0.62, which reads as the board's --s2c-ghost #86636f on
     /// white (5.0:1; text 21:1; the old grey 2.7:1); light field text (a dark ground) a pale pink at 0.70, the board's dark
     /// #c49aab on #1e1e1e (6.6:1; the old 3.5:1). On a mid grey (#808080) the first gives 2.6:1, the old 2.1:1. No field
-    /// colour: one opaque mauve close to the old mid grey, 3.6:1 on white and 4.6:1 on #1e1e1e, and like the old grey
-    /// it all but vanishes on a mid grey (1.1:1): Drafter does not see that ground (not built: reading the pixels).
+    /// colour, or one that does not tell the ground (see-through, or mid-grey text): one opaque mauve as far from white
+    /// as from dark, 4.1:1 on white and 4.1:1 on #1e1e1e (the old grey 3.4 and 5.0). Like the old grey it all but vanishes
+    /// on a mid-grey ground (1.0:1): Drafter does not see that ground (not built: reading the pixels).
     static let ghostOnLight = (0.227, 0.039, 0.118, 0.62)   // #3a0a1e
     static let ghostOnDark = (1.0, 0.812, 0.894, 0.70)      // #ffcfe4
-    static let ghostUnknown = (0.627, 0.490, 0.541, 1.0)    // #a07d8a
+    static let ghostUnknown = (0.596, 0.455, 0.510, 1.0)    // #987482
     static func ghostColour(field: (Double, Double, Double)?) -> (Double, Double, Double, Double) {
         guard let dark = hostDark(field: field) else { return ghostUnknown }
         return dark ? ghostOnDark : ghostOnLight
     }
 
-    /// The ground under the field from its text colour: light text = a dark ground; nil = no colour from AX. The tip, the
-    /// fix line and the glow take the matching Soft 2 palette (light or dark), whatever the Mac's own appearance is.
+    /// The ground under the field from its text colour: dark text (luminance under 0.15: #666 and darker) = a light
+    /// ground, light text (over 0.35: #a0a0a0 and lighter) = a dark ground; mid-grey text or no colour = nil, not known.
+    /// The tip, the fix line and the glow take the matching Soft 2 palette (light or dark); nil: the Mac's own.
     static func hostDark(field: (Double, Double, Double)?) -> Bool? {
         guard let f = field, f.0.isFinite, f.1.isFinite, f.2.isFinite else { return nil }
         func lin(_ c: Double) -> Double { let c = max(0, min(1, c)); return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
-        return 0.2126 * lin(f.0) + 0.7152 * lin(f.1) + 0.0722 * lin(f.2) > 0.18
+        let l = 0.2126 * lin(f.0) + 0.7152 * lin(f.1) + 0.0722 * lin(f.2)
+        return l < 0.15 ? false : l > 0.35 ? true : nil
     }
+
+    /// A text colour read from Accessibility (sRGB with alpha): a see-through one (alpha 0.05 or less, e.g. an editor
+    /// that paints its own text over a clear field) says nothing about the ground.
+    static func fieldColour(_ r: Double, _ g: Double, _ b: Double, alpha: Double) -> (Double, Double, Double)? {
+        guard alpha.isFinite, alpha > 0.05 else { return nil }
+        return (r, g, b)
+    }
+
+    /// One place to flip (the owner's pending decision, 7 December 2026): true = the board's take tip ("⇥ take · ⇧⇥
+    /// all") under every ghost; false = a tip only for a fix, "yours" over a changed word and "⌫ back" after a ⇥.
+    static let takeTipEveryGhost = true
 
     /// The one small tip under the caret (S2Caret): which of today's keys it names. ⇥ takes the next word, ⇧⇥ all of it
     /// (named only when there is more than one word), and right after a ⇥ the tip says ⌫ gives it back, only while
@@ -403,13 +418,48 @@ enum GhostRules {
             }
         }
     }
-    static func tip(ghost: String, fix: Bool, justTaken: Bool, tabBack: Bool) -> Tip? {
+    /// `back`: a ⇥ just took words and its ⌫ undo is live now (KeyHooks' record, inside KeyRules.tabBackSeconds).
+    static func tip(ghost: String, fix: Bool, back: Bool, everyGhost: Bool = takeTipEveryGhost) -> Tip? {
         let t = ghost.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return nil }
         if fix { return .fix(t) }
-        if justTaken, tabBack { return .keys([("⇥", "take"), ("⌫", "back")]) }
-        let words = t.split(whereSeparator: { $0 == " " || $0 == "\n" }).count
+        if back { return .keys(everyGhost ? [("⇥", "take"), ("⌫", "back")] : [("⌫", "back")]) }
+        guard everyGhost else { return nil }
+        let words = t.split(whereSeparator: { $0.isWhitespace }).count
         return .keys(words > 1 ? [("⇥", "take"), ("⇧⇥", "all")] : [("⇥", "take")])
+    }
+
+    /// Where a tip's pill goes (screen points, y up). `anchor`: the caret's x (or the word's start); `line`: the caret's
+    /// line (or the word); `pill`: the pill's size; `left`: how far left of the anchor the pill starts by choice;
+    /// `above`: the side it prefers; `screen`: the visible frame of the screen holding the anchor. It flips to the other
+    /// side when its side has no room, slides inside the screen's sides (the tail still aims at the anchor), and says
+    /// whether all of it is on that screen. A fix whose tip does not fit is not drawn in a tip (Ghost: the word at the
+    /// caret as before).
+    struct Place: Equatable { var x: Double, y: Double, above: Bool, tailX: Double, fits: Bool }
+    static let tipGap = 7.0, tipEdge = 4.0
+    static func place(anchor: Double, line: CGRect, pill: CGSize, left: Double, above: Bool, gapBelow: Double = tipGap,
+                      gapAbove: Double = tipGap, screen: CGRect) -> Place {
+        let w = Double(pill.width), h = Double(pill.height)
+        let belowY = Double(line.minY) - gapBelow - h, aboveY = Double(line.maxY) + gapAbove
+        let roomBelow = belowY >= Double(screen.minY), roomAbove = aboveY + h <= Double(screen.maxY)
+        let up = above ? (roomAbove || !roomBelow) : (!roomBelow && roomAbove)
+        let y = up ? aboveY : belowY
+        let lo = Double(screen.minX) + tipEdge, hi = Double(screen.maxX) - tipEdge - w
+        let x = hi >= lo ? min(max(anchor - left, lo), hi) : anchor - left
+        let fits = hi >= lo && y >= Double(screen.minY) && y + h <= Double(screen.maxY) && anchor >= Double(screen.minX) && anchor <= Double(screen.maxX)
+        let tail = min(max(anchor - x, 18), max(18, w - 18))
+        return Place(x: x, y: y, above: up, tailX: tail, fits: fits)
+    }
+
+    /// The click area of the "yours" tip over a changed word: never larger than main's chip was (its frame at the word's
+    /// start - 34, 3 pt over the word, 34 + the word + 12 wide, `mainH` tall, plus 2 pt), and only the pill's solid inner
+    /// part (its round ends' corners are clear). nil: nothing to click.
+    static func yoursHit(word: CGRect, pill: CGRect, mainTextWidth: Double, mainH: Double = 30) -> CGRect? {
+        let main = CGRect(x: Double(word.minX) - 34, y: Double(word.maxY) + 3, width: 34 + mainTextWidth + 12, height: mainH).insetBy(dx: -2, dy: -2)
+        let r = Double(pill.height) / 2, k = r * (1 - 0.5.squareRoot())   // a rect inside the capsule: in by r(1 - 1/sqrt 2)
+        let inner = pill.insetBy(dx: k, dy: k)
+        let hit = inner.intersection(main)
+        return hit.isNull || hit.width < 4 || hit.height < 4 ? nil : hit
     }
 
     /// Where the glow sits on the words just taken: the piece without the spaces around it, padded 3 pt as the
