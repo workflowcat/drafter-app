@@ -23,7 +23,7 @@ final class AppWindow: NSObject, NSWindowDelegate {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 760),
                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
             w.title = "Drafter"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true; w.isReleasedWhenClosed = false
-            w.backgroundColor = Native.paper; w.titlebarSeparatorStyle = .none
+            w.backgroundColor = Soft2.nsColor(.paper); w.titlebarSeparatorStyle = .none
             w.minSize = NSSize(width: JournalLayout.minWindow.w, height: JournalLayout.minWindow.h)
             w.contentViewController = NSHostingController(rootView: WindowView().environmentObject(model))
             w.center(); w.setFrameAutosaveName("DrafterWindow"); w.delegate = self
@@ -51,6 +51,7 @@ final class AppWindow: NSObject, NSWindowDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+        placeLights()
         model.focusField += 1
         // engine state and a recording that is still going are kept fresh while the window is open
         var n = 0
@@ -76,7 +77,12 @@ final class AppWindow: NSObject, NSWindowDelegate {
     var isVisible: Bool { window?.isVisible ?? false }
     func isOwnWindow(_ obj: Any?) -> Bool { guard let w = window, let o = obj as? NSWindow else { return false }; return o === w }
 
-    func windowDidEndLiveResize(_ n: Notification) { keepFrame() }
+    /// The lights inside the sidebar (Soft 2), placed again whenever AppKit lays the title bar out.
+    func placeLights() { if let w = window { WindowLights.place(w, sidebar: model.sidebar) } }
+    func windowDidResize(_ n: Notification) { placeLights() }
+    func windowDidBecomeKey(_ n: Notification) { placeLights() }
+    func windowDidExitFullScreen(_ n: Notification) { placeLights() }
+    func windowDidEndLiveResize(_ n: Notification) { keepFrame(); placeLights() }
     func windowDidMove(_ n: Notification) { keepFrame() }
     private func keepFrame() {
         guard let w = window, let v = w.screen?.visibleFrame else { return }
@@ -161,6 +167,8 @@ final class WindowModel: ObservableObject {
     @Published var tapeTick = 0                   // a redraw without new items (a pin, playback)
     @Published var buildTick = 0
     @Published var width: CGFloat = 1040
+    /// The window shows the full Soft 2 sidebar (else main's compact rail): where the lights go (WindowLights).
+    @Published var sidebar = true { didSet { if sidebar != oldValue { AppWindow.shared.placeLights() } } }
     @Published var nav = StreamKeys.State()
     @Published var results = 0
     @Published var editing: String?               // the item in the editor; "new": a Combine draft
@@ -401,8 +409,11 @@ struct WindowView: View {
     @State private var fileOver = false   // a file dragged over the window
     var body: some View {
         GeometryReader { g in
+          let full = WindowLookRules.side(window: g.size.width) == .full
           HStack(spacing: 0) {
-            WindowRail()   // Rebuild B: every page on the rail at the left
+            // Soft 2 step 15: the board's sidebar 8 from the edges on the paper ground; a narrow window keeps main's rail
+            WindowRail(full: full)
+                .padding(full ? EdgeInsets(top: WindowLookRules.sideInset, leading: WindowLookRules.sideInset, bottom: WindowLookRules.sideInset, trailing: WindowLookRules.gap) : EdgeInsets())
             VStack(spacing: 0) {
                 StreamBar(title: pageTitle)   // direction C: one bar, the pages in its menu (TopBar unused)
                 Group {
@@ -421,14 +432,16 @@ struct WindowView: View {
                     }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .padding(.trailing, full ? WindowLookRules.pad : 0)
           }
             .frame(width: g.size.width, height: g.size.height)
-            .onAppear { m.width = g.size.width - WindowRail.width }
-            .onChange(of: g.size.width) { _, w in m.width = w - WindowRail.width }
+            .onAppear { m.width = WindowLookRules.pageWidth(window: g.size.width); m.sidebar = full }
+            .onChange(of: g.size.width) { _, w in m.width = WindowLookRules.pageWidth(window: w); m.sidebar = WindowLookRules.side(window: w) == .full }
         }
         .overlay(alignment: .topLeading) {
             if titlebar {
-                HStack(spacing: 8) { ForEach(0..<3, id: \.self) { _ in Circle().fill(UIInk.rule).frame(width: 12, height: 12) } }.padding(.leading, 14).padding(.top, 14)
+                if m.sidebar { S2PreviewLights() }
+                else { HStack(spacing: 8) { ForEach(0..<3, id: \.self) { _ in Circle().fill(UIInk.rule).frame(width: 12, height: 12) } }.padding(.leading, 14).padding(.top, 14) }
             }
         }
         .background { WindowKeys() }
@@ -451,17 +464,17 @@ struct WindowView: View {
             }
         }
         .font(NativeFont.text(13)).foregroundStyle(UIInk.ink).tint(UIInk.blue)
-        .background {   // Rebuild B: the window's ground with a faint wash, so the glass reads as glass
-            ZStack {
-                UIInk.paper
-                LinearGradient(colors: [UIInk.blue.opacity(Native.dark ? 0.08 : 0.05), .clear, UIInk.violet.opacity(Native.dark ? 0.06 : 0.035)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-            }.ignoresSafeArea()
-        }
+        .background { WindowGround() }   // Soft 2: the window's paper (the board's `.s2w-win`)
     }
     var pageTitle: String {
         switch m.page { case .doc: return m.doc?.title ?? ""; case .settings: return "Settings"; case .help: return "Help"; case .names: return "Names"; case .links: return "Links & Files"; case .screen: return "Screen"; case .dictionary: return "Dictionary"; case .shortcuts: return "Shortcuts"; case .tape: return "" }
     }
+}
+
+/// The window's ground: Soft 2 paper in the scheme it is drawn in.
+struct WindowGround: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View { S2Palette(scheme)[.paper].ignoresSafeArea() }
 }
 
 /// The keys of the window that work from anywhere in it, as hidden buttons. The journal's own keys (arrows, Return,

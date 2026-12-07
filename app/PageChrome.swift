@@ -7,14 +7,15 @@ enum PageLayout {
     static let searchWidth: CGFloat = 280
 }
 
-/// The page's place (Rebuild B, 26 November 2026: no page titles, the place is a chip): a small glass chip with the
-/// page's name and its count, the one muted line after it, the trailing slot (a search field or the page's controls)
-/// at the right. No hairline under it: the page floats on the window's ground.
+/// The page's head (Soft 2 step 15, board `.s2w-head`): the title 28/34 800 with its count after it, the one muted
+/// line under it (14/18 600), the trailing slot (a search field or the page's controls) at the right. No hairline: the
+/// page sits on the window's paper. The words are the page's own, as before.
 struct PageHeader<Trailing: View>: View {
     let title: String
     var subtitle: String? = nil
     var count: Int? = nil
     let trailing: Trailing
+    @Environment(\.colorScheme) private var scheme
 
     init(_ title: String, subtitle: String? = nil, count: Int? = nil, @ViewBuilder trailing: () -> Trailing) {
         self.title = title
@@ -24,40 +25,34 @@ struct PageHeader<Trailing: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            PlaceChip(title: title, count: count)
-            if let subtitle, !subtitle.isEmpty {
-                Text(subtitle)
-                    .font(NativeFont.text(12))
-                    .foregroundStyle(UIInk.muted)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+        let p = S2Palette(scheme)
+        HStack(alignment: .center, spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(title).font(.system(size: 28, weight: .heavy, design: .rounded)).foregroundStyle(p[.ink]).lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                    if let count {
+                        Text("\(count)").font(.system(size: 15, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(p[.g2])
+                            .accessibilityLabel("\(count) items")
+                    }
+                }
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundStyle(p[.g2])
+                        .lineLimit(2)
+                        .truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 12)
             trailing
         }
-        .padding(.top, 14)
-        .padding(.bottom, 10)
+        .frame(minHeight: S2Space.pageHeadMinH)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
-    }
-}
-
-/// Where you are, as a chip: the page's name in 13 pt semibold on the glass, its count after it.
-struct PlaceChip: View {
-    let title: String
-    var count: Int? = nil
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(title).font(NativeFont.text(13, .semibold)).foregroundStyle(UIInk.ink).lineLimit(1)
-            if let count {
-                Text("\(count)").font(NativeFont.num(11)).foregroundStyle(UIInk.muted)
-                    .accessibilityLabel("\(count) items")
-            }
-        }
-        .padding(.horizontal, 12).frame(height: 28)
-        .glassCard(radius: 14)
-        .accessibilityAddTraits(.isHeader)
     }
 }
 

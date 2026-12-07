@@ -1,0 +1,279 @@
+// The main window's Soft 2 parts (hand-over step 15): the sidebar's places, the page's panes, labels, fields and
+// pills. Each keeps the frame of the part it replaces on a page (PageChrome.swift), so no control takes clicks over a
+// larger area than main's: ledges are drawn under the face without taking room or clicks. Numbers:
+// app/WindowLookRules.swift. The shell itself: app/Window.swift and app/WindowRail.swift.
+import AppKit
+import SwiftUI
+
+// MARK: the sidebar's places
+
+/// One place in the sidebar: a round glyph well, the word and its key cap; the page you are on on the flat
+/// selection pill (`.s2-sel-flat`, never an outline) with its chip solid. It takes clicks over main's 54 x 42 at the
+/// row's start only (`WindowLookRules.placeHit`).
+struct S2PlaceRow: View {
+    let place: WindowRail.Place
+    let on: Bool
+    let action: () -> Void
+    @State private var hover = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    var body: some View {
+        let p = S2Palette(scheme), lift: S2Lift? = on ? .flat : nil
+        HStack(spacing: 10) {
+            Image(systemName: place.symbol)
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .foregroundStyle(p[on ? .onSolid : .g1])
+                .frame(width: S2Space.chip, height: S2Space.chip)
+                .background(Circle().fill(p[on ? .solid : hover ? .line : .well]))
+            Text(place.short).font(.system(size: 15.5, weight: on ? .bold : .medium, design: .rounded))
+                .foregroundStyle(p[.ink]).lineLimit(1)
+            Spacer(minLength: 4)
+            if WindowLookRules.showsKey(place.short) {
+                Text(place.key).font(.system(size: 11.5, weight: .bold, design: .rounded)).foregroundStyle(p[.kcFg])
+                    .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 22)
+                    .background {
+                        RoundedRectangle(cornerRadius: S2Radius.keyCap, style: .continuous).fill(p[.kcLedge]).offset(y: 2)
+                        RoundedRectangle(cornerRadius: S2Radius.keyCap, style: .continuous).fill(p[.kcBg])
+                    }
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.leading, 7).padding(.trailing, 10)
+        .frame(height: WindowLookRules.rowH)
+        .background {
+            if let l = lift {
+                Capsule(style: .continuous).fill(p[l.ledge.color]).offset(y: l.ledge.rest)
+                Capsule(style: .continuous).fill(p[.selT])
+            }
+        }
+        .scaleEffect(lift?.scale ?? 1)
+        .zIndex(on ? 1 : 0)
+        .animation(reduce ? nil : .spring(response: 0.32, dampingFraction: 0.7), value: on)
+        .overlay(alignment: .leading) {
+            // the click area: main's 54 x 42 at the row's start, a plain button of its own
+            GeometryReader { g in
+                let hit = WindowLookRules.placeHit(row: g.size)
+                Button(action: action) { Color.clear.contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .frame(width: hit.width, height: hit.height)
+                    .offset(x: hit.minX, y: hit.minY)
+                    .onHover { hover = $0 }
+                    .help("\(place.word) (\(place.key))")
+                    .accessibilityLabel(place.word)
+                    .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+            }
+        }
+    }
+}
+
+/// One place on the compact rail (a narrow window): main's 54 x 42 button, symbol over the short word, in Soft 2
+/// colours; the page you are on on the selection tint.
+struct S2RailButton: View {
+    let place: WindowRail.Place
+    let on: Bool
+    let action: () -> Void
+    @State private var hover = false
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let p = S2Palette(scheme)
+        Button(action: action) {
+            VStack(spacing: 2) {
+                Image(systemName: place.symbol).font(.system(size: 14, weight: on ? .bold : .medium, design: .rounded))
+                Text(place.short).font(.system(size: 10, weight: on ? .bold : .medium, design: .rounded)).lineLimit(1)
+            }
+            .foregroundStyle(p[on || hover ? .ink : .g2])
+            .frame(width: WindowLookRules.mainPlace.width, height: WindowLookRules.mainPlace.height)
+            .background {
+                if on {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p[.selS]).offset(y: 3)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p[.selT])
+                } else if hover { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p[.well]) }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help("\(place.word) (\(place.key))")
+        .accessibilityLabel(place.word)
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// The window's three lights as the preview draws them (a borderless window has none), where the real ones are
+/// moved to (`WindowLookRules.lights`), in the board's colours.
+struct S2PreviewLights: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let p = S2Palette(scheme)
+        let at = WindowLookRules.lights(at: [CGPoint(x: 9, y: 9), CGPoint(x: 32, y: 9), CGPoint(x: 55, y: 9)])
+        ZStack(alignment: .topLeading) {
+            ForEach(0..<3, id: \.self) { i in
+                Circle().fill(p[[S2Token.winRed, .winYellow, .winGreen][i]])
+                    .frame(width: WindowLookRules.lightSide, height: WindowLookRules.lightSide)
+                    .offset(x: at[i].x, y: at[i].y)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Moves the real window's three lights into the sidebar (`WindowLookRules.lights`), inside the title bar. AppKit
+/// lays the title bar out again on resize and full screen, so the window calls this after each.
+enum WindowLights {
+    static func place(_ w: NSWindow, sidebar: Bool) {
+        let kinds: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+        let mac = [CGPoint(x: 9, y: 9), CGPoint(x: 32, y: 9), CGPoint(x: 55, y: 9)]
+        let to = sidebar && !w.styleMask.contains(.fullScreen) ? WindowLookRules.lights(at: mac) : mac
+        for (i, k) in kinds.enumerated() {
+            guard let b = w.standardWindowButton(k), let bar = b.superview else { continue }
+            // the title bar's own coordinates (y up from its bottom)
+            let y = bar.frame.height - to[i].y - b.frame.height
+            let origin = NSPoint(x: to[i].x, y: y)
+            if b.frame.origin != origin { b.setFrameOrigin(origin) }
+        }
+    }
+}
+
+// MARK: the page's parts
+
+/// A page's pane (`.s2w-pane`): `--host`, radius 26, no border; it replaces PageCard on a Soft 2 page.
+struct S2PagePane<Content: View>: View {
+    var padding: CGFloat = 18
+    let content: Content
+    @Environment(\.colorScheme) private var scheme
+    init(padding: CGFloat = 18, @ViewBuilder content: () -> Content) { self.padding = padding; self.content = content() }
+    var body: some View {
+        content
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: S2Radius.pane, style: .continuous).fill(S2Palette(scheme)[.host]))
+    }
+}
+
+/// A pane's head (`.s2-label`): its title in the uppercase label type, and a count when given.
+struct S2PageLabel: View {
+    let title: String
+    var count: Int? = nil
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let p = S2Palette(scheme)
+        HStack(spacing: 8) {
+            Text(title).s2Type(.label).foregroundStyle(p[.g2])
+            if let count {
+                Text("\(count)").font(.system(size: 12, weight: .heavy, design: .rounded)).monospacedDigit().foregroundStyle(p[.g1])
+                    .padding(.horizontal, 7).frame(height: 19).background(Capsule().fill(p[.well]))
+                    .accessibilityLabel("\(count) items")
+            }
+        }
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A field on a page: main's 30 pt PageField as a well pill; while typing in it, the paper face on a small ledge
+/// (drawn under it, no outline, no ring, no room taken).
+struct S2PageField: View {
+    let placeholder: String
+    @Binding var text: String
+    var mono = false
+    var focus: FocusState<Bool>.Binding? = nil
+    var onSubmit: (() -> Void)? = nil
+    @FocusState private var localFocus: Bool
+    @Environment(\.colorScheme) private var scheme
+    private var isFocused: Bool { focus?.wrappedValue ?? localFocus }
+    private var focusBinding: FocusState<Bool>.Binding { focus ?? $localFocus }
+    var body: some View {
+        let p = S2Palette(scheme)
+        TextField(placeholder, text: $text)
+            .textFieldStyle(.plain)
+            .font(mono ? .system(size: 13, weight: .semibold, design: .monospaced) : .system(size: 14, weight: .medium, design: .rounded))
+            .foregroundStyle(p[.ink])
+            .focused(focusBinding)
+            .onSubmit { onSubmit?() }
+            .padding(.horizontal, 12)
+            .frame(height: WindowLookRules.mainFieldH)
+            .background {
+                if isFocused { Capsule(style: .continuous).fill(p[.selS]).offset(y: 2) }
+                Capsule(style: .continuous).fill(p[isFocused ? .paper : .well])
+            }
+            .contentShape(Capsule())
+            .onTapGesture { focusBinding.wrappedValue = true }
+    }
+}
+
+/// A pill button on a page: main's PagePillButton frame (28 high, 11 a side, 12 pt words), as a Soft 2 pill: the
+/// well, or solid ink for the page's one strong action, on a 2 pt ledge drawn under it.
+struct S2PagePill: View {
+    let title: String
+    var glyph: String? = nil
+    var primary = false
+    var enabled = true
+    let action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) { EmptyView() }
+            .buttonStyle(Face(title: title, glyph: glyph, primary: primary, enabled: enabled, hover: hover))
+            .disabled(!enabled)
+            .onHover { hover = $0 }
+    }
+    struct Face: ButtonStyle {
+        let title: String, glyph: String?, primary: Bool, enabled: Bool, hover: Bool
+        func makeBody(configuration: Configuration) -> some View { PillFace(face: self, pressed: configuration.isPressed) }
+    }
+    struct PillFace: View {
+        let face: Face, pressed: Bool
+        @Environment(\.colorScheme) private var scheme
+        var body: some View {
+            let p = S2Palette(scheme)
+            let fill: S2Token = !face.enabled ? .well : face.primary ? .solid : face.hover ? .line : .well
+            let ledge: S2Token = face.primary && face.enabled ? .solidLedge : .depth
+            HStack(spacing: 5) {
+                if let g = face.glyph { Glyph(g, size: 12) }
+                Text(face.title).font(.system(size: 12, weight: .bold, design: .rounded))
+            }
+            .foregroundStyle(p[!face.enabled ? .disc : face.primary ? .onSolid : .ink])
+            .padding(.horizontal, 11)
+            .frame(height: WindowLookRules.mainPillH)
+            .background {
+                Capsule(style: .continuous).fill(p[ledge]).offset(y: pressed ? 0.5 : 2)
+                Capsule(style: .continuous).fill(p[fill]).offset(y: pressed ? 1.5 : 0)
+            }
+            .contentShape(Capsule())
+        }
+    }
+}
+
+/// A quiet word button on a page (Hide, Drop, Undo): main's plain button, its words in Soft 2 colours.
+struct S2PageWord: View {
+    let title: String
+    var size: CGFloat = 12
+    var strong = false
+    var enabled = true
+    var pad: CGFloat = 4
+    let action: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let p = S2Palette(scheme)
+        Button(title, action: action)
+            .buttonStyle(.plain)
+            .font(.system(size: size, weight: strong ? .medium : .semibold, design: .rounded))   // Undo keeps main's weight: bold made it 1 pt wider
+            .foregroundStyle(p[!enabled ? .disc : strong ? .main : .g2])
+            .padding(.horizontal, pad)
+            .disabled(!enabled)
+    }
+}
+
+/// A snippet's key as the board's chunky cap (`.s2w-snkey`): mono, on paper with a 3 pt ledge. Words, not a button.
+struct S2SnippetKey: View {
+    let key: String
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let p = S2Palette(scheme)
+        Text(key).font(.system(size: 14, weight: .bold, design: .monospaced)).foregroundStyle(p[.ink]).lineLimit(1)
+            .padding(.horizontal, 12).frame(height: 30)
+            .background {
+                RoundedRectangle(cornerRadius: S2Radius.snippetKey, style: .continuous).fill(p[.depth]).offset(y: 3)
+                RoundedRectangle(cornerRadius: S2Radius.snippetKey, style: .continuous).fill(p[.paper])
+            }
+            .padding(.bottom, 3)
+    }
+}

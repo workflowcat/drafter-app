@@ -1,6 +1,7 @@
-// The window's icon rail (Rebuild B, 26 November 2026, the user: "less like a document"):
-// every page one symbol down the left edge, the page you are on lifted in the accent colour, Settings and Help at the
-// foot. The pages stay in the ⋯ menu too, with their keys; the rail only shows where they are. No state of its own.
+// The window's places (Rebuild B, 26 November 2026, the user: "less like a document"; Soft 2 step 15, 7 December
+// 2026): every page down the left, Settings and Help at the foot, the page you are on on the selection pill. A wide
+// window shows the board's sidebar (word and key per place), a narrow one main's icon rail. Each place takes clicks
+// over main's 54 x 42 at most (app/WindowLookRules.swift). The pages stay in the ⋯ menu too, with their keys.
 import SwiftUI
 
 struct WindowRail: View {
@@ -21,23 +22,48 @@ struct WindowRail: View {
         Place(page: .settings, word: "Settings", short: "Settings", symbol: "gearshape", key: "⌘,"),
         Place(page: .help, word: "Help", short: "Help", symbol: "questionmark.circle", key: "⌘/"),
     ]
-    static let width: CGFloat = 68
+    /// Main's rail width (the compact rail keeps it).
+    static let width: CGFloat = WindowLookRules.mainRailW
+    /// Soft 2 (step 15): the full sidebar (board S2Journal) while the window is wide enough, else the compact rail.
+    var full = true
 
     var body: some View {
+        if full { sidebar } else { rail }
+    }
+
+    /// The board's sidebar: the lights' room, the character and "Drafter", the places, Settings and Help at the foot.
+    var sidebar: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Color.clear.frame(height: WindowLookRules.lightsRoom)   // the window's three lights (WindowLights)
+            SidebarBrand()
+            ForEach(Self.top) { p in S2PlaceRow(place: p, on: on(p)) { go(p) } }
+            Spacer(minLength: 8)
+            ForEach(Self.foot) { p in S2PlaceRow(place: p, on: on(p)) { go(p) } }
+        }
+        .padding(EdgeInsets(top: WindowLookRules.sideTop, leading: WindowLookRules.sideH, bottom: WindowLookRules.sideBottom, trailing: WindowLookRules.sideH))
+        .frame(width: WindowLookRules.sidebarW)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(SidebarGround())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Pages")
+    }
+
+    /// A narrow window: main's rail, its 54 x 42 buttons in Soft 2 colours, on the sidebar's ground.
+    var rail: some View {
         VStack(spacing: 4) {
             Color.clear.frame(height: 36)   // the window's three dots
-            ForEach(Self.top) { p in RailButton(place: p, on: on(p)) { go(p) } }
+            ForEach(Self.top) { p in S2RailButton(place: p, on: on(p)) { go(p) } }
             Spacer(minLength: 8)
-            ForEach(Self.foot) { p in RailButton(place: p, on: on(p)) { go(p) } }
+            ForEach(Self.foot) { p in S2RailButton(place: p, on: on(p)) { go(p) } }
         }
         .padding(.bottom, 10)
         .frame(width: Self.width)
         .frame(maxHeight: .infinity)
-        .background(.ultraThinMaterial)
-        .overlay(alignment: .trailing) { Rectangle().fill(UIInk.line).frame(width: 1) }
+        .background(SidebarGround(square: true))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Pages")
     }
+
     /// The journal's place covers a recording opened from it.
     func on(_ p: Place) -> Bool { m.page == p.page || (p.page == .tape && m.page == .doc) }
     func go(_ p: Place) {
@@ -46,33 +72,28 @@ struct WindowRail: View {
     }
 }
 
-/// One place on the rail: its symbol + short label, lifted when it is the page you are on.
-struct RailButton: View {
-    let place: WindowRail.Place
-    let on: Bool
-    let action: () -> Void
-    @State private var hover = false
+/// The sidebar's head: the character, idle and calm at 24 (hand-over section 8), and "Drafter" 20/26 800.
+struct SidebarBrand: View {
+    @Environment(\.colorScheme) private var scheme
+    @EnvironmentObject var m: WindowModel
     var body: some View {
-        Button(action: action) {
-            VStack(spacing: 2) {
-                Image(systemName: place.symbol)
-                    .font(.system(size: 14, weight: on ? .semibold : .regular))
-                Text(place.short)
-                    .font(NativeFont.text(10, on ? .medium : .regular))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(on ? UIInk.blue : hover ? UIInk.ink : UIInk.muted)
-            .frame(width: 54, height: 42)
-            .background {
-                if on { RoundedRectangle(cornerRadius: 10).fill(UIInk.blue.opacity(0.14)) }
-                else if hover { RoundedRectangle(cornerRadius: 10).fill(UIInk.hover) }
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 10))
+        HStack(spacing: 10) {
+            S2Character(state: .idle, size: 24, calm: true, time: m.preview ? 0 : nil)
+            Text("Drafter").font(.system(size: 20, weight: .heavy, design: .rounded)).foregroundStyle(S2Palette(scheme)[.ink])
         }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-        .help("\(place.word) (\(place.key))")
-        .accessibilityLabel(place.word)
-        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        .padding(EdgeInsets(top: 2, leading: 8, bottom: 14, trailing: 8))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Drafter")
+    }
+}
+
+/// The sidebar's ground: `--host`, radius 26 (square on the compact rail, which runs to the window's edge).
+struct SidebarGround: View {
+    var square = false
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let p = S2Palette(scheme)
+        if square { p[.host].ignoresSafeArea() }
+        else { RoundedRectangle(cornerRadius: S2Radius.pane, style: .continuous).fill(p[.host]) }
     }
 }
