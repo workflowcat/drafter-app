@@ -279,6 +279,7 @@ struct S2PagePill: View {
             .buttonStyle(Face(title: title, glyph: glyph, primary: primary, enabled: enabled, hover: hover))
             .disabled(!enabled)
             .onHover { hover = $0 }
+            .fixedSize()   // never cut to "…" when a Soft 2 page head (the larger title) leaves the bar less room; its size is main's
     }
     struct Face: ButtonStyle {
         let title: String, glyph: String?, primary: Bool, enabled: Bool, hover: Bool
@@ -293,7 +294,7 @@ struct S2PagePill: View {
             let ledge: S2Token = face.primary && face.enabled ? .solidLedge : .depth
             HStack(spacing: 5) {
                 if let g = face.glyph { Glyph(g, size: 12) }
-                Text(face.title).font(.system(size: 12, weight: .medium, design: .rounded))   // main's weight: bold made pills 1-2 pt wider
+                Text(face.title).font(NativeFont.text(12, .medium))   // main's words: the rounded face made pills 1-2 pt narrower, bold 1-2 pt wider
             }
             .foregroundStyle(p[!face.enabled ? .disc : face.primary ? .onSolid : .ink])
             .padding(.horizontal, 11)
@@ -395,11 +396,13 @@ struct S2RowGround: View {
     var on = false
     var hover = false
     var radius: CGFloat = 14
+    /// The row a merge goes into (Names): the selection pill on a ledge in the main colour, never an outline.
+    var target = false
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let p = S2Palette(scheme), shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         ZStack {
-            if on { shape.fill(p[.selS]).offset(y: S2Ledge.selectionFlat.rest); shape.fill(p[.selT]) }
+            if on { shape.fill(p[target ? .main : .selS]).offset(y: S2Ledge.selectionFlat.rest); shape.fill(p[.selT]) }
             else if hover { shape.fill(p[.well]) }
         }
     }
@@ -432,7 +435,7 @@ enum S2Ink {
     static let ink = c(.ink), g1 = c(.g1), g2 = c(.g2), disc = c(.disc), line = c(.line), line2 = c(.line2)
     static let well = c(.well), paper = c(.paper), host = c(.host), host2 = c(.host2)
     static let main = c(.main), onMain = c(.onMain), solid = c(.solid), onSolid = c(.onSolid)
-    static let selT = c(.selT), selS = c(.selS), ok = c(.ok), cScreen = c(.cScreen), onChip = c(.onChip)
+    static let selT = c(.selT), selS = c(.selS), ok = c(.ok), cScreen = c(.cScreen), onChip = c(.onChip), rec = c(.rec)
 }
 
 /// A pane's section head on a Soft 2 page: main's PageSectionHead (glyph and 13 semibold title, no clicks) in the

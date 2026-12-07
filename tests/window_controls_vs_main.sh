@@ -44,11 +44,24 @@ def drop(b, word, only=None):   # removes .word(...) / .word { } / .word(args) {
         while t < len(b) and b[t] == ' ': t += 1
         if b[j] == '(' and t < len(b) and b[t] == '{': e = close(b, t)
         if only and only not in b[m.start():e]: continue
+        if not only and ('Button' in b[m.start():e] or 'Keys(' in b[m.start():e]): continue   # a ground holding keys or buttons is compared
         out += b[k:m.start()]; k = e
     return out + b[k:]
+# shown-only parts, named here and nowhere else: they hold no control (no click, no field), so they may change look
+shown_only = {
+    'peoplePills': (r'private var peoplePills: some View', 'a recording\'s people as entity pills, shown only'),
+    'projectFact': (r'if !d\.project\.isEmpty', 'a recording\'s project as an entity pill, shown only'),
+}
+def cut(b, pat):
+    m = re.search(pat, b)
+    if not m: return b
+    j = b.index('{', m.end())
+    return b[:m.start()] + b[close(b, j):]
 out = []
 for name in sys.argv[2:]:
     b = block(name)
+    if name == 'DocView':
+        for pat, _ in shown_only.values(): b = cut(b, pat)
     b = '\n'.join(l for l in b.split('\n') if not l.strip().startswith('//'))
     b = drop(b, 'background')
     b = drop(b, 'overlay', 'strokeBorder')
@@ -60,6 +73,7 @@ for name in sys.argv[2:]:
         for a, b2 in [('S2PageSearchField(', 'PageSearchField('), ('S2PagePill(', 'PagePillButton('), ('S2PagePane(padding: 14)', 'PageCard'),
                       ('S2SectionHead(', 'PageSectionHead('), ('S2PageField(', 'PageField(')]:
             t = t.replace(a, b2)
+        t = re.sub(r'S2PagePane\(padding: (\d+)\)', lambda x: 'PageCard(padding: ' + x.group(1) + ')', t)
         t = re.sub(r'^return ', '', t)
         out.append(t)
 print('\n'.join(out))
@@ -75,6 +89,11 @@ pages=(
   "app/ParitySettings.swift *"
   "app/VoiceStyleSettings.swift *"
   "app/Connect.swift ConnectSection"
+  "app/Names.swift *"
+  "app/NamesTidyView.swift *"
+  "app/TopicTidyView.swift *"
+  "app/EntityWorkspaceView.swift *"
+  "app/Recordings.swift DocView DetailsSheet PersonSheet"
 )
 : > $tmp/main.txt; : > $tmp/here.txt
 for spec in $pages; do
@@ -85,7 +104,7 @@ for spec in $pages; do
   { echo "== $f"; norm $root/$f "$@" } >> $tmp/here.txt
 done
 if diff -u $tmp/main.txt $tmp/here.txt > $tmp/diff.txt; then
-  echo "window controls vs $ref: same, $(wc -l < $tmp/main.txt | tr -d ' ') lines (Words, Links, Screen and Settings)"
+  echo "window controls vs $ref: same, $(wc -l < $tmp/main.txt | tr -d ' ') lines (Words, Links, Screen, Settings, Names, the Tidy sheets, the workspace, a recording)"
 else
   echo "window controls vs $ref: DIFFERENT"; cat $tmp/diff.txt; exit 1
 fi

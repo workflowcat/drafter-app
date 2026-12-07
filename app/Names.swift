@@ -3,6 +3,8 @@
 // hide one; each change undoes from the notice at the bottom (⌘Z). Edits go to data/names-edits.json (the nightly
 // build applies them again) and into data/names.json at once; `engine/names.py derive` then refreshes the derived
 // files (known words for autocorrect, the dictionary's terms and mishearings for voice). Rules: app/NameRules.swift.
+// Soft 2 (step 15): colours, the search field, pills, the chosen kind and row on the selection pill (the merge target on
+// a main-colour ledge, no outline); every control keeps main's size and place (tests/window_controls_vs_main.sh).
 import SwiftUI
 
 final class NamesStore: ObservableObject {
@@ -190,20 +192,19 @@ struct NamesView: View {
                             Text(s.sortMode.title).font(NativeFont.text(12, .medium))
                             Glyph("chevron-down", size: 10)
                         }
-                        .foregroundStyle(UIInk.ink)
+                        .foregroundStyle(S2Ink.ink)
                         .padding(.horizontal, 10).frame(height: 28)
-                        .background(Capsule().fill(UIInk.well))
-                        .overlay { Capsule().strokeBorder(UIInk.line, lineWidth: 0.5) }
+                        .background(Capsule().fill(S2Ink.well))
                         .contentShape(Capsule())
                     }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                     .help("Sort names")
                     .accessibilityLabel("Sort: \(s.sortMode.title)")
 
-                    PagePillButton(title: "Tidy Names", glyph: "sparkle") { showTidy = true }
+                    S2PagePill(title: "Tidy Names", glyph: "sparkle") { showTidy = true }
                         .help("Find duplicates and clean up unused entries")
 
-                    PageSearchField(
+                    S2PageSearchField(
                         placeholder: "Search names, forms, phones, emails",
                         text: $s.query,
                         focus: $searchFocus,
@@ -216,7 +217,7 @@ struct NamesView: View {
             if let id = s.merging, let e = s.entry(id) {
                 HStack(spacing: 6) {
                     Glyph("arrow-up-right", size: 13)
-                    Text("\(NameRules.display(e)) into ").foregroundStyle(UIInk.muted) + Text(s.entry(s.chosen).map(NameRules.display) ?? "…")
+                    Text("\(NameRules.display(e)) into ").foregroundStyle(S2Ink.g2) + Text(s.entry(s.chosen).map(NameRules.display) ?? "…")
                     KeyChip("↵"); KeyChip("esc")
                 }.font(NativeFont.text(12))
             }
@@ -236,8 +237,8 @@ struct NamesView: View {
             }
             if !s.notice.isEmpty {
                 HStack(spacing: 8) {
-                    Text(s.notice).font(NativeFont.text(12)).foregroundStyle(UIInk.muted).lineLimit(1)
-                    if s.canUndo { Button("Undo") { s.undo() }.buttonStyle(.plain).font(NativeFont.text(12, .medium)).foregroundStyle(UIInk.blue).help("Undo (⌘Z)") }
+                    Text(s.notice).font(NativeFont.text(12)).foregroundStyle(S2Ink.g2).lineLimit(1)
+                    if s.canUndo { Button("Undo") { s.undo() }.buttonStyle(.plain).font(NativeFont.text(12, .medium)).foregroundStyle(S2Ink.main).help("Undo (⌘Z)") }
                     Spacer()
                 }.frame(height: 22)
             }
@@ -280,11 +281,11 @@ struct KindPick: View {
                         HStack(spacing: 5) {
                             Glyph(k.isEmpty ? "list" : k == "hidden" ? "blur" : NameRules.glyph(k), size: 13)
                             Text(name).font(NativeFont.text(12))
-                            Text("\(s.counts[k] ?? 0)").font(NativeFont.mono(11)).foregroundStyle(on ? UIInk.muted : UIInk.faint)
+                            Text("\(s.counts[k] ?? 0)").font(NativeFont.mono(11)).foregroundStyle(on ? S2Ink.g2 : S2Ink.disc)
                         }
-                        .foregroundStyle(on ? UIInk.ink : UIInk.muted)
+                        .foregroundStyle(on ? S2Ink.ink : S2Ink.g2)
                         .padding(.horizontal, 10).frame(height: 28)
-                        .background(Capsule().fill(on ? UIInk.pick : .clear))
+                        .background(S2RowGround(on: on, radius: 14))
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain).keyboardShortcut(KeyEquivalent(Character(String(n + 1))), modifiers: .command)
@@ -329,7 +330,7 @@ struct NameRow: View {
                 }
             } label: {
                 Glyph(NameRules.glyph(kind), size: 15)
-                    .foregroundStyle(UIInk.muted)
+                    .foregroundStyle(S2Ink.g2)
                     .frame(width: 22, height: 22)
                     .contentShape(Rectangle())
             }
@@ -342,60 +343,57 @@ struct NameRow: View {
                         TextField("Українською", text: $uk)
                             .textFieldStyle(.plain).font(NativeFont.text(13)).focused($field, equals: 0)
                             .padding(.horizontal, 8).frame(width: 190, height: 28)
-                            .background(RoundedRectangle(cornerRadius: Native.corner(2)).fill(UIInk.well))
-                            .overlay { RoundedRectangle(cornerRadius: Native.corner(2)).strokeBorder(field == 0 ? UIInk.blue : UIInk.line, lineWidth: field == 0 ? 1 : 0.5) }
+                            .background(S2WellBox(focused: field == 0, radius: 9))
                         TextField("Latin", text: $latin)
                             .textFieldStyle(.plain).font(NativeFont.text(13)).focused($field, equals: 1)
                             .padding(.horizontal, 8).frame(width: 190, height: 28)
-                            .background(RoundedRectangle(cornerRadius: Native.corner(2)).fill(UIInk.well))
-                            .overlay { RoundedRectangle(cornerRadius: Native.corner(2)).strokeBorder(field == 1 ? UIInk.blue : UIInk.line, lineWidth: field == 1 ? 1 : 0.5) }
+                            .background(S2WellBox(focused: field == 1, radius: 9))
                     }
                     .onSubmit { s.spell(id, uk: uk, latin: latin) }
                     .onExitCommand { s.editing = nil }
                     .onAppear { uk = NameRules.str(e, "uk"); latin = NameRules.str(e, "latin"); field = uk.isEmpty ? 1 : 0 }
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(NameRules.display(e)).font(NativeFont.text(14, .medium)).foregroundStyle(hidden ? UIInk.faint : UIInk.ink)
+                        Text(NameRules.display(e)).font(NativeFont.text(14, .medium)).foregroundStyle(hidden ? S2Ink.disc : S2Ink.ink)
                         if !NameRules.str(e, "uk").isEmpty, !NameRules.str(e, "latin").isEmpty {
-                            Text(NameRules.str(e, "latin")).font(NativeFont.text(13)).foregroundStyle(UIInk.muted)
+                            Text(NameRules.str(e, "latin")).font(NativeFont.text(13)).foregroundStyle(S2Ink.g2)
                         }
                     }
                 }
                 let more = NameRules.list(e, "short") + NameRules.list(e, "forms")
                 if !more.isEmpty {
                     Text(more.prefix(8).joined(separator: " · ") + (more.count > 8 ? " +\(more.count - 8)" : ""))
-                        .font(NativeFont.text(12)).foregroundStyle(UIInk.faint).lineLimit(1)
+                        .font(NativeFont.text(12)).foregroundStyle(S2Ink.disc).lineLimit(1)
                 }
             }
             Spacer(minLength: 8)
             let phone = NameRules.list(e, "phones").first, mail = NameRules.list(e, "emails").first
             // fixed slots, so phones and emails line up from row to row; a narrow window drops the emails
             HStack(spacing: 4) { if let phone { Glyph("phone", size: 12); Text(phone).font(NativeFont.mono(11)).textSelection(.enabled) } }
-                .foregroundStyle(UIInk.muted).lineLimit(1).frame(width: 170, alignment: .leading)
+                .foregroundStyle(S2Ink.g2).lineLimit(1).frame(width: 170, alignment: .leading)
             if wide {
                 HStack(spacing: 4) { if let mail { Glyph("mail", size: 12); Text(mail).font(NativeFont.mono(11)).truncationMode(.middle).textSelection(.enabled) } }
-                    .foregroundStyle(UIInk.muted).lineLimit(1).frame(width: 230, alignment: .leading)
+                    .foregroundStyle(S2Ink.g2).lineLimit(1).frame(width: 230, alignment: .leading)
             }
             HStack(spacing: 6) {
                 // how much the user writes it: a bar against the most used name shown
                 let w = e["weight"] as? Double ?? 0
-                Capsule().fill(UIInk.line).frame(width: 44, height: 4)
-                    .overlay(alignment: .leading) { Capsule().fill(UIInk.blue).frame(width: 44 * CGFloat(min(1, top > 0 ? w / top : 0)), height: 4) }
+                Capsule().fill(S2Ink.line).frame(width: 44, height: 4)
+                    .overlay(alignment: .leading) { Capsule().fill(S2Ink.main).frame(width: 44 * CGFloat(min(1, top > 0 ? w / top : 0)), height: 4) }
                     .help("\(lines) lines · \(chats) chats")
-                Text("\(lines)").font(NativeFont.mono(11)).foregroundStyle(UIInk.muted).frame(width: 34, alignment: .trailing).accessibilityLabel("\(lines) lines")
-                Glyph("chat", size: 12).foregroundStyle(chats > 0 ? UIInk.muted : UIInk.line)
-                Text("\(chats)").font(NativeFont.mono(11)).foregroundStyle(UIInk.muted).frame(width: 22, alignment: .leading).accessibilityLabel("\(chats) chats")
-                Text(seen.isEmpty ? "-" : seen).font(NativeFont.mono(11)).foregroundStyle(UIInk.faint).frame(width: 74, alignment: .trailing).accessibilityLabel(seen.isEmpty ? "never seen" : "last seen \(seen)")
+                Text("\(lines)").font(NativeFont.mono(11)).foregroundStyle(S2Ink.g2).frame(width: 34, alignment: .trailing).accessibilityLabel("\(lines) lines")
+                Glyph("chat", size: 12).foregroundStyle(chats > 0 ? S2Ink.g2 : S2Ink.line)
+                Text("\(chats)").font(NativeFont.mono(11)).foregroundStyle(S2Ink.g2).frame(width: 22, alignment: .leading).accessibilityLabel("\(chats) chats")
+                Text(seen.isEmpty ? "-" : seen).font(NativeFont.mono(11)).foregroundStyle(S2Ink.disc).frame(width: 74, alignment: .trailing).accessibilityLabel(seen.isEmpty ? "never seen" : "last seen \(seen)")
             }
             Button { m.openEntityInJournal(names: matchNames, fallback: displayName) } label: {
                 HStack(spacing: 4) {
                     Glyph("list", size: 11)
                     Text(jMatch.count > 0 ? "\(jMatch.count)" : "Journal").font(NativeFont.mono(11))
                 }
-                .foregroundStyle(jMatch.count > 0 ? UIInk.ink : UIInk.faint)
+                .foregroundStyle(jMatch.count > 0 ? S2Ink.ink : S2Ink.disc)
                 .padding(.horizontal, 7).frame(height: 22)
-                .background(Capsule().fill(jMatch.count > 0 ? UIInk.soft : .clear))
-                .overlay { Capsule().strokeBorder(UIInk.line, lineWidth: 0.5) }
+                .background(Capsule().fill(S2Ink.well))
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -406,7 +404,7 @@ struct NameRow: View {
                     Glyph("app-window", size: 12)
                     if wide { Text("Workspace").font(NativeFont.text(11)) }
                 }.frame(minWidth: 28, minHeight: 28).contentShape(Rectangle())
-            }.buttonStyle(.plain).foregroundStyle(UIInk.muted)
+            }.buttonStyle(.plain).foregroundStyle(S2Ink.g2)
                 .help("Open Workspace").accessibilityLabel("Open workspace for \(displayName)")
             SwiftUI.Menu {
                 Button("Open Workspace", action: onWorkspace)
@@ -415,13 +413,12 @@ struct NameRow: View {
                 Button("Fix the spelling  ↵") { s.chosen = id; s.editing = id }
                 Button("Merge into another  ⌘M") { s.chosen = id; s.merging = id }
                 Button((hidden ? "Show again" : "Hide") + "  ⌘⌫") { s.hide(id) }
-            } label: { Glyph("edit", size: 13).foregroundStyle(chosen ? UIInk.ink : UIInk.faint).frame(width: 24, height: 24).contentShape(Rectangle()) }
+            } label: { Glyph("edit", size: 13).foregroundStyle(chosen ? S2Ink.ink : S2Ink.disc).frame(width: 24, height: 24).contentShape(Rectangle()) }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("Actions for \(NameRules.display(e))")
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: Native.corner(2)).fill(chosen ? UIInk.pick : .clear))
-        .overlay { if chosen, s.merging != nil { RoundedRectangle(cornerRadius: Native.corner(2)).strokeBorder(UIInk.blue, lineWidth: 1) } }
-        .overlay(alignment: .bottom) { Rectangle().fill(UIInk.line).frame(height: 1).padding(.leading, 42) }
+        .background(S2RowGround(on: chosen, radius: 16, target: chosen && s.merging != nil))
+        .overlay(alignment: .bottom) { Rectangle().fill(S2Ink.line).frame(height: 1).padding(.leading, 42) }
     }
 }
 
