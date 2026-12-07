@@ -24,7 +24,7 @@ struct EntityWorkspaceRulesTests {
     }
 
     static func main() {
-        aliases(); categories(); promises(); links(); tabsAndEmpty(); context()
+        aliases(); categories(); noPromises(); links(); tabsAndEmpty(); context()
         print("entity workspace rules: \(checks) checks, \(failures) failures")
         exit(failures == 0 ? 0 : 1)
     }
@@ -90,7 +90,7 @@ struct EntityWorkspaceRulesTests {
         check(model.calls.first?.duration == 180 && model.calls.first?.points.count == 1, "call summary retained")
         let missingImage = EntityWorkspaceRules.build(entity: person, journal: [row("missing-image", "Hanna", clip: "image")])
         check(missingImage.pictures.count == 1 && missingImage.pictures[0].path.isEmpty, "a missing thumbnail keeps its picture row")
-        check(model.counts == EntityWorkspaceCounts(total: 7, calls: 1, links: 0, pictures: 3, promises: 0), "counts do not double-count pictures in journal total")
+        check(model.counts == EntityWorkspaceCounts(total: 7, calls: 1, links: 0, pictures: 3), "counts do not double-count pictures in journal total")
         let splitName = row("split", "Kvitka", title: "Hanna")
         check(EntityWorkspaceRules.build(entity: EntityWorkspaceRules.identity(["latin": "Hanna Kvitka"]), journal: [splitName]).overview.isEmpty,
               "separate fields cannot manufacture a full-name match")
@@ -105,27 +105,10 @@ struct EntityWorkspaceRulesTests {
         check(EntityWorkspaceRules.build(entity: person, journal: ties).overview.map(\.id) == ["a", "b", "c"], "invalid timestamps sort deterministically")
     }
 
-    static func promises() {
-        let rows: [[String: Any]] = [
-            ["id": "who", "who": "Ганна Квітка", "what": "Review the outline", "t": 100, "due": 200, "done": NSNull()],
-            ["id": "form", "who": "Sample Contact", "phrase": "Send a note for Ганни", "t": 90, "done": false],
-            ["id": "email", "person": "hanna+notes@example.test", "what": "Send the sample file", "t": "80", "due": "240"],
-            ["id": "what", "what": "Hanna: review the sample", "t": 70, "due": Double.nan],
-            ["id": "wrong", "who": "Hannah", "what": "Other work"],
-            ["id": "done", "who": "Hanna", "what": "Finished", "done": 15],
-            ["id": "boolean", "who": "Hanna", "what": "Finished", "done": true],
-            ["id": "closed", "who": "Hanna", "what": "Finished", "status": "closed"],
-            ["id": "empty", "who": "Hanna"], ["who": "Hanna", "what": "Missing ID"],
-            ["id": "who", "who": "Hanna", "what": "Old duplicate", "t": 2],
-            ["id": "app", "app": "Hanna", "what": "Unrelated app name"]
-        ]
-        let found = EntityWorkspaceRules.filterPromises(rows, aliases: person.aliases)
-        check(found.map(\.id) == ["who", "form", "email", "what"], "only matching open promises, newest first, IDs unique")
-        check(found[1].what == "Send a note for Ганни", "phrase fallback")
-        check(found[2].due == 240 && found[2].when == 80, "numeric string timestamps")
-        check(found[3].due == nil, "invalid due date is absent")
-        check(EntityWorkspaceRules.filterPromises(rows, aliases: []).isEmpty, "no identity does not return all promises")
-        check(EntityWorkspaceRules.build(entity: person, journal: [], promises: rows).counts.promises == 4, "promise summary count")
+    /// The to-do list was cut (owner, 7 December 2026, Soft 2 step 17): no Promises tab, nothing counts or shows promises.
+    static func noPromises() {
+        check(EntityWorkspaceTab.allCases.map(\.label) == ["Overview", "Links & Files", "Calls", "Pictures"], "no Promises tab")
+        check(!EntityWorkspaceTab.allCases.contains { $0.rawValue == "promises" }, "no promises case")
     }
 
     /// A link given from outside the journal (the `remoteLinks` input), made up.
@@ -174,17 +157,15 @@ struct EntityWorkspaceRulesTests {
         check(EntityWorkspaceRules.build(entity: EntityWorkspaceIdentity(), journal: [], remoteLinks: model.links).counts.total == 0
               && EntityWorkspaceRules.build(entity: EntityWorkspaceIdentity(), journal: [], remoteLinks: model.links).links.isEmpty,
               "no identity never exposes unrelated source results")
-        model.promises = [EntityPromise(id: "one", what: "Sample task", who: "Hanna", app: "", when: 100, due: nil)]
         for tab in EntityWorkspaceTab.allCases {
             let content = model.content(for: tab)
-            let total = content.journal.count + content.links.count + content.pictures.count + content.promises.count
+            let total = content.journal.count + content.links.count + content.pictures.count
             check(total == model.counts.count(tab), "\(tab.rawValue) count describes its visible content")
             switch tab {
             case .overview: check(content.journal == model.overview, "overview filtered content")
             case .calls: check(content.journal == model.calls, "calls filtered content")
             case .links: check(content.links == model.links, "links filtered content")
             case .pictures: check(content.pictures == model.pictures, "pictures filtered content")
-            case .promises: check(content.promises == model.promises, "promises filtered content")
             }
         }
     }

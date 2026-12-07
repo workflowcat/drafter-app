@@ -85,6 +85,9 @@ Open it from the menu bar pen.
 - **Search** from the field at the top; ⌘K opens the command field, which looks up a ;snippet by its key. Actions are
   gone (owner, 7 December 2026): no Ask Drafter model call, no calendar, reminder or free-time rows, no action chips at
   the caret and no Add to calendar or Remind on a found date; files they wrote before stay untouched.
+- **Promises are gone** (owner, 7 December 2026): sent lines are no longer read for promises, and the Open Promises
+  list, a name's Promises tab and the pre-meeting brief before a call are gone; `data/promises.json` stays on disk,
+  unread. A call's own summary and to-dos stay.
 - **Recordings:** each call or note with its transcript, chapters, speakers and notes.
 - **Dictionary** (⇧⌘D): words Drafter should know. It helps typing and dictation.
 - **Shortcuts** (⌘J): your snippets (`;mail` and so on).

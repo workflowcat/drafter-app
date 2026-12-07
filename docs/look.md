@@ -353,3 +353,8 @@ every removed control (`removed`), and `tests/key_map.swift` (`cuts`) keeps them
   `/free`, `/act` and the 1 s poll), Add to calendar and Remind on a date the found-thing reader saw, and ⌘Z in the old
   command panel. The ⌘K field stays with its one plain row: a ;snippet looked up by its exact key, inserted or copied,
   no model. Kept and asked: speaking over a selection (the cloud voice rewrite), which belongs to the `rewrite` switch.
+- To-dos (promises): the engine no longer reads sent lines for promises (engine/promises.py and its `/promises`,
+  `/promises/done`, `/promises/drop` routes), the Open Promises list on the Shortcuts page, a name's Promises tab in its
+  workspace (Share notes keeps role, facts and links), the today thread's open promises and their 30 s poll, and the
+  pre-meeting "5-second brief" on a call, which showed open promises only. `data/promises.json` stays on disk, unread.
+  A call's summary and its to-dos belong to the AI summaries, which stay.

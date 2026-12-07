@@ -34,49 +34,8 @@ final class RecordWords: ObservableObject { @Published var text = "" }
 final class RecordNotes: ObservableObject {
     @Published var text = "" { didSet { if text != oldValue { RecordLive.shared.notesChanged() } } }
 }
-/// Pre-meeting "5-second brief" (Wave 8B), isolated in its own model so async /promises updates,
-/// collapse/expand, and the 120 s / live-outline auto-collapse never rebuild the rest of RecordView.
-final class RecordBrief: ObservableObject {
-    @Published var brief = PreMeetingBrief()
-    @Published var isCall = false
-    @Published var autoExpired = false
-    @Published var hasLiveOutline = false
-    @Published var dismissed = false
-    @Published var userOverride: Bool? = nil   // nil = automatic, true = user expanded, false = user collapsed
-
-    var visibility: PreMeetingBriefRules.BriefVisibility {
-        PreMeetingBriefRules.visibility(
-            isCall: isCall,
-            secondsRecorded: autoExpired ? PreMeetingBriefRules.autoHideAfterSeconds : 0,
-            hasLiveOutline: hasLiveOutline,
-            dismissed: dismissed,
-            brief: brief,
-            userOverride: userOverride
-        )
-    }
-
-    func reset(isCall c: Bool) {
-        if brief != PreMeetingBrief() { brief = PreMeetingBrief() }
-        if isCall != c { isCall = c }
-        if autoExpired { autoExpired = false }
-        if hasLiveOutline { hasLiveOutline = false }
-        if dismissed { dismissed = false }
-        if userOverride != nil { userOverride = nil }
-    }
-
-    /// Syncs call/time/outline flags once a second from RecordLive.update; publishes only on boundary flips.
-    func sync(isCall c: Bool, seconds s: Int, hasLiveOutline outlined: Bool) {
-        if isCall != c { isCall = c }
-        let expired = s >= PreMeetingBriefRules.autoHideAfterSeconds
-        if autoExpired != expired { autoExpired = expired }
-        if hasLiveOutline != outlined { hasLiveOutline = outlined }
-    }
-
-    func expand() { userOverride = true }
-    func collapse() { userOverride = false }
-    func dismiss() { dismissed = true }
-}
-
+// The pre-meeting "5-second brief" (its model, card and rules) showed open promises only; it left with the to-do list
+// (owner, 7 December 2026, approved 8 December; Soft 2 step 17).
 final class RecordLive: ObservableObject {
     static let shared = RecordLive()
     enum Pane: Hashable { case notes, words }
@@ -111,7 +70,6 @@ final class RecordLive: ObservableObject {
     @Published var pane = Pane.notes
     @Published var stopArmed = false
     let mine = RecordNotes()
-    let brief = RecordBrief()
     var notes: String { get { mine.text } set { mine.text = newValue } }
     func notesChanged() { saveSoon() }
     @Published var pinned = UserDefaults.standard.bool(forKey: "record.pinned") {
@@ -120,7 +78,6 @@ final class RecordLive: ObservableObject {
     private(set) var dir: URL?
     var preview = false
     private var saveGen = 0
-    private var briefGen = 0
     static let notesFile = "my-notes.md"
 
     /// A long note or call began (TalkRecord.startRecordingBar).
@@ -129,14 +86,9 @@ final class RecordLive: ObservableObject {
         seconds = 0; paused = false; title = !eventTitle.isEmpty ? eventTitle : (c ? "Call" : "Note"); outline = []; words = ""; me = 0; them = 0; warning = nil
         peakMe = 0; peakThem = 0; hasThem = false; wordsAt = .distantPast
         pane = .notes; stopArmed = false; notes = ""
-        briefGen += 1; let gen = briefGen
-        brief.reset(isCall: c)
         RecordNotch.shared.show()
         RecordWindow.shared.open(activate: false)
         log("record window: opened for a \(c ? "call" : "long note")")
-        if c && !preview {
-            fetchPreMeetingBrief(gen: gen, participants: participants, eventTitle: eventTitle)
-        }
     }
 
     /// Each second, from Pill.recording.
@@ -151,7 +103,6 @@ final class RecordLive: ObservableObject {
         if name != title { title = name }
         if o != outline { outline = o }
         if w != warning { warning = w }
-        brief.sync(isCall: c, seconds: s, hasLiveOutline: !o.isEmpty)
         RecordNotch.shared.update()
     }
 
@@ -219,8 +170,6 @@ final class RecordLive: ObservableObject {
     func stopped() {
         guard active else { return }
         active = false
-        briefGen += 1
-        brief.reset(isCall: false)
         meterTimer?.invalidate(); meterTimer = nil
         saveNow()
         RecordNotch.shared.hide()
@@ -234,20 +183,6 @@ final class RecordLive: ObservableObject {
             let doc = CallDoc.load(d, notes: CallDoc.notesIndex(Home.data.appendingPathComponent("notes")))
             AppWindow.shared.model.openDoc(doc)
             AppWindow.shared.model.loadDocs()
-        }
-    }
-
-    private func fetchPreMeetingBrief(gen: Int, participants: [String], eventTitle: String) {
-        let query = PreMeetingBriefRules.queryText(eventTitle: eventTitle, participants: participants)
-        guard !query.isEmpty else { return }
-        Engine.shared.get("/promises", timeout: 4) { [weak self] j in
-            let rows = j?["promises"] as? [[String: Any]]
-            let parsed = PreMeetingBriefRules.parsePrepResponse(nil, promises: rows, participants: participants)
-            guard !parsed.isEmpty else { return }
-            DispatchQueue.main.async {
-                guard let self, self.active, self.call, self.briefGen == gen else { return }
-                self.brief.brief = parsed
-            }
         }
     }
 
@@ -321,7 +256,7 @@ final class RecordWindow: NSObject, NSWindowDelegate {
 
 /// Soft 2 (build step 13, boards S2Recorder and S2CallStudio): the notch's lid hangs inside the window's top with the
 /// character, the state word, the title and the clock, its bottom edge swelling with both sides' level; under it the
-/// level bars and the pin, the brief and the live outline where main shows them, "Heard so far", "My notes" on a host
+/// level bars and the pin, the live outline where main shows it (the brief left with the to-do list, step 17), "Heard so far", "My notes" on a host
 /// card, and the foot with "Closing this window never stops it.", Pause and Stop. Every control, word and action is
 /// main's; none is larger than main's (RecordPreview's target check).
 struct RecordView: View {
@@ -336,7 +271,6 @@ struct RecordView: View {
             RecordLidBlock(m: m)
             header
                 .padding(.horizontal, 18).padding(.top, 2).padding(.bottom, 6)
-            RecordBriefCard(b: m.brief)
             // the switch shows once there are notes to switch to; until then the live words (18 November 2026: an
             // empty Notes tab that "doesn't really work")
             if !m.outline.isEmpty {
@@ -608,114 +542,6 @@ final class RecordLidView: NSView {
     override func draw(_ dirty: NSRect) { Self.draws += 1;
         guard let cg = NSGraphicsContext.current?.cgContext else { return }
         S2Notch.fill(cg, path())
-    }
-}
-
-/// Pre-meeting "5-second brief" card (Wave 8B), drawn independently of meters, clock, words and notes. Restyled only:
-/// its "open promises" are to-dos, whether they stay is the owner's (hand-over 9.9, step 17). Every button keeps main's
-/// frame (Show brief 22 high, the x 18 and 20, the chevron 20).
-struct RecordBriefCard: View {
-    @ObservedObject var b: RecordBrief
-    @State private var toggleHover = false
-    @State private var dismissHover = false
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        let p = S2Palette(scheme)
-        switch b.visibility {
-        case .hidden:
-            EmptyView()
-        case .collapsed:
-            HStack(spacing: 6) {
-                Button { b.expand() } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
-                        Text("Show brief").font(Soft2.font(S2Type(size: 11, line: 14, weight: 700)))
-                    }
-                    .foregroundStyle(p[toggleHover ? .ink : .g1])
-                    .padding(.horizontal, 9)
-                    .frame(height: 22)
-                    .background(Capsule().fill(p[toggleHover ? .host2 : .well]))
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .onHover { toggleHover = $0 }
-                .help("Show pre-meeting brief")
-                .accessibilityLabel("Show pre-meeting brief")
-
-                Button { b.dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(p[dismissHover ? .ink : .g2])
-                        .frame(width: 18, height: 18)
-                        .background(Circle().fill(p[dismissHover ? .well : .paper]))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .onHover { dismissHover = $0 }
-                .help("Dismiss brief")
-                .accessibilityLabel("Dismiss pre-meeting brief")
-
-                Spacer()
-            }
-            .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 2)
-        case .expanded:
-            let items = PreMeetingBriefRules.displayItems(for: b.brief)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .center, spacing: 6) {
-                    Image(systemName: "calendar").font(.system(size: 11, weight: .semibold)).foregroundStyle(p[.g1])
-                    Text(PreMeetingBriefRules.headerTitle(for: b.brief))
-                        .s2Type(.label).foregroundStyle(p[.g2])
-                        .lineLimit(1).truncationMode(.tail)
-                    Spacer(minLength: 4)
-                    Button { b.collapse() } label: {
-                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(p[toggleHover ? .ink : .g2])
-                            .frame(width: 20, height: 20)
-                            .background(Circle().fill(p[toggleHover ? .well : .host]))
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .onHover { toggleHover = $0 }
-                    .help("Collapse brief")
-                    .accessibilityLabel("Collapse pre-meeting brief")
-
-                    Button { b.dismiss() } label: {
-                        Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(p[dismissHover ? .ink : .g2])
-                            .frame(width: 20, height: 20)
-                            .background(Circle().fill(p[dismissHover ? .well : .host]))
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .onHover { dismissHover = $0 }
-                    .help("Dismiss brief")
-                    .accessibilityLabel("Dismiss pre-meeting brief")
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                        HStack(alignment: .top, spacing: 8) {
-                            if item.kind == .promise {
-                                RoundedRectangle(cornerRadius: 3).strokeBorder(p[.g1], lineWidth: 1.3)
-                                    .frame(width: 10, height: 10).padding(.top, 4).accessibilityHidden(true)
-                            } else {
-                                Circle().fill(p[item.isPrimary ? .g1 : .g2]).frame(width: 5, height: 5)
-                                    .padding(.top, 7).accessibilityHidden(true)
-                            }
-                            Text(item.text)
-                                .font(Soft2.font(S2Type(size: 13, line: 18, weight: item.kind == .promise ? 600 : 500)))
-                                .foregroundStyle(p[item.isPrimary ? .ink : .g1])
-                                .lineLimit(2)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-            }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(p[.host]))
-            .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 4)
-        }
     }
 }
 
@@ -1169,7 +995,6 @@ enum RecordPreview {
         m.words = "So the strip should stay small at the top. The window keeps the notes, and you can still type your own beside them. Closing it never stops the call."
         m.me = 0.62; m.them = 0.41; m.notes = "Ask about the pin\nSend the render"
         m.paused = false; m.pinned = false; m.stopArmed = false; m.warning = nil
-        m.brief.reset(isCall: true)
         func shot(_ name: String) throws {
             let host = NSHostingView(rootView: RecordView(m: m).environment(\.colorScheme, dark ? .dark : .light))
             host.appearance = appearance
@@ -1190,22 +1015,8 @@ enum RecordPreview {
         if windowOnly { try shot("record-window") }
         m.pane = .words; m.warning = "Not hearing the other side yet"; m.paused = false; try shot("record-transcript")
         m.warning = nil; m.paused = true; m.pane = .notes; m.pinned = true; m.stopArmed = true; try shot("record-paused")
-        // synthetic pre-meeting brief (early in the call, before live outline notes arrive)
         m.paused = false; m.pinned = false; m.stopArmed = false; m.warning = nil
         m.seconds = 24; m.outline = []; m.pane = .words; m.title = "Weekly sync"
-        m.brief.reset(isCall: true)
-        m.brief.brief = PreMeetingBrief(
-            participants: ["Mila Synthetic", "Sava"],
-            lines: [
-                "Mila Synthetic — Product Lead · Atlas · last met 18 Nov",
-                "Last call: agreed on two-column layout for onboarding",
-                "Sava — Engineering · reviewing release checklist"
-            ],
-            promises: ["Send updated rollout timeline · Mila Synthetic"],
-            recentTopics: ["Atlas onboarding layout"]
-        )
-        try shot("record-brief")
-        m.brief.reset(isCall: false)
         if windowOnly {
             // a long note (no other side, no outline): the lid loud, then quiet; and a call with nothing heard yet
             m.call = false; m.title = "Site walk, made-up"; m.seconds = 768; m.outline = []; m.pane = .words
@@ -1299,8 +1110,8 @@ enum RecordPreview {
             Text("Notes").tag(RecordLive.Pane.notes); Text("Transcript").tag(RecordLive.Pane.words)
         }.pickerStyle(.segmented).labelsHidden())
         compare("Notes | Transcript", size(RecordPaneSwitch(pane: binding)), mainSwitch)
-        // the pin and the brief's buttons keep main's frames (26, 22 high, 18, 20, 20): fixed in the code, listed here
-        seen.append("pin 26x26, Show brief 22 high, its x 18x18, collapse and x 20x20: main's frames")
+        // the pin keeps main's frame (26): fixed in the code, listed here; the brief's buttons left with it (step 17)
+        seen.append("pin 26x26: main's frame")
         m.paused = keep.0; m.stopArmed = keep.1; m.pane = keep.2
         print("record targets: " + seen.joined(separator: "; "))
         if !bigger.isEmpty { throw NSError(domain: "Preview", code: 4, userInfo: [NSLocalizedDescriptionKey: "record window controls larger than main's: \(bigger)"]) }

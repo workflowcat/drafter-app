@@ -76,13 +76,6 @@ class WhoHint(unittest.TestCase):
             self.assertEqual(w.hint({}), "")
             self.assertEqual(w.stats["asked"], 2)
 
-    def test_display_of_old_promise_rows(self):
-        with tempfile.TemporaryDirectory() as d:
-            w = whom.Who(names_file(d))
-            self.assertEqual(w.display("p1"), "Мирослава Квітка")
-            self.assertEqual(w.display("p3"), "")      # private
-            self.assertEqual(w.display(None), "")
-
 
 class SmartFields(unittest.TestCase):
     """Smart snippet fields (Who.fields): the name on their last line on screen, else gaps."""

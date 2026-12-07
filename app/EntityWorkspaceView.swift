@@ -10,19 +10,16 @@ struct EntityWorkspaceSelection: Identifiable {
 private final class EntityWorkspaceStore: ObservableObject {
     @Published private(set) var model = EntityWorkspaceModel()
     @Published private(set) var building = false
-    @Published private(set) var loadingPromises = false
     @Published private(set) var loadingContext = false
     @Published private(set) var context = ""
     @Published private(set) var shareSummary = ""
     @Published private(set) var contextError = ""
-    @Published private(set) var promisesError = ""
     @Published private(set) var level = EntityContextLevel.name
     private var entity = EntityWorkspaceIdentity()
     private var preview = false
     private var active = false
     private var lifetime = UUID()
     private var contextToken = UUID()
-    private var promisesToken = UUID()
     private var buildToken = UUID()
     private var debounceWork: DispatchWorkItem?
     private var work: DispatchWorkItem?
@@ -37,18 +34,18 @@ private final class EntityWorkspaceStore: ObservableObject {
         rebuild(rows)
         loadShareContext()
         loadContext(.name)
-        loadPromises()
+        // the name's open promises (GET /promises) left with the to-do list (owner, 7 December 2026, step 17)
     }
 
     func stop() {
         active = false
         lifetime = UUID()
-        contextToken = UUID(); promisesToken = UUID(); buildToken = UUID()
+        contextToken = UUID(); buildToken = UUID()
         debounceWork?.cancel(); debounceWork = nil
         work?.cancel(); work = nil
         // Engine.get has no cancellation handle. Invalidating these tokens discards every late callback.
-        loadingContext = false; loadingPromises = false; building = false
-        context = ""; shareSummary = ""; promises = []
+        loadingContext = false; building = false
+        context = ""; shareSummary = ""
         model = EntityWorkspaceModel(); local = EntityWorkspaceModel()
     }
 
@@ -84,12 +81,9 @@ private final class EntityWorkspaceStore: ObservableObject {
         }
     }
 
-    private var promises: [EntityPromise] = []
-
     private func combine() {
         var combined = local
         combined.links = LinksRules.merge(local: local.links, remote: [])
-        combined.promises = promises
         model = combined
     }
 
@@ -123,27 +117,6 @@ private final class EntityWorkspaceStore: ObservableObject {
             guard let self, self.active, self.lifetime == life, let response else { return }
             self.shareSummary = ([response["who"] as? String ?? ""] + (response["facts"] as? [[String: Any]] ?? [])
                 .compactMap { $0["text"] as? String }).filter { !$0.isEmpty }.joined(separator: "\n")
-        }
-    }
-
-    func loadPromises() {
-        guard active else { return }
-        promisesToken = UUID()
-        let token = promisesToken, life = lifetime
-        promises = []; promisesError = ""; loadingPromises = false; combine()
-        guard !entity.aliases.isEmpty else { return }
-        if preview {
-            promises = EntityWorkspaceRules.filterPromises([["id": "sample-promise", "who": entity.display,
-                "what": "Review the sample outline", "t": 1_800_000_000, "due": 1_800_086_400]], aliases: entity.aliases)
-            combine(); return
-        }
-        loadingPromises = true
-        Engine.shared.get("/promises") { [weak self] response in
-            guard let self, self.active, self.lifetime == life, self.promisesToken == token else { return }
-            self.loadingPromises = false
-            guard let rows = response?["promises"] as? [[String: Any]] else { self.promisesError = "Could not load promises."; return }
-            self.promises = EntityWorkspaceRules.filterPromises(rows, aliases: self.entity.aliases)
-            self.combine()
         }
     }
 
@@ -235,9 +208,8 @@ struct EntityWorkspaceView: View {
                 Spacer(minLength: 8)
                 Button("Share notes") {
                     copy(ShareBriefRules.formatShareBrief(title: entity.display, subtitle: entity.kind,
-                        summary: s.shareSummary, todos: s.model.promises.map(\.what),
-                        links: s.model.links.map(\.url)))
-                }.controlSize(.small).help("Copy role, facts, open items and links")
+                        summary: s.shareSummary, links: s.model.links.map(\.url)))
+                }.controlSize(.small).help("Copy role, facts and links")
                 Button("Open in Journal") {
                     dismiss()
                     m.openEntityInJournal(names: entity.names + entity.emails, fallback: entity.display)
@@ -344,24 +316,7 @@ struct EntityWorkspaceView: View {
                     }.buttonStyle(.plain).help("Open picture in Journal").accessibilityLabel("Open \(picture.title) in Journal")
                 }
             }
-        case .promises:
-            if s.loadingPromises { status("Loading promises…") }
-            if !s.promisesError.isEmpty { retry(s.promisesError, action: s.loadPromises) }
-            if content.isEmpty, !s.loadingPromises, s.promisesError.isEmpty { status("No open promises for this name.") }
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(content.promises) { promise in
-                    HStack(alignment: .top, spacing: 10) {
-                        Glyph("check", size: 14).foregroundStyle(S2Ink.g2)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(promise.what).font(NativeFont.text(14)).textSelection(.enabled)
-                            Text([promise.who, promise.app].filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(NativeFont.text(12)).foregroundStyle(S2Ink.g2)
-                        }
-                        Spacer()
-                        if let due = promise.due { Text(date(due)).font(NativeFont.mono(11)).foregroundStyle(S2Ink.g2) }
-                    }.padding(.vertical, 12)
-                }
-            }
+        // the Promises tab left with the to-do list (owner, 7 December 2026, step 17)
         }
     }
 

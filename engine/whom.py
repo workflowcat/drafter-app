@@ -5,8 +5,7 @@ The keyboard hint for the Claude helpers (pause, word-end early ask, proofread, 
 their message: the app sends the current macOS input source's language (`kb`: "uk", "en", ...). It says which language
 the user's next words likely are in; the user's mixed messages stay mixed.
 
-Smart snippet fields: the name on their last line on screen ("Олег: ..."), local only. Names in the names reference
-(data/names.json) give a promise row's display name.
+Smart snippet fields: the name on their last line on screen ("Олег: ..."), local only.
 
 Never: an entry that is hidden, marked private, or from a private scope (names.py and know.py leave those out; this
 file checks again). The hint goes only where the caller already sends to Claude, under the same switches.
@@ -55,8 +54,6 @@ def private(e):
 
 def labels(e): return [x for x in [e.get("uk"), e.get("latin")] + list(e.get("short") or []) if x]
 
-
-def display(e): return e.get("uk") or e.get("latin") or ""
 
 
 class Names:
@@ -131,11 +128,6 @@ class Who:
         n = screen_name(context)
         if n: out["name"], out["first name"] = n, n.split()[0]
         return out
-
-    def display(self, pid):
-        """A names id -> its display name ("" when unknown or private)."""
-        e = self.names.reload().by_id.get(pid) if pid else None
-        return display(e) if e is not None and not private(e) else ""
 
     def hint(self, req, task="type"):
         """The keyboard line for a Claude message; '' when there is none."""

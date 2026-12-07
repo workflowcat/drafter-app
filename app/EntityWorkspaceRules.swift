@@ -50,24 +50,14 @@ struct EntityJournalInput: Identifiable, Equatable {
     }
 }
 
-struct EntityPromise: Identifiable, Equatable {
-    let id: String
-    let what: String
-    let who: String
-    let app: String
-    let when: Double
-    let due: Double?
-}
-
 enum EntityWorkspaceTab: String, CaseIterable {
-    case overview, links, calls, pictures, promises
+    case overview, links, calls, pictures   // promises left with the to-do list (owner, 7 December 2026, step 17)
     var label: String {
         switch self {
         case .overview: return "Overview"
         case .links: return "Links & Files"
         case .calls: return "Calls"
         case .pictures: return "Pictures"
-        case .promises: return "Promises"
         }
     }
     var glyph: String {
@@ -76,7 +66,6 @@ enum EntityWorkspaceTab: String, CaseIterable {
         case .links: return "link"
         case .calls: return "phone"
         case .pictures: return "image"
-        case .promises: return "check"
         }
     }
 }
@@ -98,14 +87,12 @@ struct EntityWorkspaceCounts: Equatable {
     var calls = 0
     var links = 0
     var pictures = 0
-    var promises = 0
     func count(_ tab: EntityWorkspaceTab) -> Int {
         switch tab {
         case .overview: return total
         case .links: return links
         case .calls: return calls
         case .pictures: return pictures
-        case .promises: return promises
         }
     }
 }
@@ -114,8 +101,7 @@ struct EntityWorkspaceContent: Equatable {
     var journal: [EntityJournalInput] = []
     var links: [LinkItem] = []
     var pictures: [EntityPicture] = []
-    var promises: [EntityPromise] = []
-    var isEmpty: Bool { journal.isEmpty && links.isEmpty && pictures.isEmpty && promises.isEmpty }
+    var isEmpty: Bool { journal.isEmpty && links.isEmpty && pictures.isEmpty }
 }
 
 struct EntityWorkspaceModel: Equatable {
@@ -125,10 +111,9 @@ struct EntityWorkspaceModel: Equatable {
     var clips: [EntityJournalInput] = []
     var pictures: [EntityPicture] = []
     var links: [LinkItem] = []
-    var promises: [EntityPromise] = []
     var counts: EntityWorkspaceCounts {
         EntityWorkspaceCounts(total: overview.count, calls: calls.count, links: links.count,
-                              pictures: pictures.count, promises: promises.count)
+                              pictures: pictures.count)
     }
     func content(for tab: EntityWorkspaceTab) -> EntityWorkspaceContent {
         switch tab {
@@ -136,7 +121,6 @@ struct EntityWorkspaceModel: Equatable {
         case .links: return EntityWorkspaceContent(links: links)
         case .calls: return EntityWorkspaceContent(journal: calls)
         case .pictures: return EntityWorkspaceContent(pictures: pictures)
-        case .promises: return EntityWorkspaceContent(promises: promises)
         }
     }
 }
@@ -182,7 +166,7 @@ enum EntityWorkspaceRules {
     static func matches(_ text: String, aliases: [String]) -> Bool { Matcher(aliases).matches([text]) }
 
     static func build(entity: EntityWorkspaceIdentity, journal: [EntityJournalInput],
-                      promises: [[String: Any]] = [], remoteLinks: [LinkItem] = []) -> EntityWorkspaceModel {
+                      remoteLinks: [LinkItem] = []) -> EntityWorkspaceModel {
         guard !entity.aliases.isEmpty else { return EntityWorkspaceModel() }
         let matcher = Matcher(entity.aliases)
         var seen = Set<String>()
@@ -217,28 +201,7 @@ enum EntityWorkspaceRules {
             }
         }
         model.links = LinksRules.merge(local: LinksRules.extract(from: links), remote: remoteLinks)
-        model.promises = filterPromises(promises, aliases: entity.aliases)
         return model
-    }
-
-    static func filterPromises(_ rows: [[String: Any]], aliases: [String]) -> [EntityPromise] {
-        let matcher = Matcher(aliases)
-        var seen = Set<String>()
-        return rows.compactMap { row -> EntityPromise? in
-            func string(_ key: String) -> String { trim(row[key] as? String ?? "") }
-            // The endpoint uses null for open and a completion timestamp for done.
-            let completed = ((row["done"] as? NSNumber)?.doubleValue ?? 0) != 0
-            let state = string("status").lowercased()
-            guard !completed, !["done", "closed", "dropped"].contains(state),
-                  !string("id").isEmpty,
-                  matcher.matches([string("who"), string("person"), string("what"), string("phrase")]) else { return nil }
-            let what = string("what").isEmpty ? string("phrase") : string("what")
-            guard !what.isEmpty else { return nil }
-            let due = number(row["due"])
-            return EntityPromise(id: string("id"), what: what, who: string("who"), app: string("app"),
-                                 when: stamp(number(row["t"]) ?? 0), due: due.flatMap { $0.isFinite && $0 > 0 ? $0 : nil })
-        }.sorted { $0.when == $1.when ? $0.id < $1.id : $0.when > $1.when }
-            .filter { seen.insert($0.id).inserted }
     }
 
     /// Preserve the full pack's paragraphs; collapse the one-line pack only. Never invent missing context.

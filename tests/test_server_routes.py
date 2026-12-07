@@ -32,7 +32,7 @@ class ServerRoutes(unittest.TestCase):
                          run=self.runner, ask=self.ask, model=self.model, builder=self.builder,
                          request_seq=lambda: self.order.append("cancel") or 7,
                          complete=self.complete,
-                         actions=self.actions, notes=self.notes, claude_on=Mock(return_value=False), TYPED=[0], promise_typed=Mock(), claude_type=self.claude,
+                         actions=self.actions, notes=self.notes, claude_on=Mock(return_value=False), TYPED=[0], claude_type=self.claude,
                          threading=types.SimpleNamespace(Timer=self.timer),
                          parts=lambda r: (r.get('before') or '', r.get('app', ''), r.get('title', ''), r.get('context') or '', ' · '),
                          dictionary=types.SimpleNamespace(add=Mock(return_value={'text': 'Synthetic'})),

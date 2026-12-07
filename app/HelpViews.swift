@@ -247,8 +247,7 @@ struct ShortcutsView: View {
                     }
                 }
 
-                // 2. Open Promises
-                PromisesSection(preview: m.preview)
+                // 2. Open Promises left with the to-do list (owner, 7 December 2026, step 17)
 
                 // 3. Custom Replacements
                 S2PagePane {

@@ -11,7 +11,8 @@
 # PageSectionHead; their sizes are measured by PREVIEW_ONLY=main). Named rulings (`ruled`): the open row's Copy is the
 # main button with Insert beside it (owner, 7 December 2026: the order only; the buttons, their sizes and keys are
 # main's). Removed by a ruling (`removed`, owner, 7 December 2026, Soft 2 step 17): controls of the cut features
-# (Rework, Pin, Actions, to-dos, AI summaries), each named, dropped from main's side only. Any other difference fails.
+# (Rework, Pin, Actions, to-dos; AI summaries stay, owner, 8 December 2026), each named, dropped from main's side only
+# (a ruling may name the lines that stand in their place here). Any other difference fails.
 # Usage: zsh tests/window_controls_vs_main.sh
 set -e
 root=${0:A:h:h}
@@ -76,16 +77,85 @@ removed = {
                    r'\.buttonStyle\(\.bordered\)\.help\(it\.pinned \? "Take it off the top of the Quick panel" : "Keep it on top of the Quick panel"\)',
                    r'\}'],
                   "the open row's Pin or Unpin button, ⌘P (owner, 7 December 2026: Pin cut, step 17)"),
+    'promisesLoad': ([
+              ([r'@Published private\(set\) var loadingPromises = false'],
+               []),
+              ([r'@Published private\(set\) var promisesError = ""'],
+               []),
+              ([r'private var promisesToken = UUID\(\)'],
+               []),
+              ([r'loadPromises\(\)'],
+               []),
+              ([r'contextToken = UUID\(\); promisesToken = UUID\(\); buildToken = UUID\(\)'],
+               ['contextToken = UUID(); buildToken = UUID()']),
+              ([r'loadingContext = false; loadingPromises = false; building = false',
+                r'context = ""; shareSummary = ""; promises = \[\]'],
+               ['loadingContext = false; building = false', 'context = ""; shareSummary = ""']),
+              ([r'private var promises: \[EntityPromise\] = \[\]'],
+               []),
+              ([r'combined\.promises = promises'],
+               []),
+              ([r'func loadPromises\(\) \{',
+                r'guard active else \{ return \}',
+                r'promisesToken = UUID\(\)',
+                r'let token = promisesToken, life = lifetime',
+                r'promises = \[\]; promisesError = ""; loadingPromises = false; combine\(\)',
+                r'guard !entity\.aliases\.isEmpty else \{ return \}',
+                r'if preview \{',
+                r'promises = EntityWorkspaceRules\.filterPromises\(\[\["id": "sample\-promise", "who": entity\.display,',
+                r'"what": "Review the sample outline", "t": 1_800_000_000, "due": 1_800_086_400\]\], aliases: entity\.aliases\)',
+                r'combine\(\); return',
+                r'\}',
+                r'loadingPromises = true',
+                r'Engine\.shared\.get\("/promises"\) \{ \[weak self\] response in',
+                r'guard let self, self\.active, self\.lifetime == life, self\.promisesToken == token else \{ return \}',
+                r'self\.loadingPromises = false',
+                r'guard let rows = response\?\["promises"\] as\? \[\[String: Any\]\] else \{ self\.promisesError = "Could not load promises\."; return \}',
+                r'self\.promises = EntityWorkspaceRules\.filterPromises\(rows, aliases: self\.entity\.aliases\)',
+                r'self\.combine\(\)',
+                r'\}',
+                r'\}'],
+               [])],
+                     "the person's workspace: loading the name's open promises (GET /promises), its state and Retry (owner, 7 December 2026: to-dos cut, step 17)"),
+    'shareTodos': ([
+              ([r'summary: s\.shareSummary, todos: s\.model\.promises\.map\(\\\.what\),',
+                r'links: s\.model\.links\.map\(\\\.url\)\)\)',
+                r'\}\.controlSize\(\.small\)\.help\("Copy role, facts, open items and links"\)'],
+               ['summary: s.shareSummary, links: s.model.links.map(\.url)))', '}.controlSize(.small).help("Copy role, facts and links")'])],
+                   "the workspace's Share notes: no open items from promises, its help says so (owner, 7 December 2026: to-dos cut, step 17)"),
+    'promisesTab': ([
+              ([r'case \.promises:',
+                r'if s\.loadingPromises \{ status\("Loading promises…"\) \}',
+                r'if !s\.promisesError\.isEmpty \{ retry\(s\.promisesError, action: s\.loadPromises\) \}',
+                r'if content\.isEmpty, !s\.loadingPromises, s\.promisesError\.isEmpty \{ status\("No open promises for this name\."\) \}',
+                r'LazyVStack\(alignment: \.leading, spacing: 0\) \{',
+                r'ForEach\(content\.promises\) \{ promise in',
+                r'HStack\(alignment: \.top, spacing: 10\) \{',
+                r'Glyph\("check", size: 14\)\.foregroundStyle\(C\)',
+                r'VStack\(alignment: \.leading, spacing: 4\) \{',
+                r'Text\(promise\.what\)\.font\(NativeFont\.text\(14\)\)\.textSelection\(\.enabled\)',
+                r'Text\(\[promise\.who, promise\.app\]\.filter \{ !\$0\.isEmpty \}\.joined\(separator: " · "\)\)',
+                r'\.font\(NativeFont\.text\(12\)\)\.foregroundStyle\(C\)',
+                r'\}',
+                r'Spacer\(\)',
+                r'if let due = promise\.due \{ Text\(date\(due\)\)\.font\(NativeFont\.mono\(11\)\)\.foregroundStyle\(C\) \}',
+                r'\}\.padding\(\.vertical, 12\)',
+                r'\}',
+                r'\}',
+                r'\}'],
+               ['}'])],
+                    "the workspace's Promises tab: Loading, Retry, the list (owner, 7 December 2026: to-dos cut, step 17)"),
 }
 import os
-def unrule(lines):
-    for key, (pats, _) in removed.items():
+def unrule(lines):   # a ruling is one run of main's lines, or a list of (run, the lines here put in its place)
+    for key, (spec, _) in removed.items():
         if key not in want: continue
-        for i in range(len(lines) - len(pats) + 1):
-            if all(re.fullmatch(p, lines[i + k]) for k, p in enumerate(pats)):
-                del lines[i:i + len(pats)]; break
-        else:
-            sys.exit('ruling ' + key + ' finds nothing in main')
+        for pats, here in (spec if spec and isinstance(spec[0], tuple) else [(spec, [])]):
+            for i in range(len(lines) - len(pats) + 1):
+                if all(re.fullmatch(p, lines[i + k]) for k, p in enumerate(pats)):
+                    lines[i:i + len(pats)] = here; break
+            else:
+                sys.exit('ruling ' + key + ' finds nothing in main')
     return lines
 side = os.environ.get('SIDE', '')
 want = set(os.environ.get('RULES', '').split())
@@ -133,7 +203,7 @@ pages=(
   "app/Names.swift *"
   "app/NamesTidyView.swift *"
   "app/TopicTidyView.swift *"
-  "app/EntityWorkspaceView.swift *"
+  "app/EntityWorkspaceView.swift * @promisesLoad @shareTodos @promisesTab"
   "app/Recordings.swift DocView DetailsSheet PersonSheet"
   "app/Stream.swift RowMenu ActionRow EditorButtons TurnLine CombineCard @pinMenu @pinButton"
 )
@@ -149,7 +219,7 @@ for spec in $pages; do
 done
 nrules=${#${(M)${(z)${(j: :)pages}}:#@*}}
 if diff -u $tmp/main.txt $tmp/here.txt > $tmp/diff.txt; then
-  echo "window controls vs $ref: same, $(wc -l < $tmp/main.txt | tr -d ' ') lines (Words, Links, Screen, Settings, Names, the Tidy sheets, the workspace, a recording, the Journal's row actions); rulings (owner, 7 December 2026): the open row's Copy main, Insert beside it; removed with the step 17 cuts: $nrules controls"
+  echo "window controls vs $ref: same, $(wc -l < $tmp/main.txt | tr -d ' ') lines (Words, Links, Screen, Settings, Names, the Tidy sheets, the workspace, a recording, the Journal's row actions); rulings (owner, 7 December 2026): the open row's Copy main, Insert beside it; removed with the step 17 cuts: $nrules rulings"
 else
   echo "window controls vs $ref: DIFFERENT"; cat $tmp/diff.txt; exit 1
 fi

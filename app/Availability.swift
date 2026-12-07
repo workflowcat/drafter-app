@@ -10,7 +10,7 @@ import EventKit
 
 enum Availability {
     static let minutes = 30
-    /// The option for the box on screen, put on the card after a due promise and before the replies.
+    /// The option for the box on screen, put on the card before the replies.
     static var first: (el: AXUIElement, opts: [[String: String]])?
 
     private static let iso: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime]; return f }()

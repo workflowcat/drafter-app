@@ -18,24 +18,12 @@ import Foundation
         items.append(items[0])
         let topics = (1...4).map { TodayTopic(id: "t\($0)", title: "Station \($0)", itemIDs: ["draft"], latestAt: start + Double($0)) }
             + [TodayTopic(id: "old", title: "Earlier", itemIDs: ["old"], latestAt: start - 1)]
-        let promises = [TodayPromise(id: "later", what: "Prepare draft", person: "Demo Guest", app: "Mail", due: end, overdue: false),
-                        TodayPromise(id: "past", what: "Review plan", person: "Demo Guest", app: "Mail", due: start - 1, overdue: true),
-                        TodayPromise(id: "soon", what: "Check outline", person: "", app: "", due: start + 10, overdue: false),
-                        TodayPromise(id: "none", what: "Plan", person: "", app: "", due: nil, overdue: false)]
-        let result = TodayThreadRules.summarize(items: items, topics: topics, promises: promises, now: now, calendar: cal)
+        let result = TodayThreadRules.summarize(items: items, topics: topics, now: now, calendar: cal)
         check(result.calls == 1 && result.voiceTakes == 1 && result.drafts == 1 && result.clips == 1, "only today; deduplicated")
         check(result.topics.map(\.id) == ["t4", "t3", "t2"], "three active topics by recency")
-        check(result.headline == "4 topics · 1 call · 4 open promises", "headline grammar")
-        check(result.overdueCount == 1, "past-due count")
-        check(result.promises.map(\.id) == ["past", "soon", "later", "none"], "promise ordering")
-        let rows: [[String: Any]] = [["id": "open", "what": "Review plan", "who": "Demo Guest", "due": start - 1, "done": NSNull()],
-                                   ["id": "closed", "what": "Done", "done": 123], ["what": "No ID"],
-                                   ["id": "unknown", "what": "Plan", "due": Double.nan]]
-        let parsed = TodayThreadRules.parsePromises(rows, now: start)
-        check(parsed.count == 2 && parsed[0].overdue && parsed[0].person == "Demo Guest", "parse API response")
-        check(parsed[1].due == nil, "invalid dates")
-        let empty = TodayThreadRules.summarize(items: [], topics: topics, promises: [], now: now, calendar: cal)
-        check(empty.headline == "Today's thread" && empty.topics.isEmpty && empty.overdueCount == 0, "quiet empty state")
+        check(result.headline == "4 topics · 1 call", "headline grammar: no open promises any more (step 17)")
+        let empty = TodayThreadRules.summarize(items: [], topics: topics, now: now, calendar: cal)
+        check(empty.headline == "Today's thread" && empty.topics.isEmpty, "quiet empty state")
         print("today thread rules: pass")
     }
 }

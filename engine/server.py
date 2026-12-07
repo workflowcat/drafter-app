@@ -68,7 +68,6 @@ import fim
 import claude_type
 import whom
 import voice_claude as vclaude
-import promises as promises_mod
 import local
 import integrations
 import provider
@@ -104,20 +103,12 @@ print(f"drafter engine: word finisher from {finisher.load()} lines, {finisher.ex
 GATE_LOCK = threading.Lock()
 GATE = {"g": gatecore.load(), "mtime": 0}
 who = whom.Who(DATA / "names.json")   # the keyboard line for Claude and the screen-name smart fields (engine/whom.py)
-promise_book = promises_mod.Book(DATA / "promises.json")   # promises in lines the user sent (engine/promises.py), local only
+# promises found in sent lines (data/promises.json) left with the to-do list (owner, 7 December 2026, step 17): the file
+# stays on disk, unread
 import journal_db
 # typed, takes and clipboard JSONL copied row by row into data/journal.sqlite (engine/journal_db.py, phase 1 of the
 # move to SQLite): the files stay as they are; started in __main__ only
 JOURNAL = None
-
-
-def promise_typed(req, text):
-    """/typed: a sent line's promises join data/promises.json (learn on, never test rows)."""
-    ctx = req.get("context") or ""
-    if not settings_load().get("learn", True) or promises_mod.TEST in text or promises_mod.TEST in ctx: return
-    found = promises_mod.detect(text)
-    if not found: return
-    promise_book.add(found, app=req.get("app", ""))
 
 
 DEFAULTS = Path(__file__).resolve().parent / "defaults"
@@ -1443,9 +1434,6 @@ class H(BaseHTTPRequestHandler):
                               "model_link": {"provider": provider.kind(), "connected": provider.connected(), "error": provider.state["last_error"]},
                               "reader": sys.modules["reader"].stats() if "reader" in sys.modules else {},
                               "rework": sys.modules["rework"].stats() if "rework" in sys.modules else {}})
-        if self.path == "/promises":
-            # open promises, newest first (engine/promises.py); `who` is the matched person's display name, local only
-            return self.send({"promises": [dict(r, who=who.display(r.get("person"))) for r in promise_book.open()]})
         self.send({"error": "not found"}, 404)
 
     def do_POST(self):
@@ -1581,9 +1569,6 @@ class H(BaseHTTPRequestHandler):
                 if export_words: finisher.export(DATA / "mywords.txt")
                 try: edits.sent(text)          # words the user changed in a voice take become "heard -> fixed" candidates
                 except Exception as e: print("edits:", e, flush=True)
-            if 0 < len(text) <= 600:
-                try: promise_typed(req, text)
-                except Exception as e: print("promises:", e, flush=True)
             return self.send({"ok": True})
         if self.path == "/accept":
             with open(DATA / "accepted.jsonl", "a") as f:
@@ -1632,9 +1617,8 @@ class H(BaseHTTPRequestHandler):
             d["words"] = [w for w in d["words"] if w["text"].lower() != (req.get("text") or "").lower()]
             dictionary.save(d)
             return self.send({"ok": len(d["words"]) < n})
-        # /done, /free, /act and /pending (action jobs for the app) left with Actions (owner, 7 December 2026, step 17)
-        if self.path == "/promises/done": return self.send({"ok": promise_book.done(str(req.get("id") or ""))})
-        if self.path == "/promises/drop": return self.send({"ok": promise_book.drop(str(req.get("id") or ""))})
+        # /done, /free, /act and /pending (action jobs for the app) left with Actions (owner, 7 December 2026, step 17);
+        # /promises, /promises/done and /promises/drop left with the to-do list (the same day)
         self.send({"error": "not found"}, 404)
 
 
