@@ -169,6 +169,16 @@ screen by screen; until a screen moves over, it keeps the look above.
   `PREVIEW_ONLY=record-window zsh scripts/look-preview.sh <out>`; it fails if a control is larger than main's.
   The call offer's Record and Esc take clicks over main's Record and ✕ sizes at most (`NotchPlace.hitArea`);
   `PREVIEW_ONLY=record` fails if either is larger.
+- Moved over: Pick parts (board S2Parts; `PickView` in `app/PickPanel.swift`, sizes and words in
+  `app/PickLookRules.swift`). A paper panel on its ledge; the filter field left and the five levels right as a
+  segmented well (digits 1-5 as before); each piece with a tick box, a picked one on a tinted pill with its ledge, the
+  row the keys act on on a soft pill (no outline, no blue); the foot on the host band with the count and the first
+  line, then Copy (↵, the main button: keeps the pick as a clip and copies it, as before), Insert (⌘↵, ink) beside it,
+  Keep the rest (⌥↵), Undo (⌘Z) and Marks (M). Keys, picks and what is copied, kept or inserted are unchanged
+  (`zsh tests/pick_output_vs_main.sh` compares them with main byte for byte); no control is larger than main's
+  (`PREVIEW_ONLY=pick` fails otherwise). Not built (new behaviour or unconfirmed keys): the title row with the clip's
+  name and time, This clip | Pack of 4, numbers 1-7 that pick a part, ⌘C Copy, Return as Insert, entity pills in the
+  text, the big 48 pt foot buttons, the lift and tilt of a picked row.
 - Moved over, as far as AppKit allows: the menu-bar menu (board S2MenuBar). It stays a plain NSMenu with today's items,
   titles, keys and order; `MenuLook` in `app/MenuBar.swift` (`app/MenuBarLookRules.swift`) adds the board's marks in
   AppKit's own image column (red mic on Start meeting notes, Recent takes and Transcribe file, green copy on Clipboard
