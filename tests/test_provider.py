@@ -69,7 +69,7 @@ class Provider(unittest.TestCase):
         provider.set_key("anthropic", "made-up-key")
         self.assertTrue(provider.connected())
         st = json.loads(provider.SETTINGS.read_text())
-        self.assertTrue(cloud.allowed("rework", st))
+        self.assertTrue(cloud.allowed("rewrite", st))
         self.assertEqual(provider.ask("hello Marta", 5), "Made-up answer to: hello Marta")
         path, headers, body = SEEN[-1]
         self.assertEqual(path, "/v1/messages")

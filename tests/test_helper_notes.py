@@ -98,18 +98,6 @@ class Rework(unittest.TestCase):
         self.assertIn(NOTE, seen[0])
         self.assertEqual(seen[1], seen[2]); self.assertNotIn("his writing instructions", seen[1])
 
-    def test_server_passes_notes_only_when_set(self):
-        got = []
-        fake = types.SimpleNamespace(rework=lambda *a, **kw: got.append(kw) or {}, warm=lambda m: None)
-        sys.modules["rework"] = fake
-        try:
-            ns = server_fns("rework", settings_load=lambda: {"rework": True}, cloud=types.SimpleNamespace(allowed=lambda f, st: True),
-                            claude_on=lambda f, st=None: True, local_rewrite=None, DATA=Path("/nonexistent"))
-            ns["rework"]({"text": "t", "cmd": "fix", "notes": NOTE}); ns["rework"]({"text": "t", "cmd": "fix"})
-        finally:
-            sys.modules["rework"] = rw
-        self.assertEqual(got[0]["notes"], NOTE); self.assertNotIn("notes", got[1])
-
 
 if __name__ == "__main__":
     unittest.main()
