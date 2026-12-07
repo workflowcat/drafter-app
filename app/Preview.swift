@@ -43,6 +43,7 @@ enum UIShots {
         if only == "ghostbench" { ghostBench(); return }
         if only == "capture" { try Capture.preview(folder, dark: ""); return }   // Soft 2 step 12: the capture overlay and pill, the deck, markup and scroll next to it
         if only == "caret" { try caretShots(folder); return }   // Soft 2 step 8: ghost, tip, glow, fix, fix mark on three grounds   // the ghost's main-thread cost per keystroke and per new ghost
+        if only == "notchscale" { try notchScaleShots(folder, dark: dark); return }   // every notch state on a 1512x982 screen at true scale
         if only == "notch" { try notchShots(folder); return }   // Soft 2 step 7: the strip at three levels, recording, the call offer
         if only == "quick" { try Quick.shared.preview(folder); return }
         if only == "welcome" { try welcomeShot(folder); return }   // the first-run window (app/Welcome.swift)
@@ -1044,4 +1045,67 @@ extension UIShots {
 extension NSImageRep {
     /// Drawn over what is there (`draw(in:)` copies, so a clear pixel cut a hole).
     func over(_ r: NSRect) { draw(in: r, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil) }
+}
+
+// MARK: every notch state at true scale (the notch made smaller, 7 December 2026)
+
+extension UIShots {
+    /// Every notch state on a whole 1512x982 screen (a 14-inch MacBook: housing 185 by a 38 pt menu bar) and on a
+    /// screen without a housing (24 pt menu bar), so the notch's size against the screen shows. Made-up words only.
+    static func notchScaleShots(_ folder: String, dark: Bool) throws {
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let tag = dark ? "dark" : "light", screen = NSSize(width: 1512, height: 982)
+        let comp = ComposerStrip.shared
+        Pill.shared.forced = .composer
+        let w1 = "Let's move the review to Friday"
+        let w2 = w1 + " and keep the first half for the made-up launch plan"
+        let w4 = w2 + ", then the budget sheet, the two drafts from Ana Example, and whatever is left from the call about the strip and the notch."
+            + " After that we look at the made-up numbers for the second week"
+        func canvas(_ name: String, notch: CGFloat, bar: CGFloat, _ put: (NSRect) -> Void) throws {
+            try picture(screen, folder + "/" + name + "-" + tag + ".png") { r in scene(r, notch: notch, bar: bar); put(r) }
+        }
+        for (where_, notch, bar) in [("notch", CGFloat(185), CGFloat(38)), ("display", CGFloat(0), CGFloat(24))] {
+            func strip(_ name: String) throws {
+                let v = comp.view, l = v.layout
+                guard let img = bitmap(v) else { return }
+                let top = l.hangs ? 0 : l.top
+                try canvas(name + "-" + where_, notch: notch, bar: bar) { r in
+                    img.over(NSRect(x: (r.width / 2 - v.inset(l).left - l.centre).rounded(), y: r.height - top - v.bounds.height,
+                                    width: v.bounds.width, height: v.bounds.height))
+                }
+            }
+            func start(live: Bool = false) { comp.previewStart(notch: notch, bar: bar, live: live); comp.view.previewTime = 0.9 }
+            start()
+            comp.listening(); comp.draft(w1)
+            comp.previewSet { $0.swell = 0 }; try strip("speaking-rest")
+            comp.previewSet { $0.swell = 1 }; try strip("speaking-full")
+            comp.draft(w4); comp.previewSet { $0.swell = 1 }; try strip("speaking-long-full")
+            comp.finishing(insert: false); try strip("finishing")
+            comp.armed(w2 + "."); comp.target("→ Notes", button: "Insert"); try strip("result-insert")
+            comp.kept(w2 + "."); try strip("kept")
+            comp.listening(); comp.draft(w1); comp.inserted(); try strip("inserted")
+            start(live: true); comp.listening(); comp.draft(w2); comp.draft(""); comp.previewSet { $0.swell = 0.5 }; try strip("speaking-into-field")
+            start()
+            comp.recording(call: true, seconds: 83, title: "", outline: ["Agree on the made-up launch plan"], event: "Project review", shots: 0, warning: nil)
+            comp.previewSet { $0.me = 0.62; $0.them = 0.34 }; try strip("call-strip")
+            comp.hide(after: 0)
+            comp.offer(["Record this call?", "Project review · Ana Example"], kind: "Call", side: "Zoom",
+                       controls: [StripButton("Record", key: "tab", style: .primary) {}, StripButton("Dismiss", key: "esc") {}], seconds: 30)
+            try strip("offer-strip")
+            comp.flash("Offers off in Slack", button: StripButton("Undo", key: "", style: .primary) {}); try strip("message-undo")
+            let s = NSRect(origin: .zero, size: screen)
+            for (name, step) in [("record-rest", 0), ("record-loud", 2)] {
+                let v = NotchView(frame: NotchPlace.frame(screen: s, notch: notch, bar: bar))
+                v.notch = notch; v.bar = bar; v.time = "12:48"; v.swellStep = step
+                guard let img = bitmap(v) else { continue }
+                try canvas(name + "-" + where_, notch: notch, bar: bar) { _ in img.over(v.frame) }
+            }
+            let o = NotchOfferView(frame: NotchPlace.offer(screen: s, notch: notch, bar: bar))
+            o.notch = notch; o.bar = NotchPlace.offerBand(bar: bar, notch: notch)
+            o.question = "Record this call?"; o.detail = "Ana Example, project review, starts in 1 min"
+            o.previewKey = KeyRules.callOfferKey(voice: true)
+            if let img = bitmap(o) { try canvas("call-offer-" + where_, notch: notch, bar: bar) { _ in img.over(o.frame) } }
+        }
+        print("notch at true scale: " + folder)
+    }
 }
