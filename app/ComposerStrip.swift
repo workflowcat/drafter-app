@@ -144,6 +144,16 @@ final class ComposerStrip: StripFace {
         view.needsDisplay = true
     }
 
+    /// The panel's frame `t` (0...1) of the way through a size change from `from` to `to`, as place() animates it
+    /// (PREVIEW_ONLY=notchflow draws these): the whole frame slides together, eased out.
+    static func slide(from: NSRect, to: NSRect, t: CGFloat) -> NSRect {
+        let u = 1 - (1 - max(0, min(1, t))) * (1 - max(0, min(1, t)))
+        func m(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * u }
+        return NSRect(x: m(from.minX, to.minX), y: m(from.minY, to.minY), width: m(from.width, to.width), height: m(from.height, to.height))
+    }
+    /// The close `t` of the way through: its alpha and how far it has risen; nil when it goes at once (as now).
+    static func closing(t: CGFloat) -> (alpha: CGFloat, rise: CGFloat)? { nil }
+
     private func placeHits(_ frame: NSRect) {
         guard !controls.isEmpty, !previewing, panel?.isVisible == true else { hits?.orderOut(nil); return }
         if hits == nil {
