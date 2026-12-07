@@ -1,7 +1,7 @@
 // The window's places (Rebuild B, 26 November 2026, the user: "less like a document"; Soft 2 step 15, 7 December
 // 2026): every page down the left, Settings and Help at the foot, the page you are on on the selection pill. A wide
-// window shows the board's sidebar (word and key per place), a narrow one main's icon rail. Each place takes clicks
-// over main's 54 x 42 at most (app/WindowLookRules.swift). The pages stay in the ⋯ menu too, with their keys.
+// window shows the board's sidebar (word and key per place), a narrow one main's icon rail. A sidebar place takes
+// clicks over its whole drawn row, page navigation's named exception (app/WindowLookRules.swift). The pages stay in the ⋯ menu too, with their keys.
 import SwiftUI
 
 struct WindowRail: View {

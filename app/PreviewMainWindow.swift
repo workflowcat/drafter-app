@@ -8,6 +8,7 @@ import SwiftUI
 enum MainWindowPreview {
     static func run(_ folder: String, dark: Bool) throws {
         try targetCheck(dark: dark)
+        try lightsCheck()
         let cal = TapeBuild.cal
         let now = cal.date(from: DateComponents(year: 2026, month: 11, day: 14, hour: 12, minute: 45))!.timeIntervalSince1970
         Entities.previewStore = UIShots.sampleEntities()
@@ -41,6 +42,35 @@ enum MainWindowPreview {
         print("main window: the same NSWindow as main (opens 1040x760, smallest \(Int(JournalLayout.minWindow.w))x\(Int(JournalLayout.minWindow.h)), system frame and shadow); full sidebar from \(Int(WindowLookRules.fullColumn + WindowLookRules.pad + WindowLookRules.mainLeastPage)) pt wide")
     }
 
+    /// The keeper on a real titled window (never shown): the lights move into the sidebar, come back when AppKit moves
+    /// one (as a title-bar layout does), go back to AppKit's places beside the compact rail.
+    static func lightsCheck() throws {
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 760), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden
+        var side = true
+        let keeper = WindowLightsKeeper(w) { side }
+        func frames() -> [CGRect] {
+            [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { k in
+                w.standardWindowButton(k).map { WindowLookRules.topLeft($0.frame, barH: $0.superview?.frame.height ?? 0) } }
+        }
+        let barH = w.standardWindowButton(.closeButton)?.superview?.frame.height ?? 0
+        let want = WindowLookRules.lightFrames(mac: keeper.mac, titlebarH: barH, sidebar: true, fullScreen: false)
+        var lines: [String] = [], bad: [String] = []
+        func check(_ ok: Bool, _ what: String) { lines.append((ok ? "ok " : "FAIL ") + what); if !ok { bad.append(what) } }
+        check(frames() == want && WindowLookRules.lightsFit(frames(), titlebarH: barH), "placed in the sidebar: \(frames().map { "\(Int($0.minX)),\(Int($0.minY))" })")
+        // AppKit lays the title bar out again: a light back at its own place
+        if let b = w.standardWindowButton(.closeButton) { b.setFrameOrigin(WindowLookRules.appKit(keeper.mac[0], barH: barH).origin) }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        check(frames() == want, "moved back by AppKit: placed again")
+        side = false; keeper.place()
+        check(frames() == keeper.mac, "compact rail: AppKit's places")
+        side = true; w.setContentSize(NSSize(width: 900, height: 700))
+        RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        check(frames() == want, "after a resize: in the sidebar")
+        print("main lights: " + lines.joined(separator: "; "))
+        if !bad.isEmpty { throw NSError(domain: "Preview", code: 7, userInfo: [NSLocalizedDescriptionKey: "window lights: \(bad)"]) }
+    }
+
     /// Every control the shell and the Shortcuts page draw, against main's: the size it takes clicks over, measured
     /// through the views themselves (their fitting size) or, for a place, through the rect code its button uses.
     static func targetCheck(dark: Bool) throws {
@@ -50,15 +80,18 @@ enum MainWindowPreview {
             h.layoutSubtreeIfNeeded(); return h.fittingSize
         }
         var seen: [String] = [], bigger: [String] = []
-        func compare(_ what: String, _ new: CGSize, _ main: CGSize) {
+        var excepted: [String] = []
+        func compare(_ what: String, _ new: CGSize, _ main: CGSize, exception: String? = nil, row: CGSize? = nil) {
             let line = "\(what) \(Int(new.width.rounded()))x\(Int(new.height.rounded())) (main \(Int(main.width.rounded()))x\(Int(main.height.rounded())))"
-            seen.append(line); if !WindowLookRules.noLarger(new, than: main) { bigger.append(line) }
+            seen.append(line)
+            if !WindowLookRules.allowed(new, main: main, exception: exception, row: row) { bigger.append(line) }
+            else if !WindowLookRules.noLarger(new, than: main), let e = exception { excepted.append(what + ": " + (WindowLookRules.exceptions[e] ?? e)) }
         }
         let m = WindowModel(); m.preview = true
         // the places: main's rail button was a fixed 54 x 42 frame (WindowRail before Soft 2)
         for place in WindowRail.top + WindowRail.foot {
             let row = size(S2PlaceRow(place: place, on: place.page == .shortcuts) {}.frame(width: WindowLookRules.sidebarW - 2 * WindowLookRules.sideH))
-            compare("\(place.short) place", WindowLookRules.placeHit(row: row).size, WindowLookRules.mainPlace)
+            compare("\(place.short) place", WindowLookRules.placeHit(row: row).size, WindowLookRules.mainPlace, exception: "place", row: row)
             compare("\(place.short) rail button", size(S2RailButton(place: place, on: false) {}), WindowLookRules.mainPlace)
         }
         // the page's pills, words and fields, each against main's same control with the same words
@@ -79,7 +112,7 @@ enum MainWindowPreview {
                     size(PageField(placeholder: ph, text: b, mono: mono).frame(width: w)))
         }
         print("main targets: " + seen.joined(separator: "; "))
-        print("main targets: \(seen.count) checked against main, \(bigger.isEmpty ? "none larger" : "LARGER: \(bigger)")")
+        print("main targets: \(seen.count) checked against main, \(bigger.isEmpty ? "none larger" : "LARGER: \(bigger)")\(excepted.isEmpty ? "" : "; named exception, \(excepted.count): " + Set(excepted.map { $0.components(separatedBy: ": ").dropFirst().joined() }).joined())")
         if !bigger.isEmpty { throw NSError(domain: "Preview", code: 6, userInfo: [NSLocalizedDescriptionKey: "main window controls larger than main's: \(bigger)"]) }
         _ = m
     }

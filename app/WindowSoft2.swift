@@ -8,8 +8,8 @@ import SwiftUI
 // MARK: the sidebar's places
 
 /// One place in the sidebar: a round glyph well, the word and its key cap; the page you are on on the flat
-/// selection pill (`.s2-sel-flat`, never an outline) with its chip solid. It takes clicks over main's 54 x 42 at the
-/// row's start only (`WindowLookRules.placeHit`).
+/// selection pill (`.s2-sel-flat`, never an outline) with its chip solid. It takes clicks over its whole drawn row
+/// (`WindowLookRules.placeHit`, the named exception for page navigation).
 struct S2PlaceRow: View {
     let place: WindowRail.Place
     let on: Bool
@@ -50,7 +50,7 @@ struct S2PlaceRow: View {
         .zIndex(on ? 1 : 0)
         .animation(reduce ? nil : .spring(response: 0.32, dampingFraction: 0.7), value: on)
         .overlay(alignment: .leading) {
-            // the click area: main's 54 x 42 at the row's start, a plain button of its own
+            // the click area: the whole drawn row at main's 42 high (page navigation, the named exception)
             GeometryReader { g in
                 let hit = WindowLookRules.placeHit(row: g.size)
                 Button(action: action) { Color.clear.contentShape(Rectangle()) }
@@ -105,7 +105,7 @@ struct S2PreviewLights: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let p = S2Palette(scheme)
-        let at = WindowLookRules.lights(at: [CGPoint(x: 9, y: 9), CGPoint(x: 32, y: 9), CGPoint(x: 55, y: 9)])
+        let at = WindowLookRules.lightFrames(mac: WindowLookRules.macLights, titlebarH: 32, sidebar: true, fullScreen: false).map(\.origin)
         ZStack(alignment: .topLeading) {
             ForEach(0..<3, id: \.self) { i in
                 Circle().fill(p[[S2Token.winRed, .winYellow, .winGreen][i]])
@@ -117,20 +117,85 @@ struct S2PreviewLights: View {
     }
 }
 
-/// Moves the real window's three lights into the sidebar (`WindowLookRules.lights`), inside the title bar. AppKit
-/// lays the title bar out again on resize and full screen, so the window calls this after each.
-enum WindowLights {
-    static func place(_ w: NSWindow, sidebar: Bool) {
-        let kinds: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
-        let mac = [CGPoint(x: 9, y: 9), CGPoint(x: 32, y: 9), CGPoint(x: 55, y: 9)]
-        let to = sidebar && !w.styleMask.contains(.fullScreen) ? WindowLookRules.lights(at: mac) : mac
-        for (i, k) in kinds.enumerated() {
-            guard let b = w.standardWindowButton(k), let bar = b.superview else { continue }
-            // the title bar's own coordinates (y up from its bottom)
-            let y = bar.frame.height - to[i].y - b.frame.height
-            let origin = NSPoint(x: to[i].x, y: y)
+/// Keeps the real window's three lights where `WindowLookRules.lightFrames` says: inside the sidebar beside it, where
+/// AppKit put them in full screen and beside the compact rail. AppKit lays the title bar out again on its own (resize,
+/// key and main changes, full screen, title-bar changes), so the keeper watches for each and places them again. A
+/// frame it did not set itself is AppKit's new choice: it is kept as the base the shift is taken from.
+///
+/// AppKit calls relied on: `NSWindow.standardWindowButton(_:)`, the button's `superview` (the title-bar view) and its
+/// `frame`, `NSView.setFrameOrigin(_:)`, `postsFrameChangedNotifications` with `NSView.frameDidChangeNotification` on
+/// each button and the title-bar view, `NSWindow.styleMask.contains(.fullScreen)`, and the window notifications
+/// didResize, didBecomeKey, didResignKey, didBecomeMain, didResignMain, willEnterFullScreen, didEnterFullScreen,
+/// willExitFullScreen, didExitFullScreen.
+final class WindowLightsKeeper {
+    private weak var window: NSWindow?
+    private var sidebar: () -> Bool
+    private var watch: [NSObjectProtocol] = []
+    /// AppKit's own frames (window top left), the base the shift is taken from.
+    private(set) var mac: [CGRect] = []
+    /// What the keeper set last; a frame that differs came from AppKit.
+    private var placed: [CGRect] = []
+    private var inFullScreen = false
+    private static let kinds: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+
+    init(_ w: NSWindow, sidebar: @escaping () -> Bool) {
+        window = w; self.sidebar = sidebar
+        let nc = NotificationCenter.default
+        let again: [NSNotification.Name] = [NSWindow.didResizeNotification, NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
+                                           NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification,
+                                           NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification]
+        for n in again { watch.append(nc.addObserver(forName: n, object: w, queue: .main) { [weak self] _ in self?.soon() }) }
+        // into full screen: AppKit's own places back first, then hands off; out of it: placed again on exit
+        watch.append(nc.addObserver(forName: NSWindow.willEnterFullScreenNotification, object: w, queue: .main) { [weak self] _ in
+            self?.inFullScreen = true; self?.restore() })
+        watch.append(nc.addObserver(forName: NSWindow.willExitFullScreenNotification, object: w, queue: .main) { [weak self] _ in
+            self?.inFullScreen = false })
+        var views: [NSView] = buttons()
+        if let bar = views.first?.superview { views.append(bar) }
+        for v in views {
+            v.postsFrameChangedNotifications = true
+            watch.append(nc.addObserver(forName: NSView.frameDidChangeNotification, object: v, queue: nil) { [weak self] _ in self?.soon() })
+        }
+        place()
+    }
+    deinit { watch.forEach { NotificationCenter.default.removeObserver($0) } }
+
+    private func buttons() -> [NSView] { Self.kinds.compactMap { window?.standardWindowButton($0) } }
+
+    /// Places them on the next turn of the run loop, once: AppKit moves the three one by one inside its own layout, and
+    /// moving them in the middle of that would take a half-done layout as AppKit's choice.
+    private var pending = false
+    private func soon() {
+        guard !pending else { return }
+        pending = true
+        DispatchQueue.main.async { [weak self] in self?.pending = false; self?.place() }
+    }
+
+    /// The lights where the rules say, for the window as it is now.
+    func place() {
+        guard let w = window else { return }
+        let bs = buttons()
+        guard bs.count == 3, let bar = bs[0].superview else { return }
+        let barH = bar.frame.height
+        let now = bs.map { WindowLookRules.topLeft($0.frame, barH: barH) }
+        // a light the keeper did not put where it is was put there by AppKit: that one is AppKit's new choice
+        if mac.count != 3 { mac = now }
+        else { for i in 0..<3 where placed.count != 3 || now[i] != placed[i] { mac[i] = now[i] } }
+        let full = inFullScreen || w.styleMask.contains(.fullScreen)
+        if full { placed = []; return }   // full screen: AppKit's, untouched
+        let to = WindowLookRules.lightFrames(mac: mac, titlebarH: barH, sidebar: sidebar(), fullScreen: false)
+        placed = to
+        for (b, f) in zip(bs, to) {
+            let origin = WindowLookRules.appKit(f, barH: barH).origin
             if b.frame.origin != origin { b.setFrameOrigin(origin) }
         }
+    }
+    /// AppKit's own places back (before full screen).
+    private func restore() {
+        let bs = buttons()
+        guard bs.count == 3, mac.count == 3, let bar = bs[0].superview else { return }
+        placed = []
+        for (b, f) in zip(bs, mac) { b.setFrameOrigin(WindowLookRules.appKit(f, barH: bar.frame.height).origin) }
     }
 }
 

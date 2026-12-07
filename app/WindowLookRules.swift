@@ -36,11 +36,22 @@ enum WindowLookRules {
         side(window: w) == .full ? w - fullColumn - pad : w - mainRailW
     }
 
-    /// Where a place takes clicks in its row: main's 54 x 42 at the row's start (its chip and the start of its word),
-    /// never more. The rest of the row is drawn, not pressed.
+    /// Where a place takes clicks: its whole drawn row, as wide as the pill and at most main's 42 high. Page navigation
+    /// is the one named exception to "no larger than main's" (the coordinator's ruling, 7 December 2026: the rule
+    /// protects what inserts, deletes or sends; a drawn row that ignores clicks is worse). The click check prints it as
+    /// an exception and still fails any other control that grows.
     static func placeHit(row: CGSize) -> CGRect {
-        let w = min(row.width, mainPlace.width), h = min(row.height, mainPlace.height)
-        return CGRect(x: 0, y: ((row.height - h) / 2).rounded(), width: w, height: h)
+        let h = min(row.height, mainPlace.height)
+        return CGRect(x: 0, y: ((row.height - h) / 2).rounded(), width: row.width, height: h)
+    }
+    /// The controls allowed past main's size, each with why. Nothing else may grow.
+    static let exceptions: [String: String] = ["place": "page navigation takes its whole drawn row (ruling of 7 December 2026)"]
+    /// A control's size is allowed: no larger than main's, or a named exception that keeps main's height and stays
+    /// inside its drawn row.
+    static func allowed(_ new: CGSize, main: CGSize, exception: String? = nil, row: CGSize? = nil) -> Bool {
+        if noLarger(new, than: main) { return true }
+        guard let e = exception, exceptions[e] != nil, let row else { return false }
+        return new.height <= main.height + 0.5 && new.width <= row.width + 0.5 && new.height <= row.height + 0.5
     }
 
     /// The places that show their key cap in the sidebar: the board shows none for Journal and Settings, and Help
@@ -49,17 +60,35 @@ enum WindowLookRules {
 
     // MARK: the lights
 
-    /// macOS puts the window's three lights at x 9, 32, 55 and 9 from the top (14 pt each, in a 32 pt title bar). Moved
-    /// by this much they sit inside the sidebar's top left, as on the board, and stay inside the title bar.
+    /// The window's three lights. macOS puts them (14 pt each) at x 9, 32, 55 and 9 from the top of a 32 pt title bar
+    /// (macOS 26); `lightFrames` takes whatever AppKit chose, so another macOS that lays them out otherwise still works.
     static let lightsShift = CGSize(width: 12, height: 7)
-    static let lightsTitlebarH: CGFloat = 32, lightSide: CGFloat = 14
-    /// The lights' top left after the shift, from the window's top left, for macOS's place `at`.
-    static func lights(at: [CGPoint]) -> [CGPoint] { at.map { CGPoint(x: $0.x + lightsShift.width, y: $0.y + lightsShift.height) } }
-    /// True when every light is inside the title bar (else AppKit would clip it) and inside the sidebar.
-    static func lightsFit(_ p: [CGPoint]) -> Bool {
-        p.allSatisfy { $0.y >= 0 && $0.y + lightSide <= lightsTitlebarH && $0.y >= sideInset + 4 && $0.x >= sideInset + 8
-            && $0.x + lightSide <= sideInset + sidebarW }
+    static let lightSide: CGFloat = 14
+    /// Where AppKit puts them on macOS 26 (from the window's top left).
+    static let macLights = [CGRect(x: 9, y: 9, width: 14, height: 14), CGRect(x: 32, y: 9, width: 14, height: 14), CGRect(x: 55, y: 9, width: 14, height: 14)]
+    /// Where the lights go, from the window's top left. In full screen and beside the compact rail: where AppKit put
+    /// them (`mac`), untouched. Beside the sidebar: moved by `lightsShift` into its top left, kept 2 pt inside the
+    /// title bar (`titlebarH`) so AppKit never clips them.
+    static func lightFrames(mac: [CGRect], titlebarH: CGFloat, sidebar: Bool, fullScreen: Bool) -> [CGRect] {
+        guard sidebar, !fullScreen else { return mac }
+        return mac.map { f in
+            let y = max(0, min(f.minY + lightsShift.height, titlebarH - 2 - f.height))
+            return CGRect(x: f.minX + lightsShift.width, y: y, width: f.width, height: f.height)
+        }
     }
+    /// True when every light is inside the title bar and inside the sidebar's top left (clear of its 26 pt corner).
+    static func lightsFit(_ frames: [CGRect], titlebarH: CGFloat) -> Bool {
+        let corner = CGPoint(x: sideInset + 26, y: sideInset + 26)
+        return frames.allSatisfy { f in
+            guard f.minY >= 0, f.maxY <= titlebarH, f.minY >= sideInset + 4, f.minX >= sideInset + 8, f.maxX <= sideInset + sidebarW else { return false }
+            let c = CGPoint(x: f.midX, y: f.midY)
+            let outsideCorner = c.x < corner.x && c.y < corner.y && hypot(corner.x - c.x, corner.y - c.y) > 26 - f.width / 2
+            return !outsideCorner
+        }
+    }
+    /// A light's frame read from AppKit (y up from the bottom of its title-bar view) to the window's top left, and back.
+    static func topLeft(_ f: CGRect, barH: CGFloat) -> CGRect { CGRect(x: f.minX, y: barH - f.maxY, width: f.width, height: f.height) }
+    static func appKit(_ f: CGRect, barH: CGFloat) -> CGRect { CGRect(x: f.minX, y: barH - f.maxY, width: f.width, height: f.height) }
 
     // MARK: targets
 
