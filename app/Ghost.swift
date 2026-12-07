@@ -347,7 +347,7 @@ final class Ghost {
 
     /// Typing the same letters as the ghost keeps it and only drops what was typed.
     /// Letters that only differ as apostrophes, quotes or a no-break space match (GhostRules.typedInto).
-    func consume(_ typed: String) -> Bool {
+    func consume(_ typed: String, taken: Bool = false) -> Bool {
         guard !text.isEmpty, action == nil, !isDraft, replace.isEmpty, let n = GhostRules.typedInto(ghost: text, typed: typed) else { return false }
         typedIn += n
         if text.count == n { hide("typed all"); return true }   // typed it all: nothing left to show

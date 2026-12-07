@@ -38,6 +38,7 @@ enum UIShots {
         if only == "record-window" { try RecordPreview.run(folder, dark: dark, windowOnly: true); return }   // the recording window alone
         if only == "strips" { try stripStyles(folder); return }   // every style, both themes, and the two contact sheets
         if only == "notchbench" { notchBench(); return }   // the voice strip's draw cost per level update
+        if only == "ghostbench" { ghostBench(); return }   // the ghost's main-thread cost per keystroke and per new ghost
         if only == "notch" { try notchShots(folder); return }   // Soft 2 step 7: the strip at three levels, recording, the call offer
         if only == "quick" { try Quick.shared.preview(folder); return }
         if only == "welcome" { try welcomeShot(folder); return }   // the first-run window (app/Welcome.swift)
@@ -380,6 +381,43 @@ extension UIShots {
         let area = dirty.reduce(0) { $0 + Int($1.width * $1.height) }
         print(String(format: "notch speed (%@): per level update (maths + %d dirty rects, %d pt²) %.3f ms · whole strip %dx%d pt %.3f ms",
                      NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? "dark" : "light", dirty.count, area, lv, Int(full.width), Int(full.height), all))
+    }
+
+    /// Soft 2 step 8: the ghost's own main-thread work, the real panel above every screen (laid out and displayed, never
+    /// seen). Per keystroke: a letter typed into the grey words (Ghost.consume: paint, size, frame, display). Per answer:
+    /// a new ghost (Ghost.show). Per ⇥: the first word taken (consume with `taken`), the rest moved on. Made-up words.
+    static func ghostBench() {
+        let g = Ghost.shared
+        let caret = CGRect(x: 600, y: -2600, width: 1, height: 20)   // AX, top-left: above every screen
+        let words = "after lunch today, with the map and the notes"
+        let look = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? "dark" : "light"
+        // two passes: the main thread's own work, then the same with the layer tree committed after each step (its
+        // drawing done and the window server answered), as at the end of the key's run-loop turn
+        for commit in [false, true] {
+            func time(_ body: () -> Void) -> Double {
+                let t0 = CACurrentMediaTime(); body(); if commit { CATransaction.flush() }; return (CACurrentMediaTime() - t0) * 1000
+            }
+            for _ in 0..<30 { g.unsure = 0; g.show(words, action: nil, at: caret); _ = g.consume("a"); g.hide() }
+            var typing = 0.0, shows = 0.0, takes = 0.0, fixes = 0.0
+            let rounds = 200
+            for _ in 0..<rounds {
+                g.unsure = 0
+                shows += time { g.show(words, action: nil, at: caret) }
+                for ch in "after lunch " { typing += time { _ = g.consume(String(ch)) } }
+                takes += time { _ = g.consume("today, ", taken: true) }
+                g.hide()
+                fixes += time { g.show("receive", action: nil, at: caret, replace: "recie") }
+                g.hide()
+            }
+            let n = Double(rounds)
+            print(String(format: "ghost speed (%@, %@): per typed letter %.3f ms · new ghost %.3f ms · ⇥ word taken %.3f ms · fix ghost %.3f ms",
+                         look, commit ? "with commit" : "main thread", typing / (n * 12), shows / n, takes / n, fixes / n))
+        }
+        g.unsure = 0; g.show(words, action: nil, at: caret)
+        let v = g.panel.contentView!, rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
+        let t0 = CACurrentMediaTime(); for _ in 0..<200 { v.cacheDisplay(in: v.bounds, to: rep) }
+        print(String(format: "ghost panel %dx%d pt drawn whole (%@) %.3f ms", Int(v.bounds.width), Int(v.bounds.height), look, (CACurrentMediaTime() - t0) * 5))
+        g.hide()
     }
 }
 
