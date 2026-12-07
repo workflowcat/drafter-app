@@ -94,20 +94,23 @@ extension TapeDraw {
     /// A table's top-left cells as a small grid inside `r` (hairlines between, the first row in ink). Returns the
     /// height used.
     @discardableResult
-    static func grid(_ cells: [[String]], x: CGFloat, y: CGFloat, width w: CGFloat, font: NSFont, draw: Bool = true) -> CGFloat {
+    /// `colors`: another look's ink, quiet text and lines (the Soft 2 picker); nil: the theme's.
+    static func grid(_ cells: [[String]], x: CGFloat, y: CGFloat, width w: CGFloat, font: NSFont, draw: Bool = true,
+                     colors: (ink: NSColor, muted: NSColor, line: NSColor)? = nil) -> CGFloat {
+        let ink = colors?.ink ?? Native.ink, muted = colors?.muted ?? Native.muted, rule = colors?.line ?? Native.line
         guard !cells.isEmpty else { return 0 }
         let cols = max(1, cells.map(\.count).max() ?? 1), rh: CGFloat = 20, cw = w / CGFloat(cols)
         let h = CGFloat(cells.count) * rh
         guard draw else { return h }
         let box = NSRect(x: x, y: y, width: w, height: h)
         let path = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
-        Native.line.setStroke(); path.lineWidth = 1; path.stroke()
+        rule.setStroke(); path.lineWidth = 1; path.stroke()
         for (j, row) in cells.enumerated() {
-            if j > 0 { hairline(x0: x, x1: x + w, y: y + CGFloat(j) * rh) }
+            if j > 0 { hairline(x0: x, x1: x + w, y: y + CGFloat(j) * rh, color: rule) }
             for (i, cell) in row.enumerated() {
-                if j == 0, i > 0 { Native.line.setFill(); NSRect(x: x + CGFloat(i) * cw, y: y, width: 1, height: h).fill() }
+                if j == 0, i > 0 { rule.setFill(); NSRect(x: x + CGFloat(i) * cw, y: y, width: 1, height: h).fill() }
                 line(cell, NSRect(x: x + CGFloat(i) * cw + 6, y: lineTop(font, mid: y + CGFloat(j) * rh + rh / 2), width: cw - 12, height: rh),
-                     at(font, j == 0 ? Native.ink : Native.muted))
+                     at(font, j == 0 ? ink : muted))
             }
         }
         return h

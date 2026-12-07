@@ -30,7 +30,9 @@ final class Quick {
     enum Run { case menu, working, result, failed }
     struct Cmd { let id: String; let name: String; var hint: String; let cloud: Bool }
 
-    static let visibleRows = 8
+    /// The full panel fitted to the screen it opens on (QuickRules.panelFit): its width, list column and rows. The rows
+    /// are also the page step of page up and page down.
+    var fit = QuickRules.panelFit(visibleW: 1e5, visibleH: 1e5)
 
     // rows
     private(set) var items: [QuickItem] = []      // merged: pins, then newest first
@@ -286,7 +288,9 @@ final class Quick {
     func place(near: NSRect? = nil) {
         let p = QuickView.pad
         if let near, let scr = NSScreen.screens.first(where: { $0.frame.intersects(near) }) {
-            let vis = scr.visibleFrame, size = QuickView.frameSize(self)
+            let vis = scr.visibleFrame
+            fit = QuickRules.panelFit(visibleW: vis.width, visibleH: vis.height); top = view.fitTop(self)
+            let size = QuickView.frameSize(self)
             let x = min(max(near.minX - p, vis.minX + 8 - p), vis.maxX - size.width - 8 + p)
             let y = min(max(near.maxY + p - size.height, vis.minY + 8 - p), vis.maxY - size.height - 8 + p)
             panel.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true)
@@ -304,6 +308,7 @@ final class Quick {
         let mouse = NSEvent.mouseLocation
         let s = scr ?? NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
         let vis = s?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        fit = QuickRules.panelFit(visibleW: vis.width, visibleH: vis.height); top = view.fitTop(self)
         let size = QuickView.frameSize(self)
         let midY = vis.maxY - vis.height / 3
         let y = min(max(midY - size.height / 2, vis.minY + 8 - p), vis.maxY - size.height - 8 + p)
@@ -448,7 +453,7 @@ final class Quick {
             DispatchQueue.main.async { self.act(a.id, it) }
             return true
         }
-        if mods.contains(.maskControl) || (cmd && ![36, 76, 8, 6, 35, 51, 18, 19, 20, 21].contains(code)) {
+        if mods.contains(.maskControl) || (cmd && !QuickRules.panelCommandCodes.contains(code)) {
             DispatchQueue.main.async { self.close("shortcut") }; return false
         }
         if mode == .rework { reworkKey(code, ch, cmd: cmd, plain: plain); scroll(); view.needsDisplay = true; return true }
@@ -462,12 +467,20 @@ final class Quick {
             DispatchQueue.main.async { self.close("context"); Entities.doorTake(d.text, what: d.what, put: put) }
             return true
         }
+        // a notice ("Inserted", "Saved"...) holds the foot's left words until the list moves on: the query, the kind or
+        // the chosen row changing brings "N found" back (Soft 2 puts both in one place)
+        let was = (query: query, kind: kind, sel: sel, notice: notice)
+        defer {
+            if notice == was.notice, query != was.query || kind != was.kind || sel != was.sel {
+                notice = Entities.doorHint(query) ?? ""
+            }
+        }
         switch code {
         case 53: DispatchQueue.main.async { self.close("esc") }
         case 126: move(-1)
         case 125: move(1)
-        case 116: move(-Self.visibleRows)
-        case 121: move(Self.visibleRows)
+        case 116: move(-fit.rows)
+        case 121: move(fit.rows)
         // (a `where` binds only the last pattern of a case: before the picker round ↵ fell into this case on every row
         // and the digits 1 2 3 picked a kind instead of being typed)
         case 36 where mods.contains(.maskShift) && current?.clip == .image, 76 where mods.contains(.maskShift) && current?.clip == .image:   // ⇧↵ a picture with its read text
@@ -996,6 +1009,17 @@ extension Quick {
         // Soft 2: no way into Rework, Pin or Remove from this panel; the notice after ⌘↵ (insert and stay) reads "Inserted"
         reset(); refilter(); sel = 1; notice = "Inserted · 58 characters"; try shot("inserted")
         reset(); query = "nothing like this"; refilter(); try shot("no-match")
+        // review round: two links on one host and two code rows read apart; the card fitted to a small screen keeps its foot
+        let apart = [QuickItem(kind: .copied, text: "https://example.com/docs/setup", app: "Safari", at: now - 60, clip: .link, title: "Setup guide"),
+                     QuickItem(kind: .copied, text: "https://example.com/docs/billing", app: "Safari", at: now - 120, clip: .link, title: "Billing questions"),
+                     QuickItem(kind: .copied, text: "let total = items.reduce(0, +)\nprint(total)", app: "Xcode", at: now - 300, shape: .code, note: "Swift"),
+                     QuickItem(kind: .copied, text: "def area(r):\n    return 3.14 * r * r", app: "Terminal", at: now - 400, shape: .code, note: "Python")]
+        load(apart); reset(); refilter(); try shot("apart")
+        sel = 2; try shot("apart-code")
+        load(rows, pins: [QuickPin(kind: .copied, text: "Room 4.12, second floor, the door on the left", app: "Mail", at: now - 50 * 60)])
+        fit = QuickRules.panelFit(visibleW: 800, visibleH: 560); reset(); refilter(); sel = 3; try shot("small-800x560")
+        print("quick small screen 800x560: card \(Int(QuickView.cardSize(self).width)) x \(Int(QuickView.cardSize(self).height)), \(fit.rows) rows, \(view.drawnRows) drawn")
+        fit = QuickRules.panelFit(visibleW: 1e5, visibleH: 1e5)
         try kindsPreview(now: now, shot: shot, reset: reset)
         try Capture.preview(folder, dark: dark)
         load(rows, pins: [QuickPin(kind: .copied, text: "Room 4.12, second floor, the door on the left", app: "Mail", at: now - 50 * 60)])

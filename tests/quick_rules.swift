@@ -337,6 +337,18 @@ struct QuickRuleChecks {
               && QuickRules.chipKind(.copied, clip: .text, image: false) == "clip" && QuickRules.chipKind(.copied, clip: .file, image: false) == "clip", "chips: copies")
         check(QuickRules.kindWord(nil) == "All kinds" && QuickRules.kindWord(.voice) == "Voice", "kind words")
         check(QuickRules.paneSize(chars: 60).size == 32 && QuickRules.paneSize(chars: 200).size == 26 && QuickRules.paneSize(chars: 900).size == 18, "pane sizes")
+        // the panel fitted to the screen: the card (and so its foot) always inside the visible frame, 16 pt from each edge
+        for (vw, vh) in [(1280.0, 720.0), (1280.0, 695.0), (1024.0, 640.0), (1024.0, 615.0), (800.0, 560.0), (640.0, 400.0), (5120.0, 2880.0), (1440.0, 875.0)] {
+            let f = QuickRules.panelFit(visibleW: vw, visibleH: vh)
+            check(f.width + 32 <= vw && QuickRules.panelH(f) + 32 <= vh || f.rows == QuickRules.panelMinRows, "fit \(vw)x\(vh): the card fits (\(f.width) x \(QuickRules.panelH(f)))")
+            check(f.listW <= f.width - 300 || f.width < 820, "fit \(vw)x\(vh): the pane keeps room")
+        }
+        check(QuickRules.panelFit(visibleW: 5120, visibleH: 2880) == .init(width: 980, listW: 476, rows: 10), "a huge screen: the board's 980 and 10 rows")
+        check(QuickRules.panelFit(visibleW: 1280, visibleH: 720).rows == 10 && QuickRules.panelFit(visibleW: 1280, visibleH: 695).rows == 10, "1280x720: 10 rows")
+        check(QuickRules.panelFit(visibleW: 1024, visibleH: 640) == .init(width: 980, listW: 476, rows: 9), "1024x640: 980 wide, 9 rows")
+        check(QuickRules.panelFit(visibleW: 1024, visibleH: 615).rows == 8, "1024x640 less the menu bar: 8 rows")
+        check(QuickRules.panelFit(visibleW: 800, visibleH: 560) == .init(width: 768, listW: 384, rows: 7), "800x560: narrower, the list and pane share, 7 rows")
+        check(QuickRules.panelFit(visibleW: 400, visibleH: 300).rows == 3, "never fewer than 3 rows")
         check(QuickRules.footWords(found: 9, notice: "") == "9 found" && QuickRules.footWords(found: 9, notice: "Back") == "Back", "foot words")
         // every key on a button is one the picker reads (Quick.key and QuickKeys.route)
         let known: Set<String> = ["↵", "⇧↵", "⌘C", "⌥⌘C", "← →", "⌘E", "⌘O", "⌘M", "⌘T", "⌘R", "⌘S", "⌫", "esc", "⌘", "V", "A–Z"]

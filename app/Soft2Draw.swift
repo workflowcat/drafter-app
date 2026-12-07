@@ -124,10 +124,12 @@ enum S2Draw {
     static func hintWidth(_ key: String, _ words: String, type: S2Type = .small) -> CGFloat { capWidth(key) + 7 + width(words, type) }
 
     enum Button { case plain, main, ink }
+    /// The key cap inside a button: its own colours on main and ink, the plain cap on a plain button.
+    static func cap(_ b: Button) -> Cap { b == .main ? .onMain : b == .ink ? .onInk : .plain }
     /// The big footer button's width (`.s2-btn.s2-big`, at least 150 in the footer).
     static func bigWidth(_ word: String, key: String, minW: CGFloat = S2Space.bigFooterMinW, _ b: Button) -> CGFloat {
         let t: S2Type = b == .plain ? .buttonBig : .buttonBigMain
-        let capW = key.isEmpty ? 0 : capWidth(key, b == .main ? .onMain : .onInk) + S2Space.bigGap
+        let capW = key.isEmpty ? 0 : capWidth(key, cap(b)) + S2Space.bigGap
         return max(minW, S2Space.bigPad.leading + width(word, t) + capW + S2Space.bigPad.trailing)
     }
     /// A big pill button: the word at the left, the key cap at the right end; its ledge below. Returns its rect.
@@ -141,7 +143,7 @@ enum S2Draw {
         ledged(r, radius: h / 2, face: c(face), ledge: ledge.rest, ledgeColor: c(ledge.color))
         line(word, b == .plain ? .buttonBig : .buttonBigMain, c(fg), x: r.minX + S2Space.bigPad.leading, mid: r.midY)
         if !key.isEmpty {
-            let s: Cap = b == .main ? .onMain : .onInk
+            let s = cap(b)
             keyCap(key, x: r.maxX - S2Space.bigPad.trailing - capWidth(key, s), mid: r.midY, s)
         }
         return r

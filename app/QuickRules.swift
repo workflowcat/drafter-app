@@ -420,6 +420,22 @@ enum QuickRules {
         if chars <= 220 { return (26, 36, 600) }
         return (18, 27, 500)
     }
+    /// The full panel fitted to a screen's visible frame (points). The card keeps 16 pt from each edge: it narrows to
+    /// fit (the list column first keeps its 476, the pane gives way; under 820 both share), and loses rows (10 at most,
+    /// 3 at least) so the head and the foot always show. `rows` is also the page step of page up and page down.
+    struct PanelFit: Equatable { let width: Double, listW: Double, rows: Int }
+    static let panelMaxW = 980.0, panelListW = 476.0, panelMargin = 16.0, panelMaxRows = 10, panelMinRows = 3
+    /// Head 84 (16 + field 60 + 8), list padding 10 + 12, foot 84 (18 + button 48 + ledge 4 + 14), a row 45 (44 + 1).
+    static let panelChrome = 84.0 + 22 + 84, panelRowH = 45.0
+    static func panelFit(visibleW: Double, visibleH: Double) -> PanelFit {
+        let w = max(320, min(panelMaxW, visibleW - 2 * panelMargin))
+        let list = w >= 820 ? panelListW : max(240, (w * 0.5).rounded(.down))
+        let rows = Int(((visibleH - 2 * panelMargin - panelChrome) / panelRowH).rounded(.down))
+        return PanelFit(width: w, listW: list, rows: min(panelMaxRows, max(panelMinRows, rows)))
+    }
+    /// The full panel's height for a fit.
+    static func panelH(_ f: PanelFit) -> Double { panelChrome + Double(f.rows) * panelRowH }
+
     /// The foot's left words: the notice when there is one, else how many rows are shown.
     static func footWords(found: Int, notice: String) -> String {
         notice.isEmpty ? "\(found) found" : notice

@@ -17,26 +17,31 @@ final class QuickView: NSView {
     // MARK: sizes (points; the card's own coordinates, the panel adds `pad` round it for the ledge and the drop)
 
     static let pad: CGFloat = 56
-    static let W: CGFloat = 980                                  // .s2-panel
+    static let W = CGFloat(QuickRules.panelMaxW)                 // .s2-panel, on a screen with room (QuickRules.panelFit)
     static let quickW: CGFloat = S2Space.quickListW              // the held form: the list's own width
     static let headH: CGFloat = 16 + S2Space.quickFieldMinH + 8  // .s2-search
     static let rowH: CGFloat = S2Space.rowMinH + 1               // .s2-row and the list's 1 pt gap
     static let listTop: CGFloat = 10, listBottom: CGFloat = 12
-    static let fullRows = 10
+    static let fullRows = QuickRules.panelMaxRows
     static let footH: CGFloat = 18 + S2Space.bigMinH + 4 + 14    // .s2-qfoot: the big buttons and their ledge
     static let quickTop: CGFloat = 14, quickFootH: CGFloat = 86
-    static let listX: CGFloat = 22, listW: CGFloat = S2Space.quickListW - 22 - 14   // .s2-qlist padding 0 14 12 22
-    static let paneX: CGFloat = S2Space.quickListW + 6           // .s2-qedit margin 10 16 14 6
-    static var bodyH: CGFloat { listTop + CGFloat(fullRows) * rowH + listBottom }
-    /// The full card's height.
-    static var H: CGFloat { headH + bodyH + footH }
+    static let listX: CGFloat = 22                               // .s2-qlist padding 0 14 12 22
+    /// The card fitted to the screen (Quick.place sets `m.fit`): its width, the list column, the rows.
+    static func width(_ m: Quick) -> CGFloat { CGFloat(m.fit.width) }
+    static func listW(_ m: Quick) -> CGFloat { min(width(m), CGFloat(m.fit.listW)) - listX - 14 }
+    static func paneX(_ m: Quick) -> CGFloat { CGFloat(m.fit.listW) + 6 }   // .s2-qedit margin 10 16 14 6
+    static func bodyH(_ m: Quick) -> CGFloat { listTop + CGFloat(m.fit.rows) * rowH + listBottom }
+    /// The full card's height on a screen with room.
+    static var H: CGFloat { CGFloat(QuickRules.panelH(QuickRules.panelFit(visibleW: 1e5, visibleH: 1e5))) }
     static var fullFrame: NSSize { NSSize(width: W + 2 * pad, height: H + 2 * pad) }
     static func cardSize(_ m: Quick) -> NSSize {
-        if m.look == .full { return NSSize(width: W, height: H) }
-        return NSSize(width: quickW, height: quickTop + CGFloat(max(1, m.shown.count)) * rowH + 8 + quickFootH)
+        if m.look == .full { return NSSize(width: width(m), height: CGFloat(QuickRules.panelH(m.fit))) }
+        return NSSize(width: min(quickW, width(m)), height: quickTop + CGFloat(max(1, m.shown.count)) * rowH + 8 + quickFootH)
     }
     static func frameSize(_ m: Quick) -> NSSize { let c = cardSize(m); return NSSize(width: c.width + 2 * pad, height: c.height + 2 * pad) }
     static let pictureH: CGFloat = 220
+    /// The most of a chosen text the pane lays out (it shows far less; the rest only costs time).
+    static let paneChars = 2000
     static let meta = S2Type(size: 13.5, line: 18, weight: 600), metaBold = S2Type(size: 13.5, line: 18, weight: 800)
 
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
@@ -44,7 +49,7 @@ final class QuickView: NSView {
     var drawnRows = 0
 
     private func listY(_ m: Quick) -> CGFloat { m.look == .full ? Self.headH + Self.listTop : Self.quickTop }
-    private func capacity(_ m: Quick) -> Int { m.look == .full ? Self.fullRows : max(1, m.shown.count) }
+    private func capacity(_ m: Quick) -> Int { m.look == .full ? m.fit.rows : max(1, m.shown.count) }
 
     /// The first row in view: the chosen row stays in view, and the view moves only when it has to, so nothing jumps
     /// when the list changes; no empty tail at the end of the list.
@@ -90,7 +95,7 @@ final class QuickView: NSView {
 
     /// The search field (`.s2-field`): the glyph, the query large with the caret; the kinds pill (`.s2-kinds`) at its right.
     private func drawHead(_ m: Quick) {
-        let kw = Self.kindsWidth(m), kx = Self.W - 16 - kw
+        let kw = Self.kindsWidth(m), kx = Self.width(m) - 16 - kw
         let field = NSRect(x: 16, y: 16, width: kx - 14 - 16, height: S2Space.quickFieldMinH)
         S2Draw.ledged(field, radius: field.height / 2, face: S2Draw.c(.well))
         S2Draw.symbol("magnifyingglass", in: NSRect(x: field.minX + 16, y: field.midY - 11, width: 22, height: 22), size: 18, color: S2Draw.c(.g1))
@@ -113,21 +118,21 @@ final class QuickView: NSView {
     }
 
     private func drawList(_ m: Quick) {
-        let y0 = listY(m), cap = capacity(m)
+        let y0 = listY(m), cap = capacity(m), lw = Self.listW(m)
         drawnRows = 0
         if m.shown.isEmpty {
             let none = m.items.isEmpty ? "Nothing copied, typed or said yet" : "Nothing matches"
-            let mid = y0 + 96, tw = S2Draw.width(none, .row)
-            S2Draw.symbol(m.items.isEmpty ? "doc.on.clipboard" : "magnifyingglass", in: NSRect(x: Self.listX + (Self.listW - 24) / 2, y: mid - 40, width: 24, height: 24),
+            let mid = y0 + 96, tw = min(lw, S2Draw.width(none, .row))
+            S2Draw.symbol(m.items.isEmpty ? "doc.on.clipboard" : "magnifyingglass", in: NSRect(x: Self.listX + (lw - 24) / 2, y: mid - 40, width: 24, height: 24),
                           size: 20, color: S2Draw.c(.disc))
-            S2Draw.line(none, .row, S2Draw.c(.g2), x: Self.listX + (Self.listW - tw) / 2, mid: mid)
+            S2Draw.line(none, .row, S2Draw.c(.g2), x: Self.listX + (lw - tw) / 2, mid: mid, width: lw)
             return
         }
         m.top = fitTop(m)
         let end = min(m.shown.count, m.top + cap)
         var chosen: (QuickItem, NSRect)?
         for i in m.top..<end {
-            let r = NSRect(x: Self.listX, y: y0 + CGFloat(i - m.top) * Self.rowH, width: Self.listW, height: S2Space.rowMinH)
+            let r = NSRect(x: Self.listX, y: y0 + CGFloat(i - m.top) * Self.rowH, width: lw, height: S2Space.rowMinH)
             let it = m.items[m.shown[i]]
             if i == m.sel { chosen = (it, r) } else { drawRow(m, it, r, on: false) }
             drawnRows += 1
@@ -136,7 +141,7 @@ final class QuickView: NSView {
             let n = CGFloat(m.shown.count), vis = CGFloat(cap), room = vis * Self.rowH
             let th = max(18, room * vis / n), ty = y0 + (room - th) * CGFloat(m.top) / max(1, n - vis)
             S2Draw.c(.line2).setFill()
-            NSBezierPath(roundedRect: NSRect(x: Self.listX + Self.listW + 5, y: ty, width: 4, height: th), xRadius: 2, yRadius: 2).fill()
+            NSBezierPath(roundedRect: NSRect(x: Self.listX + lw + 5, y: ty, width: 4, height: th), xRadius: 2, yRadius: 2).fill()
         }
         // the chosen row last, so its lift sits over its neighbours
         if let (it, r) = chosen { S2Draw.lifted(r) { drawRow(m, it, r, on: true) } }
@@ -147,12 +152,16 @@ final class QuickView: NSView {
     /// The row's chip: voice, text, or for a copy what it is (QuickRules.chipKind).
     static func chip(_ it: QuickItem) -> S2Kind { S2Kind(rawValue: QuickRules.chipKind(it.kind, clip: it.clip, image: it.image)) ?? .clip }
 
-    /// One line for a row: the written form shown, a link's, file's or picture's main part, else the text's lines joined.
-    static func words(_ it: QuickItem, form: FormatVariant?) -> String {
-        if let f = form { return flat(f.text) }
+    /// One line for a row: the written form shown, else a link's, file's, picture's, table's or code's main part and
+    /// the rest that tells it apart (a link's title, a file's size and folder, code's first line, a table's first
+    /// cells; drawn quieter after it, as TapeDraw.clipLine did before Soft 2), else the text's lines joined.
+    static func words(_ it: QuickItem, form: FormatVariant?) -> (main: String, rest: String) {
+        if let f = form { return (flat(f.text), "") }
         if let p = TapeDraw.clipParts(it.clip, text: it.text, title: it.title, bytes: it.bytes, ocr: it.ocr, shape: it.shape,
-                                      note: it.note, look: it.look, picture: !it.picture.isEmpty) { return p.main }
-        return flat(it.text)
+                                      note: it.note, look: it.look, picture: !it.picture.isEmpty) {
+            return (String(p.main.prefix(300)), String(p.rest.prefix(300)))
+        }
+        return (flat(it.text), "")
     }
 
     /// `.s2-row`: the chip, one line, how long ago at the right (the held form's chosen row: its written form and place).
@@ -171,8 +180,12 @@ final class QuickView: NSView {
             S2Draw.symbol("pin.fill", in: NSRect(x: right - 12, y: r.midY - 6, width: 12, height: 12), size: 10, color: S2Draw.c(.g2))
             right -= 18
         }
-        S2Draw.line(Self.words(it, form: form), on ? .rowChosen : .row, S2Draw.c(it.image && it.picture.isEmpty ? .g2 : .ink),
-                    x: tx, mid: r.midY, width: right - tx, cut: it.single ? .byTruncatingMiddle : .byTruncatingTail)
+        let w = Self.words(it, form: form), parts = !w.rest.isEmpty
+        let mw = S2Draw.line(w.main, on ? .rowChosen : .row, S2Draw.c(it.image && it.picture.isEmpty ? .g2 : .ink),
+                             x: tx, mid: r.midY, width: right - tx, cut: it.single || parts ? .byTruncatingMiddle : .byTruncatingTail)
+        if parts, right - (tx + mw + 10) > 40 {
+            S2Draw.line(w.rest, .row, S2Draw.c(.g2), x: tx + mw + 10, mid: r.midY, width: right - (tx + mw + 10))
+        }
     }
 
     /// The whole text on one line (its lines joined), so a list shows more than its first item.
@@ -184,10 +197,10 @@ final class QuickView: NSView {
 
     private func drawPane(_ m: Quick) {
         guard let it = m.current else { return }
-        let x = Self.paneX, y = Self.headH + 10, w = Self.W - Self.paneX - 16
-        let room = Self.bodyH - 10 - 14 - 20 - 18
+        let x = Self.paneX(m), y = Self.headH + 10, w = Self.width(m) - x - 16, body = Self.bodyH(m)
+        let room = body - 10 - 14 - 20 - 18
         let inner = pane(m, it, x: x + 24, y: y + 20, width: w - 48, room: room, draw: false)
-        let r = NSRect(x: x, y: y, width: w, height: min(Self.bodyH - 10 - 14, inner + 20 + 18))
+        let r = NSRect(x: x, y: y, width: w, height: min(body - 10 - 14, inner + 20 + 18))
         S2Draw.ledged(r, radius: S2Radius.pane, face: S2Draw.c(.host))
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(roundedRect: r, xRadius: S2Radius.pane, yRadius: S2Radius.pane).addClip()
@@ -287,29 +300,37 @@ final class QuickView: NSView {
             if draw { S2Draw.line(parts?.main ?? "Table", .rowChosen, ink, x: x, mid: y + 11, width: w) }
             y += 32
             let cells = ClipKindRules.cells(it.text, rows: 6, cols: 5, chars: 16)
-            y += TapeDraw.grid(cells, x: x, y: y, width: w, font: Native.text(13), draw: draw)
+            y += TapeDraw.grid(cells, x: x, y: y, width: w, font: Soft2.nsFont(.small), draw: draw,
+                               colors: (ink: ink, muted: g2, line: S2Draw.c(.line2)))
             return y - y0
         case .text where it.shape == .code && plain:
             if draw, let p = parts { S2Draw.line(p.main, .small, g2, x: x, mid: y + 9, width: w) }
             y += 26
             let mono = Native.mono(13), lh: CGFloat = 20, most = max(1, min(12, Int((room - 26) / lh)))
-            let body = it.text.split(separator: "\n", omittingEmptySubsequences: false).prefix(most).joined(separator: "\n")
+            // bounded before layout: the first lines only, each cut at 300 characters
+            let body = it.text.prefix(Self.paneChars).split(separator: "\n", omittingEmptySubsequences: false).prefix(most)
+                .map { String($0.prefix(300)) }.joined(separator: "\n")
             let n = TapeDraw.lines(body, width: w, font: mono, lh: lh, max: most)
             if draw { TapeDraw.block(body, x: x, y: y, width: w, font: mono, color: ink, lh: lh, max: most) }
             return y + CGFloat(n) * lh - y0
         case .link, .file:
-            let main = parts?.main ?? it.text
+            // a link: its saved title large (else its host); a file: its name, then its size and folder
+            let main = String((it.clip == .link && !(parts?.rest ?? "").isEmpty ? parts!.rest : parts?.main ?? it.text).prefix(300))
             let ps = QuickRules.paneSize(chars: main.count), t = S2Type(size: min(26, ps.size), line: min(36, ps.line), weight: 700)
             let n = S2Draw.lines(main, t, width: w, max: 3)
             if draw { S2Draw.block(main, t, ink, x: x, y: y, width: w, max: 3) }
             y += CGFloat(n) * t.line + 10
-            let more = it.clip == .link ? it.text : (it.text as NSString).abbreviatingWithTildeInPath
+            if it.clip == .file, let rest = parts?.rest, !rest.isEmpty {
+                if draw { S2Draw.line(rest, .small, g2, x: x, mid: y + 9, width: w) }
+                y += 24
+            }
+            let more = String((it.clip == .link ? it.text : (it.text as NSString).abbreviatingWithTildeInPath).prefix(Self.paneChars))
             let n2 = S2Draw.lines(more, .base, width: w, max: 3)
             if draw { S2Draw.block(more, .base, g2, x: x, y: y, width: w, max: 3) }
             return y + CGFloat(n2) * S2Type.base.line - y0
         default:
-            let body = m.chosenText(it)
-            let ps = QuickRules.paneSize(chars: body.count)
+            let full = m.chosenText(it), body = String(full.prefix(Self.paneChars))   // bounded before layout
+            let ps = QuickRules.paneSize(chars: full.count)
             let t = S2Type(size: CGFloat(ps.size), line: CGFloat(ps.line), weight: ps.weight)
             let most = max(1, Int(room / t.line)), n = S2Draw.lines(body, t, width: w, max: most)
             if draw { S2Draw.block(body, t, it.image && it.picture.isEmpty ? g2 : ink, x: x, y: y, width: w, max: most) }
