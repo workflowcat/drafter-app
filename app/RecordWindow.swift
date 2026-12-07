@@ -5,8 +5,11 @@
 //   RecordWindow  a small native window: time, both sides' level, the live outline (`callNotes`), the live words, the user's
 //                 own notes (saved as my-notes.md in the recording folder), Pause, Stop and a pin to keep it on top.
 //                 Closing it never stops the recording; the notch opens it again. After Stop it gives way to the
-//                 recording's page in the journal.
-//   RecordNotch   a dot and the time beside the camera housing, inside the menu-bar band: it covers no window.
+//                 recording's page in the journal. Soft 2 look (build step 13, boards S2Recorder and S2CallStudio): the
+//                 lid on top (the notch hanging inside: character, state word, title, clock, its edge swelling with the
+//                 louder side), Soft 2 type and colours, the same controls no larger than main's (RecordLookRules,
+//                 checked by `PREVIEW_ONLY=record-window`).
+//   RecordNotch  a dot and the time beside the camera housing, inside the menu-bar band: it covers no window.
 // Push-to-talk keeps the strip (Pill). The window is an ordinary activating window: when the user clicks into it Drafter is
 // the front app, so Focus's off-main guard (Focus.offLimits, the calls round) covers it as it covers the main window.
 // It is opened without taking focus from the call. It and the notch carry OwnChrome.strip, so screenshots leave them out.
@@ -18,9 +21,11 @@ import SwiftUI
 /// second for the level meters: Drafter at 116% CPU during a call). RecordPaceRules sets the pace.
 /// The levels skip SwiftUI altogether (speed plan item 5, step 3): each value goes straight to its bar's layer.
 final class RecordMeter {
-    var me: CGFloat = 0 { didSet { meBar?.level = me } }
-    var them: CGFloat = 0 { didSet { themBar?.level = them } }
+    var me: CGFloat = 0 { didSet { meBar?.level = me; lid?.level = max(me, them) } }
+    var them: CGFloat = 0 { didSet { themBar?.level = them; lid?.level = max(me, them) } }
     weak var meBar: MeterBarView?, themBar: MeterBarView?
+    /// The lid's swelling edge (Soft 2): the louder side, on the same frames as the bars.
+    weak var lid: RecordLidView?
 }
 final class RecordClock: ObservableObject { @Published var seconds = 0 }
 final class RecordWords: ObservableObject { @Published var text = "" }
@@ -275,7 +280,10 @@ final class RecordWindow: NSObject, NSWindowDelegate {
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: RecordWindow.size),
                          styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         w.title = "Recording"; w.isReleasedWhenClosed = false; w.delegate = self
-        w.backgroundColor = Native.paper
+        w.backgroundColor = NSColor(name: nil) { a in   // Soft 2 paper, light or dark with the window
+            let v = S2Token.paper.rgba(dark: a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+            return NSColor(srgbRed: v.r, green: v.g, blue: v.b, alpha: v.a)
+        }
         w.minSize = NSSize(width: 300, height: 400)
         w.identifier = OwnChrome.strip   // left out of the recording's own screenshots and of captures
         w.contentViewController = NSHostingController(rootView: RecordView(m: RecordLive.shared))
@@ -311,180 +319,293 @@ final class RecordWindow: NSObject, NSWindowDelegate {
     }
 }
 
+/// Soft 2 (build step 13, boards S2Recorder and S2CallStudio): the notch's lid hangs inside the window's top with the
+/// character, the state word, the title and the clock, its bottom edge swelling with both sides' level; under it the
+/// level bars and the pin, the brief and the live outline where main shows them, "Heard so far", "My notes" on a host
+/// card, and the foot with "Closing this window never stops it.", Pause and Stop. Every control, word and action is
+/// main's; none is larger than main's (RecordPreview's target check).
 struct RecordView: View {
     @ObservedObject var m: RecordLive
     @State private var pinHover = false
-
-    private var hairline: some View { Rectangle().fill(UIInk.line).frame(height: 0.5) }
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let p = S2Palette(scheme)
         VStack(alignment: .leading, spacing: 0) {
+            RecordLidBlock(m: m)
             header
-                .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 12)
-                .background(UIInk.card)
-            hairline
+                .padding(.horizontal, 18).padding(.top, 2).padding(.bottom, 6)
             RecordBriefCard(b: m.brief)
             // the switch shows once there are notes to switch to; until then the live words (18 November 2026: an
             // empty Notes tab that "doesn't really work")
             if !m.outline.isEmpty {
-                paneToggle
-                    .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 6)
+                RecordPaneSwitch(pane: $m.pane)
+                    .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 2)
             }
             Group { if m.pane == .notes, !m.outline.isEmpty { outline } else { transcript } }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            hairline
+                .clipped()   // a long outline scrolls under its own edge, never over My notes
             mine
-            hairline
             controls
-                .padding(.horizontal, 16).padding(.vertical, 10)
-                .background(UIInk.card)
+                .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 14)
         }
-        .background(UIInk.paper)
-        .foregroundStyle(UIInk.ink)
+        .background(p[.paper])
+        .foregroundStyle(p[.ink])
         .frame(minWidth: 300, minHeight: 400)
     }
 
+    /// Both sides' level and the pin (main's 26 pt button), then a warning when there is one.
     private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let p = S2Palette(scheme)
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 8) {
-                ZStack {
-                    if !m.paused {
-                        Circle().fill(UIInk.critBg).frame(width: 14, height: 14)
-                    }
-                    Circle().fill(m.paused ? UIInk.faint : UIInk.crit).frame(width: 8, height: 8)
-                }
-                .frame(width: 14, height: 14)
-                .accessibilityHidden(true)
-
-                Text(m.title)
-                    .font(NativeFont.text(14, .semibold))
-                    .foregroundStyle(UIInk.ink)
-                    .lineLimit(1).truncationMode(.tail)
-                    .accessibilityLabel(m.title + (m.paused ? ", paused" : ", recording"))
-
-                Spacer(minLength: 8)
-
-                RecordTime(c: m.clock, paused: m.paused)
-
+                RecordMeters(v: m.meter, call: m.call, paused: m.paused)
+                Spacer(minLength: 4)
                 Button { m.pinned.toggle() } label: {
-                    Glyph("pinned", size: 14)
-                        .foregroundStyle(m.pinned ? UIInk.blue : (pinHover ? UIInk.ink : UIInk.muted))
+                    Image(systemName: m.pinned ? "pin.fill" : "pin")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(p[m.pinned ? .ink : pinHover ? .ink : .g2])
                         .frame(width: 26, height: 26)
-                        .background(
-                            RoundedRectangle(cornerRadius: Native.corner(2))
-                                .fill(m.pinned ? UIInk.selected : (pinHover ? UIInk.hover : Color.clear))
-                        )
-                        .overlay {
-                            if m.pinned {
-                                RoundedRectangle(cornerRadius: Native.corner(2))
-                                    .strokeBorder(UIInk.blue.opacity(0.5), lineWidth: 0.5)
-                            }
-                        }
-                        .contentShape(RoundedRectangle(cornerRadius: Native.corner(2)))
+                        .background(Circle().fill(p[m.pinned ? .selT : pinHover ? .well : .paper]))
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .onHover { pinHover = $0 }
                 .help(m.pinned ? "Kept on top · click to let it go behind" : "Keep on top")
                 .accessibilityLabel(m.pinned ? "Unpin the window" : "Keep the window on top")
             }
-
-            RecordMeters(v: m.meter, call: m.call, paused: m.paused)
-
             if let w = m.warning {
                 HStack(alignment: .center, spacing: 8) {
-                    Circle().fill(UIInk.warn).frame(width: 6, height: 6)
-                        .accessibilityHidden(true)
-                    Text(w)
-                        .font(NativeFont.text(12, .medium))
-                        .foregroundStyle(UIInk.ink)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Circle().fill(p[.cVoice]).frame(width: 7, height: 7).accessibilityHidden(true)
+                    Text(w).s2Type(.small).foregroundStyle(p[.ink])
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.horizontal, 10).padding(.vertical, 7)
+                .padding(.horizontal, 12).padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: Native.corner(2)).fill(UIInk.warnBg))
-                .overlay(RoundedRectangle(cornerRadius: Native.corner(2)).strokeBorder(UIInk.warn.opacity(0.45), lineWidth: 0.5))
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(p[.host]))
             }
         }
     }
 
-    /// Native segmented control, as everywhere else (cohesion round, 26 November 2026).
-    private var paneToggle: some View {
-        SwiftUI.Picker("Recording pane", selection: $m.pane) {
-            Text("Notes").tag(RecordLive.Pane.notes)
-            Text("Transcript").tag(RecordLive.Pane.words)
-        }.pickerStyle(.segmented).labelsHidden()
-    }
-
+    /// The live outline main shows during a call (`callNotes`; a "→ " line is a to-do). Restyled only: whether it stays
+    /// is the owner's (hand-over 9.9, step 17).
     private var outline: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 9) {
-                if m.outline.isEmpty {
-                    Text("Notes appear here about every minute while you talk.")
-                        .font(NativeFont.text(13))
-                        .foregroundStyle(UIInk.faint)
-                }
-                ForEach(Array(m.outline.enumerated()), id: \.offset) { _, p in
-                    let todo = p.hasPrefix("→ ")
-                    HStack(alignment: .top, spacing: 9) {
+        let p = S2Palette(scheme)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                S2Label(RecordLookRules.outlineLabel).padding(.leading, -12).padding(.bottom, -6)
+                ForEach(Array(m.outline.enumerated()), id: \.offset) { _, line in
+                    let todo = line.hasPrefix("→ ")
+                    HStack(alignment: .top, spacing: 10) {
                         if todo {
-                            RoundedRectangle(cornerRadius: 3)
-                                .strokeBorder(UIInk.blue, lineWidth: 1.25)
-                                .frame(width: 10, height: 10)
-                                .padding(.top, 4)
-                                .accessibilityHidden(true)
+                            RoundedRectangle(cornerRadius: 4).strokeBorder(p[.g1], lineWidth: 1.5)
+                                .frame(width: 12, height: 12).padding(.top, 5).accessibilityHidden(true)
                         } else {
-                            Circle()
-                                .fill(UIInk.faint)
-                                .frame(width: 4.5, height: 4.5)
-                                .padding(.top, 7)
-                                .accessibilityHidden(true)
+                            Circle().fill(p[.g2]).frame(width: 6, height: 6).padding(.top, 8).accessibilityHidden(true)
                         }
-                        Text(todo ? String(p.dropFirst(2)) : p)
-                            .font(NativeFont.text(13))
-                            .foregroundStyle(UIInk.ink)
-                            .lineSpacing(2)
+                        Text(todo ? String(line.dropFirst(2)) : line)
+                            .s2Type(.row).foregroundStyle(p[.ink])
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
-            .padding(.horizontal, 16).padding(.vertical, 10)
+            .padding(.horizontal, 18).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-
     private var transcript: some View { RecordTranscript(w: m.live) }
 
-    private var mine: some View { RecordMine(n: m.mine) }
+    private var mine: some View { RecordMine(n: m.mine).padding(.horizontal, 12) }
 
-    /// Native buttons: Pause bordered, Stop the main one in red (cohesion round, 26 November 2026).
+    /// The foot: the closing hint, Pause (plain) and Stop (the main button), no larger than main's large buttons.
     private var controls: some View {
-        HStack(spacing: 10) {
-            Button { m.togglePause() } label: {
-                Label(m.paused ? "Resume" : "Pause", systemImage: m.paused ? "play.fill" : "pause.fill")
+        let p = S2Palette(scheme)
+        let hint = Text(RecordLookRules.closingHint).s2Type(.small).foregroundStyle(p[.g2])
+            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        // the armed Stop ("Click again to stop") is wide: the hint moves above the buttons rather than being cut
+        return VStack(alignment: .leading, spacing: 6) {
+            if m.stopArmed { hint }
+            HStack(spacing: 10) {
+                if !m.stopArmed { hint }
+                Spacer(minLength: 4)
+                RecordPauseButton(m: m)
+                RecordStopButton(m: m)
             }
-            .buttonStyle(.bordered).controlSize(.large)
-            .accessibilityLabel(m.paused ? "Resume recording" : "Pause recording")
-            Spacer()
-            Button(role: .destructive) { m.stopClicked() } label: {
-                Label(m.stopArmed ? "Click again to stop" : "Stop", systemImage: "stop.fill")
-            }
-            .buttonStyle(.borderedProminent).tint(Color(nsColor: .systemRed)).controlSize(.large)
-            .help("Stop and save · also ⇧ Right Option")
-            .accessibilityLabel(m.stopArmed ? "Click again to stop recording" : "Stop recording")
         }
     }
 }
 
-/// Pre-meeting "5-second brief" card (Wave 8B), drawn independently of meters, clock, words and notes.
+/// A foot button of the record window: a pill on its ledge, at most main's large button's height (28 pt).
+struct RecordFootStyle: ButtonStyle {
+    let main: Bool
+    static let height: CGFloat = 28
+    func makeBody(configuration: Configuration) -> some View { Face(main: main, pressed: configuration.isPressed, label: configuration.label) }
+    struct Face<L: View>: View {
+        let main: Bool, pressed: Bool, label: L
+        @Environment(\.colorScheme) private var scheme
+        var body: some View {
+            let p = S2Palette(scheme), ledge: S2Ledge = main ? .main : .plain
+            label.font(Soft2.font(.button)).foregroundStyle(p[main ? .onMain : .ink]).lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(height: RecordFootStyle.height)
+                .background(Capsule(style: .continuous).fill(p[main ? .main : .well]).offset(y: pressed ? ledge.rest - ledge.pressed : 0))
+                .background(Capsule(style: .continuous).fill(p[ledge.color]).offset(y: ledge.rest))
+                .contentShape(Capsule())
+                .fixedSize()
+        }
+    }
+}
+
+struct RecordPauseButton: View {
+    @ObservedObject var m: RecordLive
+    var body: some View {
+        Button { m.togglePause() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: m.paused ? "play.fill" : "pause.fill").font(.system(size: 11, weight: .bold))
+                Text(RecordLookRules.pauseWord(paused: m.paused))
+            }
+        }
+        .buttonStyle(RecordFootStyle(main: false))
+        .accessibilityLabel(m.paused ? "Resume recording" : "Pause recording")
+    }
+}
+
+struct RecordStopButton: View {
+    @ObservedObject var m: RecordLive
+    var body: some View {
+        Button { m.stopClicked() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "stop.fill").font(.system(size: 10, weight: .bold))
+                Text(RecordLookRules.stopWord(armed: m.stopArmed))
+            }
+        }
+        .buttonStyle(RecordFootStyle(main: true))
+        .help("Stop and save · also ⇧ Right Option")
+        .accessibilityLabel(m.stopArmed ? "Click again to stop recording" : "Stop recording")
+    }
+}
+
+/// Notes or Transcript (main's segmented control), as two pills in a well; no larger than main's control.
+struct RecordPaneSwitch: View {
+    @Binding var pane: RecordLive.Pane
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let p = S2Palette(scheme)
+        HStack(spacing: 2) {
+            ForEach([(RecordLive.Pane.notes, "Notes"), (.words, "Transcript")], id: \.1) { (v, word) in
+                Button { pane = v } label: {
+                    Text(word).font(Soft2.font(S2Type(size: 13, line: 16, weight: pane == v ? 700 : 600)))
+                        .foregroundStyle(p[pane == v ? .ink : .g1])
+                        .padding(.horizontal, 12).frame(height: 20)
+                        .background(Capsule().fill(p[pane == v ? .paper : .well]))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(pane == v ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Capsule().fill(p[.well]))
+        .fixedSize()
+        .accessibilityLabel("Recording pane")
+    }
+}
+
+/// The lid with its content: the swell view under the character, the state word, the title and the clock.
+struct RecordLidBlock: View {
+    @ObservedObject var m: RecordLive
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let p = S2Palette(scheme), r = RecordLookRules.self
+        ZStack(alignment: .top) {
+            RecordLid(meter: m.meter, paused: m.paused)
+                .frame(height: r.lidBody + r.lidRoom)
+            HStack(alignment: .center, spacing: 12) {
+                // still (no animation timer for the whole recording): listening, calm, as the board; idle when paused
+                S2Character(state: m.paused ? .idle : .listening, size: 40, calm: true, reduceMotion: true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(RecordLookRules.stateWord(paused: m.paused))
+                        .font(Soft2.font(S2Type(size: 18, line: 24, weight: 800))).foregroundStyle(p[.onNotch])
+                    Text(m.title).s2Type(.small).foregroundStyle(p[.onNotch2]).lineLimit(1).truncationMode(.tail)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(m.title + (m.paused ? ", paused" : ", recording"))
+                Spacer(minLength: 6)
+                RecordTime(c: m.clock, paused: m.paused)
+            }
+            .padding(.horizontal, 18)
+            .frame(height: r.lidBody)
+        }
+        .padding(.horizontal, r.lidInset).padding(.top, r.lidInset)   // the swell's whole room is kept: it never covers the bars
+    }
+}
+
+/// The lid's black ground (S2Notch's colour, a 1 pt light edge in dark as the notch): round top corners, straight
+/// sides, the bottom edge swelling with the louder side (S2Swell through RecordLookRules). Its level arrives from the
+/// meter timer (15 a second while the window shows, as main's bars); nothing runs while it is hidden.
+struct RecordLid: NSViewRepresentable {
+    let meter: RecordMeter
+    let paused: Bool
+    func makeNSView(context: Context) -> RecordLidView {
+        let v = RecordLidView(); meter.lid = v; v.paused = paused
+        v.prime(max(meter.me, meter.them))   // a window opened mid-recording starts at the room's level, not flat
+        return v
+    }
+    func updateNSView(_ v: RecordLidView, context: Context) { meter.lid = v; v.paused = paused }
+}
+
+final class RecordLidView: NSView {
+    var paused = false { didSet { if paused != oldValue { level = 0; needsDisplay = true } } }
+    /// The louder side's level 0...1, set by RecordMeter.
+    var level: CGFloat = 0 {
+        didSet {
+            let now = Date(), dt = now.timeIntervalSince(at); at = now
+            let next = RecordLookRules.swell(swell, step: &step, level: level, dt: min(dt, 0.25), paused: paused,
+                                             reduce: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+            if RecordLookRules.moved(next, swell) || (next == 0) != (swell == 0) { swell = next; needsDisplay = true } else { swell = next }
+        }
+    }
+    private(set) var swell: CGFloat = 0
+    private var step = 0, at = Date()
+    /// Sets the edge straight to a level (no smoothing): a new lid, and the offscreen preview.
+    func prime(_ level: CGFloat) {
+        let l = level.isFinite ? min(max(level, 0), 1) : 0
+        swell = paused ? 0 : l; step = 0; at = Date(); needsDisplay = true
+    }
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }   // drawing only: clicks go to the window below it
+    override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
+
+    func path() -> CGPath {
+        let r = RecordLookRules.self, w = bounds.width, body = r.lidBody, c = r.lidCorner
+        let p = CGMutablePath()
+        p.move(to: CGPoint(x: 0, y: body)); p.addLine(to: CGPoint(x: 0, y: c))
+        p.addArc(tangent1End: CGPoint(x: 0, y: 0), tangent2End: CGPoint(x: c, y: 0), radius: c)
+        p.addLine(to: CGPoint(x: w - c, y: 0))
+        p.addArc(tangent1End: CGPoint(x: w, y: 0), tangent2End: CGPoint(x: w, y: c), radius: c)
+        p.addLine(to: CGPoint(x: w, y: body)); p.closeSubpath()
+        p.addPath(S2Swell.path(width: w, depth: r.depth(swell), corner: r.lidEdge, top: body))
+        return p
+    }
+    override func draw(_ dirty: NSRect) {
+        guard let cg = NSGraphicsContext.current?.cgContext else { return }
+        S2Notch.fill(cg, path())
+    }
+}
+
+/// Pre-meeting "5-second brief" card (Wave 8B), drawn independently of meters, clock, words and notes. Restyled only:
+/// its "open promises" are to-dos, whether they stay is the owner's (hand-over 9.9, step 17). Every button keeps main's
+/// frame (Show brief 22 high, the x 18 and 20, the chevron 20).
 struct RecordBriefCard: View {
     @ObservedObject var b: RecordBrief
     @State private var toggleHover = false
     @State private var dismissHover = false
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let p = S2Palette(scheme)
         switch b.visibility {
         case .hidden:
             EmptyView()
@@ -492,16 +613,13 @@ struct RecordBriefCard: View {
             HStack(spacing: 6) {
                 Button { b.expand() } label: {
                     HStack(spacing: 5) {
-                        Glyph("chevron-right", size: 10)
-                            .foregroundStyle(toggleHover ? UIInk.ink : UIInk.muted)
-                        Text("Show brief")
-                            .font(NativeFont.text(11, .medium))
-                            .foregroundStyle(toggleHover ? UIInk.ink : UIInk.muted)
+                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
+                        Text("Show brief").font(Soft2.font(S2Type(size: 11, line: 14, weight: 700)))
                     }
+                    .foregroundStyle(p[toggleHover ? .ink : .g1])
                     .padding(.horizontal, 9)
                     .frame(height: 22)
-                    .background(Capsule().fill(toggleHover ? UIInk.hover : UIInk.well))
-                    .overlay(Capsule().strokeBorder(UIInk.line, lineWidth: 0.5))
+                    .background(Capsule().fill(p[toggleHover ? .host2 : .well]))
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -510,10 +628,10 @@ struct RecordBriefCard: View {
                 .accessibilityLabel("Show pre-meeting brief")
 
                 Button { b.dismiss() } label: {
-                    Glyph("close", size: 10)
-                        .foregroundStyle(dismissHover ? UIInk.ink : UIInk.faint)
+                    Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(p[dismissHover ? .ink : .g2])
                         .frame(width: 18, height: 18)
-                        .background(Circle().fill(dismissHover ? UIInk.hover : Color.clear))
+                        .background(Circle().fill(p[dismissHover ? .well : .paper]))
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -523,25 +641,22 @@ struct RecordBriefCard: View {
 
                 Spacer()
             }
-            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 2)
+            .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 2)
         case .expanded:
             let items = PreMeetingBriefRules.displayItems(for: b.brief)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .center, spacing: 6) {
-                    Glyph("calendar", size: 11)
-                        .foregroundStyle(UIInk.blue)
+                    Image(systemName: "calendar").font(.system(size: 11, weight: .semibold)).foregroundStyle(p[.g1])
                     Text(PreMeetingBriefRules.headerTitle(for: b.brief))
-                        .font(NativeFont.text(11, .semibold))
-                        .foregroundStyle(UIInk.muted)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                        .s2Type(.label).foregroundStyle(p[.g2])
+                        .lineLimit(1).truncationMode(.tail)
                     Spacer(minLength: 4)
                     Button { b.collapse() } label: {
-                        Glyph("chevron-down", size: 11)
-                            .foregroundStyle(toggleHover ? UIInk.ink : UIInk.muted)
+                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(p[toggleHover ? .ink : .g2])
                             .frame(width: 20, height: 20)
-                            .background(RoundedRectangle(cornerRadius: Native.corner(1)).fill(toggleHover ? UIInk.hover : Color.clear))
-                            .contentShape(RoundedRectangle(cornerRadius: Native.corner(1)))
+                            .background(Circle().fill(p[toggleHover ? .well : .host]))
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                     .onHover { toggleHover = $0 }
@@ -549,11 +664,11 @@ struct RecordBriefCard: View {
                     .accessibilityLabel("Collapse pre-meeting brief")
 
                     Button { b.dismiss() } label: {
-                        Glyph("close", size: 10)
-                            .foregroundStyle(dismissHover ? UIInk.ink : UIInk.muted)
+                        Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(p[dismissHover ? .ink : .g2])
                             .frame(width: 20, height: 20)
-                            .background(RoundedRectangle(cornerRadius: Native.corner(1)).fill(dismissHover ? UIInk.hover : Color.clear))
-                            .contentShape(RoundedRectangle(cornerRadius: Native.corner(1)))
+                            .background(Circle().fill(p[dismissHover ? .well : .host]))
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                     .onHover { dismissHover = $0 }
@@ -563,82 +678,73 @@ struct RecordBriefCard: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                        HStack(alignment: .top, spacing: 7) {
+                        HStack(alignment: .top, spacing: 8) {
                             if item.kind == .promise {
-                                RoundedRectangle(cornerRadius: 2)
-                                    .strokeBorder(UIInk.blue, lineWidth: 1.1)
-                                    .frame(width: 8.5, height: 8.5)
-                                    .padding(.top, 3.5)
-                                    .accessibilityHidden(true)
+                                RoundedRectangle(cornerRadius: 3).strokeBorder(p[.g1], lineWidth: 1.3)
+                                    .frame(width: 10, height: 10).padding(.top, 4).accessibilityHidden(true)
                             } else {
-                                Circle()
-                                    .fill(item.isPrimary ? UIInk.muted : UIInk.faint)
-                                    .frame(width: 4, height: 4)
-                                    .padding(.top, 6)
-                                    .accessibilityHidden(true)
+                                Circle().fill(p[item.isPrimary ? .g1 : .g2]).frame(width: 5, height: 5)
+                                    .padding(.top, 7).accessibilityHidden(true)
                             }
                             Text(item.text)
-                                .font(NativeFont.text(12, item.kind == .promise ? .medium : .regular))
-                                .foregroundStyle(item.isPrimary ? UIInk.ink : UIInk.muted)
+                                .font(Soft2.font(S2Type(size: 13, line: 18, weight: item.kind == .promise ? 600 : 500)))
+                                .foregroundStyle(p[item.isPrimary ? .ink : .g1])
                                 .lineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
             }
-            .padding(.horizontal, 12).padding(.vertical, 9)
+            .padding(.horizontal, 14).padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Native.corner(2)).fill(UIInk.card))
-            .overlay(RoundedRectangle(cornerRadius: Native.corner(2)).strokeBorder(UIInk.line, lineWidth: 0.5))
-            .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 4)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(p[.host]))
+            .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 4)
         }
     }
 }
 
-/// The user's own notes box, drawn alone as the user types; the hint sits over the box and never moves it.
+/// The user's own notes ("My notes", `.s2p-` host card), drawn alone as the user types; the hint sits over the box and
+/// never moves it. Main's free text, saved as my-notes.md; the board's time per note is not built (new behaviour).
 struct RecordMine: View {
     @ObservedObject var n: RecordNotes
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 5) {
-                Glyph("edit", size: 11).foregroundStyle(UIInk.faint)
-                Text("Your notes")
-                    .font(NativeFont.text(11, .medium))
-                    .foregroundStyle(UIInk.faint)
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .accessibilityHidden(true)
-
+        let p = S2Palette(scheme)
+        VStack(alignment: .leading, spacing: 2) {
+            S2Label(RecordLookRules.notesLabel).padding(.leading, -4).padding(.bottom, -4).accessibilityHidden(true)
             TextEditor(text: $n.text)
-                .font(NativeFont.text(13))
-                .foregroundStyle(UIInk.ink)
+                .font(Soft2.font(S2Type(size: 15, line: 22, weight: 600)))
+                .foregroundStyle(p[.ink])
                 .scrollContentBackground(.hidden)
                 .accessibilityLabel("Your notes")
                 .overlay(alignment: .topLeading) {
                     Text("Type your own notes here")
-                        .font(NativeFont.text(13))
-                        .foregroundStyle(UIInk.faint)
+                        .font(Soft2.font(S2Type(size: 15, line: 22, weight: 500)))
+                        .foregroundStyle(p[.g2])
                         .padding(.leading, 5)
                         .opacity(n.text.isEmpty ? 1 : 0)
                         .allowsHitTesting(false)
                 }
+                .padding(.horizontal, 6).padding(.vertical, 6)
                 .frame(height: 92)
-                .padding(.horizontal, 11)
-                .padding(.bottom, 8)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(p[.paper]))
         }
-        .background(UIInk.card)
+        .padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 10)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(p[.host]))
     }
 }
 
-/// The time, drawn alone once a second.
+/// The time, drawn alone once a second: the board's big clock (`.s2p-clock`), made to fit a narrow window.
 struct RecordTime: View {
     @ObservedObject var c: RecordClock
     let paused: Bool
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
         Text(RecordLive.clock(c.seconds))
-            .font(NativeFont.mono(17, .medium))
-            .foregroundStyle(paused ? UIInk.muted : UIInk.ink)
+            .font(Soft2.font(S2Type(size: 44, line: 48, weight: 800, tabular: true)))
+            .monospacedDigit()
+            .minimumScaleFactor(0.6).lineLimit(1)
+            .foregroundStyle(S2Palette(scheme)[paused ? .onNotch2 : .onNotch])
             .accessibilityLabel("Time recorded \(RecordLive.clock(c.seconds))")
     }
 }
@@ -647,20 +753,19 @@ struct RecordTime: View {
 struct RecordMeters: View {
     let v: RecordMeter
     let call: Bool, paused: Bool
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
         HStack(spacing: 14) {
-            meter("You", "microphone", v.me)
-            if call { meter("Them", "waves", v.them) }
+            meter("You", "mic", v.me)
+            if call { meter("Them", "waveform", v.them) }
         }
     }
-    private func meter(_ who: String, _ glyph: String, _ level: CGFloat) -> some View {
-        HStack(spacing: 6) {
-            Glyph(glyph, size: 13)
-                .foregroundStyle(paused ? UIInk.faint : UIInk.muted)
-            Text(who)
-                .font(NativeFont.text(11, .medium))
-                .foregroundStyle(UIInk.muted)
-            MeterBar(meter: v, them: who == "Them", paused: paused, who: who).frame(height: 5)
+    private func meter(_ who: String, _ symbol: String, _ level: CGFloat) -> some View {
+        let p = S2Palette(scheme)
+        return HStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(p[paused ? .g2 : .g1])
+            Text(who).s2Type(.small).foregroundStyle(p[.g1])
+            MeterBar(meter: v, them: who == "Them", paused: paused, who: who).frame(height: 6)
         }
     }
 }
@@ -704,32 +809,34 @@ final class MeterBarView: NSView {
     private func place() {
         let b = bounds, r = b.height / 2
         track.frame = b; track.cornerRadius = r
-        fill.frame = CGRect(x: 0, y: 0, width: min(b.width, max(4, b.width * level)), height: b.height); fill.cornerRadius = r
+        fill.frame = CGRect(x: 0, y: 0, width: min(b.width, max(6, b.width * level)), height: b.height); fill.cornerRadius = r
     }
     private func tint() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            track.backgroundColor = Native.line.cgColor
-            fill.backgroundColor = (paused ? Native.muted : Native.ok).cgColor
+            track.backgroundColor = S2Draw.c(.well).cgColor
+            fill.backgroundColor = S2Draw.c(paused ? .g2 : .ok).cgColor
         }
     }
 }
 
-/// The live words, drawn alone when they change (at most 4 times a second).
+/// The live words ("Heard so far"), drawn alone when they change (at most 4 times a second).
 struct RecordTranscript: View {
     @ObservedObject var w: RecordWords
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
+        let p = S2Palette(scheme)
         ScrollViewReader { r in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    S2Label(RecordLookRules.heardLabel).padding(.leading, -12).padding(.bottom, -2)
                     Text(w.text.isEmpty ? "Words show here as they are heard." : w.text)
-                        .font(NativeFont.text(13))
-                        .foregroundStyle(w.text.isEmpty ? UIInk.faint : UIInk.ink)
-                        .lineSpacing(3)
+                        .s2Type(S2Type(size: 16, line: 24, weight: 500))
+                        .foregroundStyle(p[w.text.isEmpty ? .g2 : .ink])
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                     Color.clear.frame(height: 1).id("end")
                 }
-                .padding(.horizontal, 16).padding(.vertical, 10)
+                .padding(.horizontal, 18).padding(.vertical, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .onChange(of: w.text) { _, _ in r.scrollTo("end", anchor: .bottom) }
@@ -1005,12 +1112,16 @@ enum RecordPreview {
             host.frame = NSRect(origin: .zero, size: RecordWindow.size)
             let bg = NSView(frame: host.frame); bg.wantsLayer = true; bg.appearance = appearance
             appearance?.performAsCurrentDrawingAppearance {
-                bg.layer?.backgroundColor = Native.paper.cgColor
+                bg.layer?.backgroundColor = S2Draw.c(.paper).cgColor
             }
             bg.addSubview(host)
             RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            // the lid's edge at the room's level, as it settles under the meter timer
+            m.meter.lid?.prime(max(m.meter.me, m.meter.them))
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
             try UIShots.save(bg, folder + "/" + name + "-" + tag + ".png")
         }
+        if windowOnly { try targetCheck(m, appearance: appearance) }
         m.pane = .notes; try shot("record-notes")
         if windowOnly { try shot("record-window") }
         m.pane = .words; m.warning = "Not hearing the other side yet"; m.paused = false; try shot("record-transcript")
@@ -1031,7 +1142,17 @@ enum RecordPreview {
         )
         try shot("record-brief")
         m.brief.reset(isCall: false)
-        if windowOnly { m.active = false; m.preview = false; return }
+        if windowOnly {
+            // a long note (no other side, no outline): the lid loud, then quiet; and a call with nothing heard yet
+            m.call = false; m.title = "Site walk, made-up"; m.seconds = 768; m.outline = []; m.pane = .words
+            m.words = "Okay, the north end first. The fence is new since last week. Count the posts on this side, I think there are twelve."
+            m.notes = "north side for the crane\nnew fence, ask who put it up"
+            m.me = 0.95; m.them = 0; try shot("record-note-loud")
+            m.me = 0; try shot("record-note-quiet")
+            m.call = true; m.title = "Weekly sync"; m.seconds = 5; m.words = ""; m.notes = ""; m.me = 0.3; m.them = 0.5
+            try shot("record-call-start")
+            m.active = false; m.preview = false; return
+        }
         // the notch: a made-up housing 200 wide in a 32 tall menu bar, and the capsule on a screen without one
         // the notch: recording, then a file converting (42%) and being read (turning arc)
         for (name, notch, prog) in [("notch", CGFloat(200), Double?.none), ("notch-none", 0, nil),
@@ -1061,5 +1182,42 @@ enum RecordPreview {
             try UIShots.save(scene, folder + "/" + name + "-" + tag + ".png")
         }
         m.active = false; m.preview = false
+    }
+
+    /// Every control of the record window against main's (the same words, symbols and native styles main draws): none
+    /// wider or taller (RecordLookRules.noLarger). Fails the preview run otherwise.
+    static func targetCheck(_ m: RecordLive, appearance: NSAppearance?) throws {
+        func size<V: View>(_ v: V) -> CGSize {
+            let h = NSHostingView(rootView: v); h.appearance = appearance; h.layoutSubtreeIfNeeded(); return h.fittingSize
+        }
+        var seen: [String] = [], bigger: [String] = []
+        func compare(_ what: String, _ new: CGSize, _ main: CGSize) {
+            let line = "\(what) \(Int(new.width.rounded()))x\(Int(new.height.rounded())) (main \(Int(main.width.rounded()))x\(Int(main.height.rounded())))"
+            seen.append(line); if !RecordLookRules.noLarger(new, than: main) { bigger.append(line) }
+        }
+        let keep = (m.paused, m.stopArmed, m.pane)
+        for paused in [false, true] {
+            m.paused = paused
+            let main = size(Button {} label: { Label(paused ? "Resume" : "Pause", systemImage: paused ? "play.fill" : "pause.fill") }
+                .buttonStyle(.bordered).controlSize(.large))
+            compare(RecordLookRules.pauseWord(paused: paused), size(RecordPauseButton(m: m)), main)
+        }
+        for armed in [false, true] {
+            m.stopArmed = armed
+            let main = size(Button(role: .destructive) {} label: { Label(armed ? "Click again to stop" : "Stop", systemImage: "stop.fill") }
+                .buttonStyle(.borderedProminent).tint(Color(nsColor: .systemRed)).controlSize(.large))
+            compare(RecordLookRules.stopWord(armed: armed), size(RecordStopButton(m: m)), main)
+        }
+        var pane = RecordLive.Pane.notes
+        let binding = Binding(get: { pane }, set: { pane = $0 })
+        let mainSwitch = size(SwiftUI.Picker("Recording pane", selection: binding) {
+            Text("Notes").tag(RecordLive.Pane.notes); Text("Transcript").tag(RecordLive.Pane.words)
+        }.pickerStyle(.segmented).labelsHidden())
+        compare("Notes | Transcript", size(RecordPaneSwitch(pane: binding)), mainSwitch)
+        // the pin and the brief's buttons keep main's frames (26, 22 high, 18, 20, 20): fixed in the code, listed here
+        seen.append("pin 26x26, Show brief 22 high, its x 18x18, collapse and x 20x20: main's frames")
+        m.paused = keep.0; m.stopArmed = keep.1; m.pane = keep.2
+        print("record targets: " + seen.joined(separator: "; "))
+        if !bigger.isEmpty { throw NSError(domain: "Preview", code: 4, userInfo: [NSLocalizedDescriptionKey: "record window controls larger than main's: \(bigger)"]) }
     }
 }

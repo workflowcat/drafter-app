@@ -158,6 +158,15 @@ screen by screen; until a screen moves over, it keeps the look above.
   under the pill's buttons, the board's K and T without words, the shot flying into the stack, "Copied" after Copy,
   the folded rows' tilt and overlap, a typed caption field. Render with
   `PREVIEW_ONLY=capture zsh scripts/look-preview.sh <out>` (the overlay, the deck, markup and the scrolling capture).
+- Moved over: the record window (boards S2Recorder and S2CallStudio; `RecordView` in `app/RecordWindow.swift`, sizes
+  and words in `app/RecordLookRules.swift`). On top the lid: the notch hanging inside the window (black, round top
+  corners) with the character, "Recording" or "Paused", the title and the clock, its bottom edge swelling with the
+  louder side on the meter's own frames (flat while paused, still steps under Reduce Motion). Under it the level bars
+  and the pin, the warning, the brief, the Notes | Transcript switch, "Heard so far", "My notes" on a host card, the
+  closing hint and Pause (plain) and Stop (the main button) on their ledges. Every button keeps main's action and is no
+  larger than main's. Not built (new behaviour, the owner's): a time stamp per note, the "Saving to" folder chip, the
+  call studio's speakers, talk time, "speaking now" and per-speaker lines, the 48 pt foot buttons. Render with
+  `PREVIEW_ONLY=record-window zsh scripts/look-preview.sh <out>`; it fails if a control is larger than main's.
 - Copy is the main button, Insert sits beside it in ink. Colour lives only in chips, the selection, the state light and
   the one main button; no gradients, no blue.
 - Reduce Motion: parts sink at once instead of animating, and the character stands still (in working the ink shows full).
