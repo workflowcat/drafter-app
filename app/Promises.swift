@@ -8,18 +8,15 @@ import SwiftUI
 struct PromisesSection: View {
     var preview = false
     @State private var rows: [[String: Any]] = []
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !rows.isEmpty {
-                PageCard {
+                S2PagePane {   // Soft 2 (step 15): restyled only; on the cuts list (a to-do surface), its logic kept
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 8) {
-                            PageSectionHead(title: "Open Promises", glyph: "chat")
-                            Text("\(rows.count)")
-                                .font(NativeFont.mono(11)).foregroundStyle(UIInk.muted)
-                                .padding(.horizontal, 7).frame(height: 19)
-                                .background(Capsule().fill(UIInk.well))
+                            S2PageLabel(title: "Open Promises", count: rows.count)
                             Spacer()
                         }
                         VStack(alignment: .leading, spacing: 0) {
@@ -27,7 +24,7 @@ struct PromisesSection: View {
                                 row(rows[i])
                                     .padding(.vertical, 6)
                                     .overlay(alignment: .top) {
-                                        if i > 0 { Rectangle().fill(UIInk.line).frame(height: 0.5) }
+                                        if i > 0 { Rectangle().fill(S2Palette(scheme)[.line]).frame(height: 2) }
                                     }
                             }
                         }
@@ -47,18 +44,14 @@ struct PromisesSection: View {
         let who = (r["who"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? (r["app"] as? String ?? "")
         let due = Date(timeIntervalSince1970: r["due"] as? Double ?? 0)
         let overdue = r["overdue"] as? Bool ?? false
+        let p = S2Palette(scheme)
         return HStack(spacing: 8) {
-            Text(what).font(NativeFont.text(13, .medium)).foregroundStyle(UIInk.ink).lineLimit(1)
-            if !who.isEmpty { Text("· " + who).font(NativeFont.text(12)).foregroundStyle(UIInk.muted).lineLimit(1) }
-            Text("· " + PromisesSection.relative(due)).font(NativeFont.mono(11)).foregroundStyle(overdue ? UIInk.coral : UIInk.muted)
+            Text(what).s2Type(.row).foregroundStyle(p[.ink]).lineLimit(1)
+            if !who.isEmpty { Text("· " + who).s2Type(.small).foregroundStyle(p[.g2]).lineLimit(1) }
+            Text("· " + PromisesSection.relative(due)).s2Type(.time).foregroundStyle(p[overdue ? .main : .g2])
             Spacer()
-            PagePillButton(title: "Done", glyph: "check", enabled: !preview) { act("/promises/done", id) }
-            Button("Drop") { act("/promises/drop", id) }
-                .buttonStyle(.plain)
-                .font(NativeFont.text(12))
-                .foregroundStyle(preview ? UIInk.faint : UIInk.muted)
-                .padding(.horizontal, 6)
-                .disabled(preview)
+            S2PagePill(title: "Done", glyph: "check", enabled: !preview) { act("/promises/done", id) }
+            S2PageWord(title: "Drop", enabled: !preview, pad: 6) { act("/promises/drop", id) }
         }
     }
 

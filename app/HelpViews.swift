@@ -123,27 +123,25 @@ struct IdeaRow: View {
     let add: (String) -> Void
     let hide: () -> Void
     @State private var key = ""
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
+        let p = S2Palette(scheme)
         let valid = key.trimmingCharacters(in: .whitespaces).count >= 2 && !key.contains(" ")
         VStack(alignment: .leading, spacing: 6) {
-            Text(idea.text).font(NativeFont.text(13)).foregroundStyle(UIInk.ink).lineLimit(2).textSelection(.enabled)
+            Text(idea.text).s2Type(.row).foregroundStyle(p[.ink]).lineLimit(2).textSelection(.enabled)
             HStack(spacing: 8) {
                 Text("\(idea.count) times")
-                    .font(NativeFont.mono(11)).foregroundStyle(UIInk.muted)
-                    .padding(.horizontal, 7).frame(height: 20)
-                    .background(Capsule().fill(UIInk.well))
+                    .s2Type(.time).foregroundStyle(p[.g2])
+                    .padding(.horizontal, 8).frame(height: 20)
+                    .background(Capsule().fill(p[.well]))
                 Spacer()
-                PageField(placeholder: "Shortcut", text: $key, mono: true)
+                S2PageField(placeholder: "Shortcut", text: $key, mono: true)
                     .frame(width: 120)
-                PagePillButton(title: "Add", glyph: "plus", primary: true, enabled: valid) {
+                S2PagePill(title: "Add", glyph: "plus", primary: true, enabled: valid) {
                     let k = key.trimmingCharacters(in: .whitespaces)
                     add(k.hasPrefix(";") ? k : ";" + k)
                 }
-                Button("Hide", action: hide)
-                    .buttonStyle(.plain)
-                    .font(NativeFont.text(12))
-                    .foregroundStyle(UIInk.muted)
-                    .padding(.horizontal, 4)
+                S2PageWord(title: "Hide", action: hide)
             }
         }
         .padding(.vertical, 6)
@@ -158,6 +156,9 @@ struct ShortcutEditor: View {
     let file: String
     let initial: String
     var preview = false
+    /// The trigger to show as the board's snippet key (`;дякую`), with "+ Space" after it; nil shows `label` as words.
+    var cap: String? = nil
+    @Environment(\.colorScheme) private var scheme
     @State private var value = ""
     @State private var saved = ""
     @State private var before: String?
@@ -174,16 +175,22 @@ struct ShortcutEditor: View {
         catch { status = "Could not undo: \(error.localizedDescription)" }
     }
     var body: some View {
+        let p = S2Palette(scheme)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text(label).font(NativeFont.text(13, .semibold)).foregroundStyle(UIInk.ink)
+                if let cap {
+                    S2SnippetKey(key: cap)
+                    Text("+ Space").s2Type(.small).foregroundStyle(p[.g2])
+                } else {
+                    Text(label).s2Type(.rowChosen).foregroundStyle(p[.ink])
+                }
                 Spacer()
-                if !status.isEmpty { Text(status).font(NativeFont.mono(11)).foregroundStyle(UIInk.muted) }
-                if before != nil { Button("Undo", action: undo).buttonStyle(.plain).font(NativeFont.text(11, .medium)).foregroundStyle(UIInk.blue) }
+                if !status.isEmpty { Text(status).s2Type(.time).foregroundStyle(p[.g2]) }
+                if before != nil { S2PageWord(title: "Undo", size: 11, strong: true, pad: 0, action: undo) }
             }
-            PageField(placeholder: label, text: $value, focus: $focused, onSubmit: save)
+            S2PageField(placeholder: label, text: $value, focus: $focused, onSubmit: save)
                 .onChange(of: focused) { _, now in if !now { save() } }
-            if !hint.isEmpty { Text(hint).font(NativeFont.text(12)).foregroundStyle(UIInk.muted).fixedSize(horizontal: false, vertical: true) }
+            if !hint.isEmpty { Text(hint).s2Type(.small).foregroundStyle(p[.g2]).fixedSize(horizontal: false, vertical: true) }
         }
         .padding(.vertical, 6)
         .onAppear { value = initial; saved = initial }
@@ -198,36 +205,40 @@ struct ShortcutsView: View {
     @State private var replacement = ""
     @State private var status = ""
     @State private var ideas: [Snippets.Idea] = []
+    @Environment(\.colorScheme) private var scheme
 
+    /// Soft 2 (step 15): the same sections, fields, buttons and words as before, on the board's panes; each control
+    /// keeps main's frame (app/WindowSoft2.swift), a snippet's trigger shows as its key cap.
     var body: some View {
+        let p = S2Palette(scheme)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 PageHeader("Shortcuts", subtitle: "Space expands an exact shortcut · Tab accepts a suggestion · Replacements stay local; searches use your connected account")
 
                 // 1. Email & Calendar Link
-                PageCard {
+                S2PagePane {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 8) {
-                            PageSectionHead(title: "Email & Calendar Link", glyph: "mail")
+                            S2PageLabel(title: "Email & Calendar Link")
                             Spacer()
                             if !m.preview, !Fields.summary().isEmpty {
                                 Text(Fields.summary())
-                                    .font(NativeFont.mono(11)).foregroundStyle(UIInk.muted)
+                                    .s2Type(.time).foregroundStyle(p[.g2])
                                     .padding(.horizontal, 8).frame(height: 20)
-                                    .background(Capsule().fill(UIInk.well))
+                                    .background(Capsule().fill(p[.well]))
                             }
                         }
                         ShortcutEditor(label: "Email", hint: (SnippetRules.initials.isEmpty ? "" : SnippetRules.initials + " + Space or ") + ";mail + Space. Type the first letters of your address, then Tab, to complete it.", key: ";mail", file: "snippets.json", initial: snippets[";mail"] ?? "", preview: m.preview)
                             .id("email-" + (snippets[";mail"] ?? ""))
-                        Rectangle().fill(UIInk.line).frame(height: 0.5)
+                        Rectangle().fill(p[.line]).frame(height: 2)
                         ShortcutEditor(label: "Calendar link", hint: ";cal + Space. “My calendar link” or “лінк на календар” offers the link with Tab.", key: ";cal", file: "snippets.json", initial: snippets[";cal"] ?? "", preview: m.preview)
                             .id("calendar-" + (snippets[";cal"] ?? ""))
                         Text("In a shortcut's text: {name} a place to fill (Tab goes to the next) · {day:Mon|Tue} a choice (↑↓) · {name=Ira} with a default · {cursor} · {date+2d} · {time} · {clipboard} · {;other} another shortcut. ;Mail starts with a capital.")
-                            .font(NativeFont.text(11)).foregroundStyle(UIInk.muted)
+                            .s2Type(.small).foregroundStyle(p[.g1])
                             .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, 10).padding(.vertical, 8)
+                            .padding(.horizontal, 14).padding(.vertical, 10)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: Native.corner(2)).fill(UIInk.well))
+                            .background(RoundedRectangle(cornerRadius: S2Radius.card, style: .continuous).fill(p[.well]))
                     }
                 }
 
@@ -235,30 +246,30 @@ struct ShortcutsView: View {
                 PromisesSection(preview: m.preview)
 
                 // 3. Custom Replacements
-                PageCard {
+                S2PagePane {
                     VStack(alignment: .leading, spacing: 10) {
-                        PageSectionHead(title: "Custom Replacements", glyph: "bookmark")
+                        S2PageLabel(title: "Custom Replacements")
                         Text("Exact, case-sensitive words in Ukrainian or English. Use a rare trigger such as ;дякую. Ordinary word endings remain suggestions; they are never changed automatically. An empty value disables a replacement.")
-                            .font(NativeFont.text(12)).foregroundStyle(UIInk.muted).fixedSize(horizontal: false, vertical: true)
+                            .s2Type(.small).foregroundStyle(p[.g2]).fixedSize(horizontal: false, vertical: true)
                         let sortedRows = rows.keys.sorted()
                         ForEach(Array(sortedRows.enumerated()), id: \.element) { idx, key in
-                            if idx > 0 { Rectangle().fill(UIInk.line).frame(height: 0.5) }
-                            ShortcutEditor(label: key + " + Space", hint: "", key: key, file: "replacements.json", initial: rows[key] ?? "", preview: m.preview)
+                            if idx > 0 { Rectangle().fill(p[.line]).frame(height: 2) }
+                            ShortcutEditor(label: key + " + Space", hint: "", key: key, file: "replacements.json", initial: rows[key] ?? "", preview: m.preview, cap: key)
                         }
                         let extraSnippets = snippets.keys.filter { ![";mail", ";cal"].contains($0) }.sorted()
                         if !extraSnippets.isEmpty {
-                            Rectangle().fill(UIInk.line).frame(height: 0.5)
+                            Rectangle().fill(p[.line]).frame(height: 2)
                             ForEach(Array(extraSnippets.enumerated()), id: \.element) { idx, key in
-                                if idx > 0 { Rectangle().fill(UIInk.line).frame(height: 0.5) }
-                                ShortcutEditor(label: key + " + Space", hint: "Tab also completes a partial shortcut." + (m.preview || Fields.uses(key) == 0 ? "" : " Used \(Fields.uses(key)) times."), key: key, file: "snippets.json", initial: snippets[key] ?? "", preview: m.preview)
+                                if idx > 0 { Rectangle().fill(p[.line]).frame(height: 2) }
+                                ShortcutEditor(label: key + " + Space", hint: "Tab also completes a partial shortcut." + (m.preview || Fields.uses(key) == 0 ? "" : " Used \(Fields.uses(key)) times."), key: key, file: "snippets.json", initial: snippets[key] ?? "", preview: m.preview, cap: key)
                             }
                         }
-                        Rectangle().fill(UIInk.line).frame(height: 0.5)
+                        Rectangle().fill(p[.line]).frame(height: 2)
                         HStack(spacing: 8) {
-                            PageField(placeholder: "Shortcut", text: $trigger, mono: true)
+                            S2PageField(placeholder: "Shortcut", text: $trigger, mono: true)
                                 .frame(width: 130)
-                            PageField(placeholder: "Replace with", text: $replacement)
-                            PagePillButton(title: "Add", glyph: "plus", primary: true, enabled: !trigger.isEmpty && !replacement.isEmpty && !m.preview) {
+                            S2PageField(placeholder: "Replace with", text: $replacement)
+                            S2PagePill(title: "Add", glyph: "plus", primary: true, enabled: !trigger.isEmpty && !replacement.isEmpty && !m.preview) {
                                 let key = trigger.trimmingCharacters(in: .whitespacesAndNewlines)
                                 guard !key.isEmpty, !key.contains(where: { $0.isWhitespace }), key != SnippetRules.initials, !MentionRules.reservedWords.contains(key), !snippets.keys.contains(key) else { status = "Use one word, without spaces, that is not a built-in shortcut."; return }
                                 do {
@@ -268,28 +279,24 @@ struct ShortcutsView: View {
                             }
                         }
                         if !status.isEmpty {
-                            Text(status).font(NativeFont.text(12)).foregroundStyle(UIInk.muted)
+                            Text(status).s2Type(.small).foregroundStyle(p[.g2])
                         }
                     }
                 }
 
                 // 4. Frequent Phrase Ideas
                 if !ideas.isEmpty {
-                    PageCard {
+                    S2PagePane {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack(spacing: 8) {
-                                PageSectionHead(title: "Frequent Phrase Ideas", glyph: "sparkle")
-                                Text("\(ideas.count)")
-                                    .font(NativeFont.mono(11)).foregroundStyle(UIInk.muted)
-                                    .padding(.horizontal, 7).frame(height: 19)
-                                    .background(Capsule().fill(UIInk.well))
+                                S2PageLabel(title: "Frequent Phrase Ideas", count: ideas.count)
                                 Spacer()
                             }
                             Text("Sent three or more times. Make one a shortcut, or hide it.")
-                                .font(NativeFont.text(12)).foregroundStyle(UIInk.muted)
+                                .s2Type(.small).foregroundStyle(p[.g2])
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(Array(ideas.enumerated()), id: \.element.id) { idx, idea in
-                                    if idx > 0 { Rectangle().fill(UIInk.line).frame(height: 0.5) }
+                                    if idx > 0 { Rectangle().fill(p[.line]).frame(height: 2) }
                                     IdeaRow(idea: idea) { key in
                                         do { try Snippets.save(key, idea.text, file: "snippets.json"); snippets = Snippets.all; status = "Saved \(key)" }
                                         catch { status = "Could not save: \(error.localizedDescription)" }
