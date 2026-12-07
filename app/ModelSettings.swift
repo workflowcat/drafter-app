@@ -82,9 +82,9 @@ struct ThreeMark: View {
     let label: String
     var body: some View {
         HStack(spacing: 4) {
-            Glyph(glyph, size: 12).foregroundStyle(UIInk.faint)
+            Glyph(glyph, size: 12).foregroundStyle(S2Ink.disc)
             HStack(spacing: 2) {
-                ForEach(0..<3, id: \.self) { i in RoundedRectangle(cornerRadius: 1.5).fill(i < n ? UIInk.ink : UIInk.soft).frame(width: 5, height: 12) }
+                ForEach(0..<3, id: \.self) { i in RoundedRectangle(cornerRadius: 1.5).fill(i < n ? S2Ink.ink : S2Ink.well).frame(width: 5, height: 12) }
             }
         }
         .accessibilityElement().accessibilityLabel("\(label) \(n) of 3")
@@ -111,7 +111,7 @@ extension SettingsView {
                             let detail = cat.trainHasLayer
                                 ? "Active · \(cat.trainTotal) local lines available for retrain"
                                 : (cat.trainReady ? "Ready to train · \(cat.trainTotal) local lines" : "\(cat.trainTotal) / \(cat.trainMin) local lines toward personalization")
-                            Text(detail).font(NativeFont.text(11)).foregroundStyle(UIInk.muted)
+                            Text(detail).font(NativeFont.text(11)).foregroundStyle(S2Ink.g2)
                         }
                         Spacer()
                         Button("Copy train command") {
@@ -134,9 +134,9 @@ extension SettingsView {
                 Button(action: press) {
                     ZStack {
                         Circle().strokeBorder(r.current ? Color.clear : Color(nsColor: Native.controlEdge), lineWidth: 1)
-                            .background(Circle().fill(r.current ? UIInk.ink : Color.clear))
+                            .background(Circle().fill(r.current ? S2Ink.ink : Color.clear))
                             .frame(width: 18, height: 18)
-                        if r.current { Glyph("check", size: 12).foregroundStyle(UIInk.card) }
+                        if r.current { Glyph("check", size: 12).foregroundStyle(S2Ink.paper) }
                     }
                     .opacity(r.downloaded || r.current ? 1 : 0.4)
                     .contentShape(Rectangle())
@@ -147,7 +147,7 @@ extension SettingsView {
                 HStack(spacing: 6) {
                     Text(r.name).font(NativeFont.text(13)).lineLimit(1)
                     if r.recommended {
-                        Glyph("sparkle", size: 14).foregroundStyle(UIInk.muted).help(cat.why)
+                        Glyph("sparkle", size: 14).foregroundStyle(S2Ink.g2).help(cat.why)
                             .accessibilityHidden(false).accessibilityLabel("Recommended for this Mac: \(cat.why)")
                     }
                 }
@@ -160,14 +160,14 @@ extension SettingsView {
                 .frame(width: 128, alignment: .leading)
                 HStack(spacing: 6) {
                     let word = cat.failed == r.id && act == .pick ? "not loaded" : ModelPick.status(r, switching: cat.switching)
-                    if !word.isEmpty { Text(word).font(NativeFont.mono(13)).foregroundStyle(UIInk.muted).lineLimit(1) }
+                    if !word.isEmpty { Text(word).font(NativeFont.mono(13)).foregroundStyle(S2Ink.g2).lineLimit(1) }
                     if act == .download {
                         Button(action: press) {
                             HStack(spacing: 4) { Glyph("download", size: 14); Text("Download").font(NativeFont.text(13)) }
-                                .foregroundStyle(UIInk.ink).contentShape(Rectangle())
+                                .foregroundStyle(S2Ink.ink).contentShape(Rectangle())
                         }.buttonStyle(.plain).help("\(ModelPick.size(r.diskGB)) from Hugging Face")
                     } else if act == .cancel {
-                        Button(action: press) { Glyph("close", size: 14).foregroundStyle(UIInk.muted).contentShape(Rectangle()) }
+                        Button(action: press) { Glyph("close", size: 14).foregroundStyle(S2Ink.g2).contentShape(Rectangle()) }
                             .buttonStyle(.plain).accessibilityLabel("Cancel the download")
                     }
                 }

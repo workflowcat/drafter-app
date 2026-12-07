@@ -27,14 +27,14 @@ extension SettingsView {
     /// One line of the grid: the gutter (with its hairline), then the content; a hairline under it.
     func line<C: View>(gutter: String = "", tall: Bool = false, @ViewBuilder _ content: () -> C) -> some View {
         HStack(spacing: 0) {
-            Text(gutter).font(NativeFont.mono(13)).foregroundStyle(UIInk.muted).lineLimit(1)
+            Text(gutter).font(NativeFont.mono(13)).foregroundStyle(S2Ink.g2).lineLimit(1)
                 .frame(width: G.gutter - 14, alignment: .trailing).padding(.trailing, 14)
                 .frame(maxHeight: .infinity)
-                .overlay(alignment: .trailing) { Rectangle().fill(UIInk.line).frame(width: 1) }
+                .overlay(alignment: .trailing) { Rectangle().fill(S2Ink.line).frame(width: 1) }
             content().padding(.leading, G.gap).frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(minHeight: tall ? 56 : G.rowH)
-        .overlay(alignment: .bottom) { Rectangle().fill(UIInk.line).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(S2Ink.line).frame(height: 1) }
     }
 
     /// One switch: the take rate (or `value`) in the gutter, the switch, its name, the meter and taken / shown when it
@@ -58,10 +58,10 @@ extension SettingsView {
                         if let c, c.shown > 0 { Meter(share: rate ?? 0, lit: c.taken > 0) } else { Color.clear }
                     }.frame(width: G.meter, alignment: .leading)
                     Text(c.map { $0.shown > 0 ? "\(G.n($0.taken)) / \(G.n($0.shown))" : "0 / 0" } ?? "")
-                        .font(NativeFont.mono(13)).foregroundStyle(c?.shown == 0 ? UIInk.faint : UIInk.muted).lineLimit(1)
+                        .font(NativeFont.mono(13)).foregroundStyle(c?.shown == 0 ? S2Ink.disc : S2Ink.g2).lineLimit(1)
                         .frame(width: G.numbers, alignment: .trailing)
                     Group {
-                        if sends { Glyph("cloud", size: 16).foregroundStyle(UIInk.muted).help("Sends text to \(to)").accessibilityLabel("Sends text to \(to)") }
+                        if sends { Glyph("cloud", size: 16).foregroundStyle(S2Ink.g2).help("Sends text to \(to)").accessibilityLabel("Sends text to \(to)") }
                         else { Color.clear }
                     }.frame(width: G.cloud + 12, alignment: .trailing)
                 }
@@ -78,9 +78,9 @@ extension SettingsView {
             line(gutter: column.isEmpty ? "" : "7 days", tall: true) {
                 HStack(spacing: 14) {
                     Text(title).font(NativeFont.text(15, .semibold)).lineLimit(1).fixedSize()
-                    Rectangle().fill(UIInk.line).frame(height: 1)
+                    Rectangle().fill(S2Ink.line).frame(height: 1)
                     if !column.isEmpty {
-                        Text("taken / shown").font(NativeFont.text(13)).foregroundStyle(UIInk.faint)
+                        Text("taken / shown").font(NativeFont.text(13)).foregroundStyle(S2Ink.disc)
                             .frame(width: G.numbers, alignment: .trailing)
                         Color.clear.frame(width: G.cloud - 2, height: 1)
                     }
@@ -93,7 +93,7 @@ extension SettingsView {
     /// A heading inside a group (an account, "Offer to record"), said once instead of on every row.
     func sub(_ title: String) -> some View {
         line {
-            Text(title).font(NativeFont.text(13, .medium)).foregroundStyle(UIInk.muted).padding(.leading, G.toggle)
+            Text(title).font(NativeFont.text(13, .medium)).foregroundStyle(S2Ink.g2).padding(.leading, G.toggle)
         }
     }
 }
@@ -122,14 +122,14 @@ struct WordPicker: View {
         HStack(spacing: 2) {
             ForEach(choices, id: \.0) { id, name in
                 Button { pick(id) } label: {
-                    Text(name).font(NativeFont.text(13)).foregroundStyle(value == id ? UIInk.ink : UIInk.muted)
+                    Text(name).font(NativeFont.text(13)).foregroundStyle(value == id ? S2Ink.ink : S2Ink.g2)
                         .padding(.horizontal, 10).frame(height: 26)
-                        .background(RoundedRectangle(cornerRadius: Native.corner(2)).fill(value == id ? UIInk.soft : .clear))
+                        .background(S2RowGround(on: value == id, radius: 8))
                         .contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityAddTraits(value == id ? .isSelected : [])
             }
         }
-        .padding(2).overlay { RoundedRectangle(cornerRadius: Native.corner(2) + 2).strokeBorder(UIInk.line, lineWidth: 1) }
+        .padding(2).background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(S2Ink.well))
     }
 }
 
@@ -142,7 +142,7 @@ struct Meter: View {
         let on = lit ? max(1, Int((share * Double(Self.cells)).rounded())) : 0
         let col = SettingsGrid.rateColor(share)
         HStack(spacing: 2) {
-            ForEach(0..<Self.cells, id: \.self) { i in RoundedRectangle(cornerRadius: 1.5).fill(i < on ? col : UIInk.soft).frame(width: 5, height: 12) }
+            ForEach(0..<Self.cells, id: \.self) { i in RoundedRectangle(cornerRadius: 1.5).fill(i < on ? col : S2Ink.well).frame(width: 5, height: 12) }
         }
     }
 }

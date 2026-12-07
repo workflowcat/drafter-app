@@ -118,21 +118,21 @@ struct ConnectSection: View {
     var body: some View {
         let c = m.settings.connect
         VStack(alignment: .leading, spacing: 8) {
-            Text("Models outside this Mac").font(NativeFont.display(13)).foregroundStyle(UIInk.muted)
+            Text("Models outside this Mac").font(NativeFont.display(13)).foregroundStyle(S2Ink.g2)
             if c.connected, let w = Connect.Way(rawValue: c.provider) {
                 Text("Connected: \(w.title). Each switch marked with a cloud sends text only when you turn it on.")
-                    .font(NativeFont.text(12)).foregroundStyle(UIInk.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(NativeFont.text(12)).foregroundStyle(S2Ink.g2).fixedSize(horizontal: false, vertical: true)
                 if w == .anthropic {
                     HStack(spacing: 8) {
-                        PageField(placeholder: "Fast model", text: Binding(get: { c.fastModel }, set: { v in m.save { $0.connect.fastModel = v } }), mono: true)
-                        PageField(placeholder: "Careful model", text: Binding(get: { c.carefulModel }, set: { v in m.save { $0.connect.carefulModel = v } }), mono: true)
+                        S2PageField(placeholder: "Fast model", text: Binding(get: { c.fastModel }, set: { v in m.save { $0.connect.fastModel = v } }), mono: true)
+                        S2PageField(placeholder: "Careful model", text: Binding(get: { c.carefulModel }, set: { v in m.save { $0.connect.carefulModel = v } }), mono: true)
                     }
                 }
                 Button("Disconnect") { Connect.disconnect(save: m.save); status = "Disconnected. Drafter is local only." }
                     .disabled(m.preview)
             } else {
                 Text("Drafter works fully on this Mac. Connect a model to let the switches marked with a cloud send text to it.")
-                    .font(NativeFont.text(12)).foregroundStyle(UIInk.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(NativeFont.text(12)).foregroundStyle(S2Ink.g2).fixedSize(horizontal: false, vertical: true)
                 if !open {
                     Button("Connect a model") { open = true }.keyboardShortcut(.defaultAction).disabled(m.preview)
                 } else {
@@ -140,16 +140,15 @@ struct ConnectSection: View {
                         ForEach(Connect.Way.allCases) { Text($0.title).tag($0) }
                     }.pickerStyle(.radioGroup).labelsHidden()
                     if way == .openai {
-                        PageField(placeholder: "Base URL", text: $baseURL, mono: true)
-                        PageField(placeholder: "Model name", text: $apiModel, mono: true)
+                        S2PageField(placeholder: "Base URL", text: $baseURL, mono: true)
+                        S2PageField(placeholder: "Model name", text: $apiModel, mono: true)
                     }
                     if way != .cli {
                         SecureField("API key (kept in the Keychain)", text: $key)
                             .textFieldStyle(.plain)
                             .font(NativeFont.mono(12))
                             .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(UIInk.well))
-                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(UIInk.line, lineWidth: 1))
+                            .background(S2WellBox(radius: 8))
                     }
                     HStack {
                         Button("Connect") {
@@ -160,8 +159,8 @@ struct ConnectSection: View {
                     }
                 }
             }
-            if !status.isEmpty { Text(status).font(NativeFont.text(12)).foregroundStyle(UIInk.muted) }
+            if !status.isEmpty { Text(status).font(NativeFont.text(12)).foregroundStyle(S2Ink.g2) }
         }
-        .padding(.top, 14).overlay(alignment: .top) { Rectangle().fill(UIInk.line).frame(height: 1) }
+        .padding(.top, 14).overlay(alignment: .top) { Rectangle().fill(S2Ink.line).frame(height: 1) }
     }
 }

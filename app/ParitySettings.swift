@@ -55,7 +55,7 @@ struct StrengthSlider: View {
             }
             .accessibilityLabel("Personal style").accessibilityValue("\(Int(value)) percent")
             .disabled(reason != nil)
-            Text(reason ?? status).font(NativeFont.mono(13)).foregroundStyle(UIInk.muted).frame(width: 80, alignment: .trailing)
+            Text(reason ?? status).font(NativeFont.mono(13)).foregroundStyle(S2Ink.g2).frame(width: 80, alignment: .trailing)
         }
         .padding(.trailing, SettingsGrid.cloud + 12)
         .onAppear { value = Double(initial) }
@@ -80,7 +80,7 @@ struct BoldSlider: View {
                 log("guessBar \(bar)")
             }
             .accessibilityLabel("Bolder or careful suggestions").accessibilityValue(String(format: "bar %.2f", GhostRules.boldBar(0.4 - value)))
-            Text("Careful").font(NativeFont.text(13)).foregroundStyle(UIInk.muted).frame(width: 80, alignment: .trailing)
+            Text("Careful").font(NativeFont.text(13)).foregroundStyle(S2Ink.g2).frame(width: 80, alignment: .trailing)
         }
         .padding(.trailing, SettingsGrid.cloud + 12)
         .onAppear { value = 0.4 - GhostRules.boldBar(initial) }

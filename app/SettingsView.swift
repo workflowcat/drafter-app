@@ -6,6 +6,8 @@ import EventKit
 
 /// The switches (⌘,), on the tape's grid: row(), group() and sub() draw them (TapeSettings.swift), so a new row is one
 /// line here and takes the look by itself. What each part does and its keys are in Help.
+/// Soft 2 (step 15): colours, the search field, the chosen category on the selection pill, soft grounds; the switches,
+/// pickers and buttons are the system's at main's size and place (tests/window_controls_vs_main.sh).
 struct SettingsView: View {
     @EnvironmentObject var m: WindowModel
 
@@ -46,7 +48,7 @@ struct SettingsView: View {
         if SettingsSearchRules.matches(query: search, title: "Strip", extra: "voice strip style notch classic") {
             line {
                 HStack(spacing: 0) {
-                    Glyph("waves", size: 16).foregroundStyle(UIInk.muted).frame(width: G.toggle, alignment: .leading)
+                    Glyph("waves", size: 16).foregroundStyle(S2Ink.g2).frame(width: G.toggle, alignment: .leading)
                     Text("Strip").font(NativeFont.text(13))
                     Spacer()
                     // the system's segmented control (native round: a hand-made one stood here)
@@ -94,7 +96,7 @@ struct SettingsView: View {
     @ViewBuilder var settingsHeader: some View {
         VStack(alignment: .leading, spacing: 10) {
             PageHeader("Settings", subtitle: "Look, typing, voice, calls, capture and cloud controls") {
-                PageSearchField(placeholder: "Search settings", text: $search)
+                S2PageSearchField(placeholder: "Search settings", text: $search)
                     .frame(width: PageLayout.searchWidth)
             }
             HStack(spacing: 4) {
@@ -102,9 +104,9 @@ struct SettingsView: View {
                     let on = category == c && search.trimmingCharacters(in: .whitespaces).isEmpty
                     Button { category = c; search = "" } label: {
                         Text(c.label).font(NativeFont.text(12, on ? .medium : .regular))
-                            .foregroundStyle(on ? UIInk.ink : UIInk.muted)
+                            .foregroundStyle(on ? S2Ink.ink : S2Ink.g2)
                             .padding(.horizontal, 10).frame(height: 26)
-                            .background(Capsule().fill(on ? UIInk.pick : .clear))
+                            .background(S2RowGround(on: on, radius: 13))
                             .contentShape(Capsule())
                     }.buttonStyle(.plain)
                 }
@@ -120,12 +122,12 @@ struct SettingsView: View {
                             loginOn = LoginItem.enabled || (on && LoginItem.requiresApproval)
                         }
                     if !loginNote.isEmpty {
-                        Text(loginNote).font(NativeFont.text(11)).foregroundStyle(UIInk.muted)
+                        Text(loginNote).font(NativeFont.text(11)).foregroundStyle(S2Ink.g2)
                     }
                     Spacer()
                 }
                 .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: Native.corner(2)).fill(UIInk.soft))
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(S2Ink.well))
             }
         }.padding(.bottom, 14)
         .onReceive(permTimer) { _ in if !m.preview { permTick += 1 } }
@@ -140,37 +142,36 @@ struct SettingsView: View {
                 HStack(spacing: 8) {
                     Circle().fill(Color(nsColor: attention == 0 ? Native.ok : Native.warn)).frame(width: 7, height: 7)
                     Text(attention == 0 ? "All macOS permissions ready" : "\(attention) permission\(attention == 1 ? "" : "s") need attention")
-                        .font(NativeFont.text(13, .medium)).foregroundStyle(UIInk.ink)
+                        .font(NativeFont.text(13, .medium)).foregroundStyle(S2Ink.ink)
                     Spacer()
-                    Glyph(expanded ? "chevron-down" : "chevron-right", size: 12).foregroundStyle(UIInk.faint)
+                    Glyph(expanded ? "chevron-down" : "chevron-right", size: 12).foregroundStyle(S2Ink.disc)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: Native.corner(2)).fill(UIInk.soft))
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(S2Ink.well))
                 .contentShape(Rectangle())
             }.buttonStyle(.plain)
             if expanded {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(items) { p in
                         HStack(spacing: 10) {
-                            Circle().fill(p.ok ? Color(nsColor: Native.ok) : p.needed ? Color(nsColor: Native.warn) : UIInk.faint).frame(width: 6, height: 6)
+                            Circle().fill(p.ok ? Color(nsColor: Native.ok) : p.needed ? Color(nsColor: Native.warn) : S2Ink.disc).frame(width: 6, height: 6)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(p.title).font(NativeFont.text(13, .medium)).foregroundStyle(UIInk.ink)
-                                Text(p.neededFor).font(NativeFont.text(11)).foregroundStyle(UIInk.muted)
+                                Text(p.title).font(NativeFont.text(13, .medium)).foregroundStyle(S2Ink.ink)
+                                Text(p.neededFor).font(NativeFont.text(11)).foregroundStyle(S2Ink.g2)
                             }
                             Spacer()
                             if p.ok {
-                                Text("Ready").font(NativeFont.mono(11)).foregroundStyle(UIInk.faint)
+                                Text("Ready").font(NativeFont.mono(11)).foregroundStyle(S2Ink.disc)
                             } else if let u = URL(string: p.settingsURL) {
                                 Button(p.actionLabel) { NSWorkspace.shared.open(u) }
                                     .buttonStyle(.bordered).controlSize(.small)
                             }
                         }
                         .padding(.horizontal, 12).padding(.vertical, 7)
-                        .overlay(alignment: .bottom) { Rectangle().fill(UIInk.line).frame(height: 1) }
+                        .overlay(alignment: .bottom) { Rectangle().fill(S2Ink.line).frame(height: 1) }
                     }
                 }
-                .background(RoundedRectangle(cornerRadius: Native.corner(2)).fill(UIInk.card))
-                .overlay { RoundedRectangle(cornerRadius: Native.corner(2)).strokeBorder(UIInk.line, lineWidth: 0.5) }
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(S2Ink.host))
             }
         }
     }
@@ -338,12 +339,12 @@ struct SettingsView: View {
                 if !anySettingsMatch {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("No settings match \"\(search.trimmingCharacters(in: .whitespacesAndNewlines))\"")
-                            .font(NativeFont.text(15, .medium)).foregroundStyle(UIInk.ink)
+                            .font(NativeFont.text(15, .medium)).foregroundStyle(S2Ink.ink)
                         Text("Try another keyword or clear the search to browse by category.")
-                            .font(NativeFont.text(13)).foregroundStyle(UIInk.muted)
+                            .font(NativeFont.text(13)).foregroundStyle(S2Ink.g2)
                         Button("Clear search") { search = "" }
                             .buttonStyle(.plain)
-                            .font(NativeFont.text(13, .medium)).foregroundStyle(UIInk.blue)
+                            .font(NativeFont.text(13, .medium)).foregroundStyle(S2Ink.main)
                     }
                     .padding(.vertical, 24).padding(.leading, G.gutter + G.gap)
                 } else {
@@ -378,7 +379,7 @@ struct SettingsView: View {
                             if ShotRules.showSystemStep(setting: s.captureKey, systemOn: sysOn),
                                SettingsSearchRules.matches(query: search, title: "Quick capture", extra: "⌘⇧5 screenshot") {
                                 Text("For ⌘⇧5: " + ShotRules.systemPath + ".")
-                                    .font(NativeFont.text(12)).foregroundStyle(UIInk.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                                    .font(NativeFont.text(12)).foregroundStyle(S2Ink.g2).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
                             }
                             // ⌘⇧V held is the clipboard (Space or a letter: the full picker)
                             row("Clipboard picker on ⇧⌘V", !s.switchKey.isEmpty, value: s.switchKey.isEmpty ? nil : s.switchKey) { $0.switchKey = $1 ? "⌘⇧V" : "" }
@@ -387,7 +388,7 @@ struct SettingsView: View {
                                     HStack(spacing: 16) {
                                         Button("Data folder") { NSWorkspace.shared.open(Home.data) }
                                         Button("Dictionary") { NSWorkspace.shared.open(Home.words) }
-                                    }.buttonStyle(.plain).font(NativeFont.text(15)).foregroundStyle(UIInk.muted)
+                                    }.buttonStyle(.plain).font(NativeFont.text(15)).foregroundStyle(S2Ink.g2)
                                 }
                             }
                         }
@@ -428,9 +429,9 @@ struct SettingsView: View {
             line(tall: true) {
                 Button { advanced.toggle() } label: {
                     HStack(spacing: 14) {
-                        Glyph(isOpen ? "chevron-down" : "chevron-right", size: 14).foregroundStyle(UIInk.muted)
+                        Glyph(isOpen ? "chevron-down" : "chevron-right", size: 14).foregroundStyle(S2Ink.g2)
                         Text("Advanced").font(NativeFont.text(15, .semibold)).lineLimit(1).fixedSize()
-                        Rectangle().fill(UIInk.line).frame(height: 1)
+                        Rectangle().fill(S2Ink.line).frame(height: 1)
                     }.contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -543,7 +544,7 @@ struct SettingsView: View {
             if groups.isEmpty && !searching {
                 line {
                     Text("No calendar access: System Settings › Privacy › Calendars › Drafter.")
-                        .font(NativeFont.text(12)).foregroundStyle(UIInk.muted).fixedSize(horizontal: false, vertical: true).padding(.leading, G.toggle)
+                        .font(NativeFont.text(12)).foregroundStyle(S2Ink.g2).fixedSize(horizontal: false, vertical: true).padding(.leading, G.toggle)
                 }
             }
             ForEach(matchingGroups, id: \.heading) { g in
