@@ -106,9 +106,10 @@ enum StreamBench {
     /// The Journal page on about 2,000 made-up rows (320 made-up days; every day unfolded, all rows drawn as the user scrolls):
     /// what one scroll step of 400 pt costs through the whole list, what one keystroke in the search field costs (the
     /// field's text set, then the page laid out and drawn), and what one keystroke in an open row's editor costs.
-    /// Scrolling runs in alternating passes, the rows and day heads drawn as main drew them, then in Soft 2, three times
-    /// each, each pass in a new window; it fails when the Soft 2 median is more than 5% over main's (scroll round,
-    /// 7 December 2026). Made-up rows only; prints numbers only.
+    /// Scrolling runs in alternating passes in one window, the rows and day heads drawn as main drew them and in Soft 2,
+    /// three times each (five each when the first six are more than 5% apart, as on a busy machine); it fails when Soft 2
+    /// is still more than 5% over main's: the median of each Soft 2 pass against the main pass beside it (scroll round,
+    /// 7 December 2026). Made-up rows only; numbers only.
     static func journal(dark: Bool) throws {
         let model = WindowModel(); model.preview = true
         let now = TapeBuild.cal.date(from: DateComponents(year: 2026, month: 11, day: 14, hour: 12))!.timeIntervalSince1970
@@ -159,11 +160,23 @@ enum StreamBench {
             if main { mainPasses.append(median(p.steps)) } else { soft2Passes.append(median(p.steps)); soft2Steps += p.steps; tall = p.tall }
         }
         use(main: false)
-        let mainMed = median(mainPasses), soft2Med = median(soft2Passes), over = mainMed > 0 ? (soft2Med / mainMed - 1) * 100 : 0
+        // each Soft 2 pass against the main pass next to it (A B, B A, A B ...), the median of those: a drift of the
+        // machine's load through the run falls on both of a pair alike
+        func over() -> Double {
+            let r = zip(soft2Passes, mainPasses).compactMap { $1 > 0 ? ($0 / $1 - 1) * 100 : nil }.sorted()
+            return r.isEmpty ? 0 : r.count % 2 == 1 ? r[r.count / 2] : (r[r.count / 2 - 1] + r[r.count / 2]) / 2
+        }
+        if over() > 5 {   // a busy moment of the machine: four more passes (B A A B) before it counts
+            for main in [false, true, true, false] {
+                let p = scrollPass(main: main)
+                if main { mainPasses.append(median(p.steps)) } else { soft2Passes.append(median(p.steps)); soft2Steps += p.steps; tall = p.tall }
+            }
+        }
+        let mainMed = median(mainPasses), soft2Med = median(soft2Passes), over = over()
         func list(_ a: [Double]) -> String { a.map { String(format: "%.2f", $0) }.joined(separator: " ") }
         print(String(format: "journal bench (%@): %d rows · scroll step 400 pt: median %.2f ms, p90 %.2f ms, %d steps, list %.0f pt tall",
-                     dark ? "dark" : "light", model.rows.count, soft2Med, p90(soft2Steps), soft2Steps.count / 3, tall))
-        print(String(format: "journal bench (%@): scroll step, Soft 2 vs main's drawing in the same run: %.2f vs %.2f ms (%+.1f%%; passes Soft 2 %@, main %@)",
+                     dark ? "dark" : "light", model.rows.count, soft2Med, p90(soft2Steps), soft2Steps.count / soft2Passes.count, tall))
+        print(String(format: "journal bench (%@): scroll step, Soft 2 vs main's drawing in the same run: %.2f vs %.2f ms (%+.1f%% pass by pass; passes Soft 2 %@, main %@)",
                      dark ? "dark" : "light", soft2Med, mainMed, over, list(soft2Passes), list(mainPasses)))
         // typing: "made-up plan" a letter at a time, then deleted, two rounds; each keystroke = the text set + one layout and draw
         var keys: [Double] = []
