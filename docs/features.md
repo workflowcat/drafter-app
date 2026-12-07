@@ -123,6 +123,7 @@ Open it from the menu bar pen.
 | ↵ puts the deck into the app you are in now; with no text field there yet it waits up to 1.5 s for one, then the pictures go to the clipboard and the strip says why; never under secure input, in a password field or a skipped app | ↵ on the deck | on |
 | The screenshots you last put in, in again | Right Option twice | on (with voice on Right Option) |
 | Scrolling capture | S in the capture overlay | |
+| Pin a shot on the screen: no longer in the deck (its button and ⌘P left with the Soft 2 deck) | | |
 
 ## Learning your writing
 

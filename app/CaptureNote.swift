@@ -38,6 +38,7 @@ final class CaptureNote {
         var full = false               // a whole screen
         var inPlace = false            // its region is still on the screen as taken: ⌘E marks up in place
         var thumb: NSImage?
+        var at = Date()                // when it was taken (the deck shows its time)
     }
     private(set) var isOpen = false
     /// The screen is dimmed for the next shot (⌘N, +) or a retake; the deck stays up over it.
@@ -399,11 +400,6 @@ final class CaptureNote {
             log("shot: caption take ended (click outside)")
         }
     }
-    /// ⌘P: the card's picture floats on the screen (app/Pin.swift); the deck stays as it is.
-    func pin(_ i: Int) {
-        guard pics.indices.contains(i) else { return }
-        Pins.pin(pics[i].png, region: pics[i].inPlace ? pics[i].region : nil)
-    }
     /// A card dragged to another place in the deck.
     func move(_ from: Int, to: Int) {
         guard pics.indices.contains(from), from != to else { return }
@@ -548,7 +544,7 @@ final class CaptureNote {
         if let i = retakeAt, pics.indices.contains(i) {
             retakeAt = nil
             var p = pics[i]
-            p.png = pc.png; p.thumb = pc.thumb; p.shot = pc.shot; p.region = region; p.full = full; p.inPlace = inPlace
+            p.png = pc.png; p.thumb = pc.thumb; p.shot = pc.shot; p.region = region; p.full = full; p.inPlace = inPlace; p.at = pc.at
             p.original = nil; p.marks = []
             pics[i] = p
             save(pictures: true)

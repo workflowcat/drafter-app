@@ -113,12 +113,13 @@ enum DeckRules {
     /// esc never sends or keeps: round 3 (18 November 2026) it stops the caption take, else makes the deck passive (`esc`).
     /// `none`: the deck takes the key and does nothing. `pass`: a ⌘ chord the deck does not use goes on to the app.
     enum Key: Equatable {
-        case putIn, cancel, escape, add, markup, sendList, retake, delete, pin
+        case putIn, cancel, escape, add, markup, sendList, retake, delete
         case pick(Int), move(Int)     // move: the picked card to this index
         case backspace, typing, none, pass
     }
-    /// The ⌘ keys the deck uses (↵ ⌘N ⌘E ⌘R ⌘P ⌘⌫ ⌘← ⌘→, with or without ⇧). Every other ⌘ chord passes to the app below.
-    static let cmdCodes: Set<Int> = [36, 76, 53, ShotRules.addCode, 14, 15, 35, 51, 117, 123, 124]
+    /// The ⌘ keys the deck uses (↵ ⌘N ⌘E ⌘R ⌘⌫ ⌘← ⌘→, with or without ⇧). Every other ⌘ chord passes to the app below.
+    /// ⌘P (pin) left the deck with its pin button (Soft 2, 7 December 2026, the owner's cut).
+    static let cmdCodes: Set<Int> = [36, 76, 53, ShotRules.addCode, 14, 15, 51, 117, 123, 124]
     /// Does the deck take this key down while active? Plain keys always (they edit the caption); ⌘ chords only its own.
     static func takes(code: Int, cmd: Bool) -> Bool { !cmd || cmdCodes.contains(code) }
 
@@ -254,11 +255,11 @@ enum DeckRules {
             }
         }
     }
-    /// The selected card's own small controls (top left): pin it on the screen, take it again.
+    /// The selected card's own small control (top left): take it again. Pin left the deck (Soft 2, 7 December 2026).
     enum CardTool: Int, CaseIterable {
-        case pin, retake
-        var glyph: String { self == .pin ? "pinned" : "refresh" }
-        var tip: String { self == .pin ? "Pin on the screen" : "Take this shot again" }
+        case retake
+        var glyph: String { "refresh" }
+        var tip: String { "Take this shot again" }
     }
     /// Where the hand sits (AppKit points): its fan's left edge at the caret's x (`fanLeft`: the fan's left inside the
     /// deck), its bottom just above the caret's line; no room above, just under it. A caret in the top `topBand` pt of
@@ -291,8 +292,10 @@ enum DeckRules {
     // toward the caret stays put and the column grows away from it), only the user's drag does.
     static let stackW: CGFloat = 272, stackMinH: CGFloat = 120, stackMaxCardH: CGFloat = 360, stackGap: CGFloat = 10
     static let stackPad: CGFloat = 12, stackHeadH: CGFloat = 28, stackFootH: CGFloat = 30, stackShare: CGFloat = 0.7
-    /// The panel's parts round the list: pad, head, 8, the list, 10, foot, pad.
-    static var stackChrome: CGFloat { stackPad + stackHeadH + 8 + 10 + stackFootH + stackPad }
+    /// Soft 2 (7 December 2026): the panel's paper face stands on a 6 pt ledge (`.s2p-deck`), under the foot.
+    static let stackLedge: CGFloat = 6
+    /// The panel's parts round the list: pad, head, 8, the list, 10, foot, pad, ledge.
+    static var stackChrome: CGFloat { stackPad + stackHeadH + 8 + 10 + stackFootH + stackPad + stackLedge }
     /// A shot's picture in the column: 272 pt wide in its own shape, at most 360 pt high (a tall one narrower).
     static func stackImage(pixels p: CGSize) -> CGSize {
         guard p.width > 0, p.height > 0 else { return CGSize(width: stackW, height: 170) }
@@ -333,29 +336,29 @@ enum DeckRules {
     static func clampScroll(_ y: CGFloat, content: CGFloat, room: CGFloat) -> CGFloat { Swift.min(Swift.max(0, y), Swift.max(0, content - room)) }
     /// A drag on a shot reorders it once it went 8 pt up or down (more down than across).
     static func reordersInColumn(dx: CGFloat, dy: CGFloat) -> Bool { abs(dy) >= dragStart && abs(dy) >= abs(dx) }
-    /// A shot's own buttons (on the hovered or selected shot): Insert, Copy, Delete at its foot; Voice, Mark up, Pin,
-    /// Take again as small round symbols at its top right. The foot: Next shot, Copy all, Insert all (filled).
+    /// A shot's own buttons (on the hovered or selected shot): Insert, Copy, Delete at its foot; Voice, Mark up,
+    /// Take again as small round symbols at its top right (Pin left the deck: Soft 2, 7 December 2026, the owner's cut). The foot: Next shot, Copy all, Insert all (filled).
     enum ShotAct: Int, CaseIterable {
-        case insert, copy, delete, voice, markup, pin, retake
+        case insert, copy, delete, voice, markup, retake
         static let words: [ShotAct] = [.insert, .copy, .delete]
-        static let tools: [ShotAct] = [.voice, .markup, .pin, .retake]
+        static let tools: [ShotAct] = [.voice, .markup, .retake]
         func word(listening: Bool = false) -> String {
             switch self {
             case .insert: return "Insert"; case .copy: return "Copy"; case .delete: return "Delete"
-            case .voice: return listening ? "Stop" : "Voice"; case .markup: return "Mark up"; case .pin: return "Pin"; case .retake: return "Take again"
+            case .voice: return listening ? "Stop" : "Voice"; case .markup: return "Mark up"; case .retake: return "Take again"
             }
         }
         var glyph: String {
             switch self {
             case .insert: return "corner-down-left"; case .copy: return "copy"; case .delete: return "trash"; case .voice: return "microphone"
-            case .markup: return "edit"; case .pin: return "pinned"; case .retake: return "refresh"
+            case .markup: return "edit"; case .retake: return "refresh"
             }
         }
         var tip: String {
             switch self {
             case .insert: return "Insert this shot into your field"; case .copy: return "Copy this shot"
             case .delete: return "Delete this shot · Undo for 10 s"; case .voice: return "Say a caption for this shot"
-            case .markup: return "Mark up this shot"; case .pin: return "Pin on the screen"; case .retake: return "Take this shot again"
+            case .markup: return "Mark up this shot"; case .retake: return "Take this shot again"
             }
         }
     }
@@ -416,7 +419,6 @@ enum DeckRules {
             case ShotRules.addCode: return .add               // ⌘N
             case 14: return .markup                           // ⌘E
             case 15: return .retake                           // ⌘R
-            case 35: return .pin                              // ⌘P: the picked card floats on the screen
             case 51, 117: return count > 1 ? .delete : .none     // ⌘⌫ the picked card; the last one stays (esc drops the shot)
             case 123: return shift ? (picked > 0 ? .move(picked - 1) : .none) : .pick(max(0, picked - 1))
             case 124: return shift ? (picked < count - 1 ? .move(picked + 1) : .none) : .pick(min(count - 1, picked + 1))
