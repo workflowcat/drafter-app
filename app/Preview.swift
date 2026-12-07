@@ -392,6 +392,7 @@ extension UIShots {
         let caret = CGRect(x: 600, y: -2600, width: 1, height: 20)   // AX, top-left: above every screen
         let words = "after lunch today, with the map and the notes"
         let look = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? "dark" : "light"
+        g.previewScreen = CGRect(x: -5000, y: -5000, width: 20000, height: 20000)   // the caret is above every real screen
         // two passes: the main thread's own work, then the same with the layer tree committed after each step (its
         // drawing done and the window server answered), as at the end of the key's run-loop turn
         for commit in [false, true] {
@@ -399,20 +400,27 @@ extension UIShots {
                 let t0 = CACurrentMediaTime(); body(); if commit { CATransaction.flush() }; return (CACurrentMediaTime() - t0) * 1000
             }
             for _ in 0..<30 { g.unsure = 0; g.show(words, action: nil, at: caret); _ = g.consume("a"); g.hide() }
-            var typing = 0.0, shows = 0.0, takes = 0.0, fixes = 0.0
+            var typing = 0.0, shows = 0.0, takes = 0.0, fixes = 0.0, realign = 0.0
             let rounds = 200
             for _ in 0..<rounds {
                 g.unsure = 0
                 shows += time { g.show(words, action: nil, at: caret) }
-                for ch in "after lunch " { typing += time { _ = g.consume(String(ch)) } }
+                // each letter typed into the words, then Keys.realign's redraw at the caret the field reports (30 ms on)
+                var x = caret.minX
+                for ch in "after lunch " {
+                    typing += time { _ = g.consume(String(ch)) }
+                    x += (String(ch) as NSString).size(withAttributes: [.font: g.label.font as Any]).width
+                    let at = CGRect(x: x, y: caret.minY, width: 1, height: caret.height)
+                    realign += time { g.show(g.text, action: nil, at: at) }
+                }
                 takes += time { _ = g.consume("today, ", taken: true) }
                 g.hide()
                 fixes += time { g.show("receive", action: nil, at: caret, replace: "recie") }
                 g.hide()
             }
             let n = Double(rounds)
-            print(String(format: "ghost speed (%@, %@): per typed letter %.3f ms · new ghost %.3f ms · ⇥ word taken %.3f ms · fix ghost %.3f ms",
-                         look, commit ? "with commit" : "main thread", typing / (n * 12), shows / n, takes / n, fixes / n))
+            print(String(format: "ghost speed (%@, %@): per typed letter %.3f ms · its realign %.3f ms · letter + realign %.3f ms · new ghost %.3f ms · ⇥ word taken %.3f ms · fix ghost %.3f ms",
+                         look, commit ? "with commit" : "main thread", typing / (n * 12), realign / (n * 12), (typing + realign) / (n * 12), shows / n, takes / n, fixes / n))
         }
         g.unsure = 0; g.show(words, action: nil, at: caret)
         let v = g.panel.contentView!, rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
@@ -433,68 +441,159 @@ extension UIShots {
             ("grey", NSColor(srgbRed: 0.5, green: 0.5, blue: 0.5, alpha: 1), NSColor(srgbRed: 0.05, green: 0.05, blue: 0.05, alpha: 1)),
             ("dark", NSColor(srgbRed: 0.118, green: 0.118, blue: 0.118, alpha: 1), NSColor(srgbRed: 0.95, green: 0.95, blue: 0.95, alpha: 1)),
             ("white-unknown", .white, nil), ("dark-unknown", NSColor(srgbRed: 0.118, green: 0.118, blue: 0.118, alpha: 1), nil)]
-        let y: CGFloat = -2600, h: CGFloat = 20
+        let y: CGFloat = -2600, h: CGFloat = 20, x0: CGFloat = 600
         let font = NSFont.systemFont(ofSize: CGFloat(GhostRules.fallbackSize(caretHeight: Double(h), web: false)))
         func w(_ s: String) -> CGFloat { (s as NSString).size(withAttributes: [.font: font]).width }
-        /// The field: its ground, the typed words ending at the caret, the caret, then the panels over it.
+        func at(_ x: CGFloat) -> CGRect { CGRect(x: x, y: y, width: 1, height: h) }
+        let cc = Ghost.shared.cocoa(at(x0))
+        /// A made-up screen around the caret (cocoa); `bottom`, `left`, `right`: the caret that near that edge.
+        func screen(bottom: CGFloat? = nil, left: CGFloat? = nil, right: CGFloat? = nil, top: CGFloat? = nil) -> CGRect {
+            let minY = bottom.map { cc.minY - $0 } ?? cc.minY - 400, maxY = top.map { cc.maxY + $0 } ?? cc.maxY + 400
+            let minX = left.map { x0 - $0 } ?? x0 - 1000, maxX = right.map { x0 + $0 } ?? x0 + 1000
+            return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        }
+        /// The field: its ground, the typed words ending at the caret, the caret, then the panels over it; outside the
+        /// made-up screen in a darker shade with its edge.
         func scene(_ name: String, ground: NSColor, ink: NSColor?, typed: String, caretX: CGFloat, panels: [NSPanel],
-                   under: [(NSRect, NSView)] = []) throws {
-            let c = Ghost.shared.cocoa(CGRect(x: caretX, y: y, width: 1, height: h))
-            let size = NSSize(width: 640, height: 150)
-            let o = NSPoint(x: c.minX - 300, y: c.midY - 92)
+                   under: [(NSRect, NSView)] = [], second: Bool = true) throws {
+            let c = Ghost.shared.cocoa(at(caretX))
+            let size = NSSize(width: 640, height: 170)
+            let o = NSPoint(x: c.minX - 300, y: c.midY - 100)
             try picture(size, folder + "/" + name + ".png") { r in
                 ground.setFill(); r.fill()
                 let a: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink ?? NSColor(srgbRed: 0.5, green: 0.5, blue: 0.5, alpha: 1)]
                 let lineH = ceil(font.ascender - font.descender + font.leading)
                 (typed as NSString).draw(at: NSPoint(x: c.minX - o.x - w(typed), y: c.minY - o.y + (h - lineH) / 2), withAttributes: a)
                 (ink ?? .gray).setFill(); NSRect(x: c.minX - o.x, y: c.minY - o.y, width: 1.5, height: h).fill()
-                // a second line under the caret's, as in a real field: the tip lies over it
-                ("and the rest of the note goes on here" as NSString).draw(at: NSPoint(x: c.minX - o.x - w(typed), y: c.minY - o.y - 30), withAttributes: a)
+                if second {   // a line under and over the caret's, as in a real field: the tip lies over one of them
+                    ("and the rest of the note goes on here" as NSString).draw(at: NSPoint(x: c.minX - o.x - w(typed), y: c.minY - o.y - 30), withAttributes: a)
+                    ("a line written before this one" as NSString).draw(at: NSPoint(x: c.minX - o.x - w(typed), y: c.minY - o.y + 30), withAttributes: a)
+                }
                 for (f, v) in under { if let img = bitmap(v) { img.over(NSRect(x: f.minX - o.x, y: f.minY - o.y, width: f.width, height: f.height)) } }
                 for p in panels {
                     guard let v = p.contentView, let img = bitmap(v) else { continue }
                     img.over(NSRect(x: p.frame.minX - o.x, y: p.frame.minY - o.y, width: v.bounds.width, height: v.bounds.height))
                 }
+                if let sc = g.previewScreen {   // the screen's edge: outside it nothing shows
+                    let inside = sc.offsetBy(dx: -o.x, dy: -o.y)
+                    let out = NSBezierPath(rect: r); out.append(NSBezierPath(rect: inside)); out.windingRule = .evenOdd
+                    NSColor(white: 0.2, alpha: 0.85).setFill(); out.fill()
+                    NSColor.systemRed.setStroke(); let e = NSBezierPath(rect: inside); e.lineWidth = 1; e.stroke()
+                }
             }
         }
-        let x0: CGFloat = 600
+        func dotsUnder(_ wr: CGRect, ink: NSColor?) -> (NSRect, NSView) {
+            let wc = Ghost.shared.cocoa(wr)
+            let dots = DotLine(frame: NSRect(x: 0, y: 0, width: wr.width, height: DotLine.height))
+            dots.appearance = NSAppearance.host(dark: GhostRules.hostDark(field: Ghost.rgb(ink)))
+            return (NSRect(x: wc.minX, y: wc.minY - 1 - DotLine.height, width: wr.width, height: DotLine.height), dots)
+        }
+        let typed = "I will bring the", words = " drawings to the site office"
         for (gname, ground, ink) in grounds {
-            g.previewField = ink
+            g.previewField = ink; g.previewScreen = screen()
             // 1 ghost words and the tip
-            let typed = "I will bring the"
-            g.unsure = 9; g.show(" drawings to the site office", action: nil, at: CGRect(x: x0, y: y, width: 1, height: h))
+            g.unsure = 9; g.show(words, action: nil, at: at(x0))
             try scene("ghost-\(gname)", ground: ground, ink: ink, typed: typed, caretX: x0, panels: [g.panel])
             if gname.hasSuffix("unknown") { g.hide(); continue }
-            // 2 just taken: ⇥ took "drawings", the rest waits at the new caret; the glow's first frame
+            // 2 just taken: ⇥ took "drawings", KeyHooks says ⌫ can take it back, the rest waits at the new caret
             _ = g.consume(" drawings ", taken: true)
+            g.backReady(until: Date().timeIntervalSince1970 + KeyRules.tabBackSeconds)
             let x1 = x0 + w(" drawings ")
-            g.show(g.text, action: nil, at: CGRect(x: x1, y: y, width: 1, height: h))
+            g.show(g.text, action: nil, at: at(x1))
             g.glow.alphaValue = 1
             try scene("taken-\(gname)", ground: ground, ink: ink, typed: typed + " drawings ", caretX: x1, panels: [g.panel])
             g.hide()
             // 3 the fix ghost: the user's letters dotted, the word in the tip
-            g.unsure = 0; g.show("receive", action: nil, at: CGRect(x: x0, y: y, width: 1, height: h), replace: "recie")
+            g.unsure = 0; g.show("receive", action: nil, at: at(x0), replace: "recie")
             try scene("fix-\(gname)", ground: ground, ink: ink, typed: "We did not recie", caretX: x0, panels: [g.panel])
             g.hide()
             // 4 a word Drafter changed: grey dots under it, "yours" over it (⇥ with the caret in the word, none by mouse)
-            let word = w("Anna"), wx = x0 - word
-            let wr = CGRect(x: wx, y: y, width: word, height: h)
-            let wc = Ghost.shared.cocoa(wr)
-            let dots = DotLine(frame: NSRect(x: 0, y: 0, width: word, height: DotLine.height))
-            dots.appearance = NSAppearance.host(dark: GhostRules.hostDark(field: ink.map { c in let s = c.usingColorSpace(.sRGB)!; return (Double(s.redComponent), Double(s.greenComponent), Double(s.blueComponent)) }))
-            let dark = dots.appearance.map { $0.name == .darkAqua }
+            let wr = CGRect(x: x0 - w("Anna"), y: y, width: w("Anna"), height: h)
+            let dark = GhostRules.hostDark(field: Ghost.rgb(ink))
             for caret in [true, false] {
                 let chip = FixMarks.shared.previewChip(old: "Ana", word: wr, caret: caret, dark: dark)
                 try scene("yours-\(caret ? "caret" : "mouse")-\(gname)", ground: ground, ink: ink, typed: "Ask Anna", caretX: x0, panels: [chip],
-                          under: [(NSRect(x: wc.minX, y: wc.minY - 1 - DotLine.height, width: word, height: DotLine.height), dots)])
+                          under: [dotsUnder(wr, ink: ink)])
             }
             FixMarks.shared.hideChip()
         }
+        let ink = NSColor(srgbRed: 0.11, green: 0.11, blue: 0.12, alpha: 1)
+        g.previewField = ink
+        // the switch (GhostRules.takeTipEveryGhost) the other way: no take tip; ⌫ back still told after a ⇥
+        g.previewEveryGhost = false; g.previewScreen = screen()
+        g.unsure = 9; g.show(words, action: nil, at: at(x0))
+        try scene("ghost-white-notip", ground: .white, ink: ink, typed: typed, caretX: x0, panels: [g.panel])
+        _ = g.consume(" drawings ", taken: true)
+        g.backReady(until: Date().timeIntervalSince1970 + KeyRules.tabBackSeconds)
+        g.show(g.text, action: nil, at: at(x0 + w(" drawings "))); g.glow.alphaValue = 1
+        try scene("taken-white-notip", ground: .white, ink: ink, typed: typed + " drawings ", caretX: x0 + w(" drawings "), panels: [g.panel])
+        g.hide(); g.previewEveryGhost = nil
+        // screen edges: the bottom line (flipped above), the left and right sides (slid in, tail at the caret)
+        for (name, sc) in [("bottom", screen(bottom: 12)), ("left", screen(left: 10)), ("right", screen(right: 40))] {
+            g.previewScreen = sc
+            g.unsure = 0; g.show(words, action: nil, at: at(x0))
+            try scene("edge-\(name)-ghost", ground: .white, ink: ink, typed: typed, caretX: x0, panels: [g.panel])
+            g.hide()
+            g.show("receive", action: nil, at: at(x0), replace: "recie")
+            try scene("edge-\(name)-fix", ground: .white, ink: ink, typed: "We did not recie", caretX: x0, panels: [g.panel])
+            g.hide()
+        }
+        // a screen too small for the fix's tip either way: "→ word" at the caret, as before Soft 2
+        g.previewScreen = screen(bottom: 12, top: 30)
+        g.show("receive", action: nil, at: at(x0), replace: "recie")
+        try scene("edge-nofit-fix", ground: .white, ink: ink, typed: "We did not recie", caretX: x0, panels: [g.panel])
+        g.hide()
+        // "yours" on the top line: under the word
+        g.previewScreen = screen(top: 8)
+        let wr = CGRect(x: x0 - w("Anna"), y: y, width: w("Anna"), height: h)
+        let top = FixMarks.shared.previewChip(old: "Ana", word: wr, caret: true, dark: false)
+        try scene("edge-top-yours", ground: .white, ink: ink, typed: "Ask Anna", caretX: x0, panels: [top], under: [dotsUnder(wr, ink: ink)], second: false)
+        FixMarks.shared.hideChip()
+        g.previewScreen = screen()
+        // a fix, then straight to another ghost without hiding: the words come back on the boxed, mid-line and chip ghosts
+        g.show("receive", action: nil, at: at(x0), replace: "recie")
+        Focus.chipAnchor = at(x0)
+        g.show(words, action: nil, at: at(x0))
+        try scene("fix-then-boxed", ground: .white, ink: ink, typed: typed, caretX: x0, panels: [g.panel])
+        Focus.chipAnchor = nil
+        g.show("receive", action: nil, at: at(x0), replace: "recie")
+        g.show(words, action: nil, at: at(x0), mid: true)
+        try scene("fix-then-mid", ground: .white, ink: ink, typed: typed, caretX: x0, panels: [g.panel])
+        g.show("receive", action: nil, at: at(x0), replace: "recie")
+        g.show(words, action: nil, at: at(x0))
+        try scene("fix-then-ghost", ground: .white, ink: ink, typed: typed, caretX: x0, panels: [g.panel])
+        g.hide()
         g.previewField = nil
         // a chip next to the new ghost: the action chip as it is today, the tip gone
-        g.unsure = 0; g.show("", action: ["id": "snippet", "chip": "⇥ ana@example.com"], at: CGRect(x: x0, y: y, width: 1, height: h))
+        g.unsure = 0; g.show("", action: ["id": "snippet", "chip": "⇥ ana@example.com"], at: at(x0))
         try scene("chip-after-ghost", ground: .white, ink: .black, typed: "my mail is an", caretX: x0, panels: [g.panel])
+        g.show("receive", action: nil, at: at(x0), replace: "recie")
+        g.show("", action: ["id": "snippet", "chip": "⇥ ana@example.com"], at: at(x0))
+        try scene("fix-then-chip", ground: .white, ink: .black, typed: "my mail is an", caretX: x0, panels: [g.panel])
         g.hide()
+        // the glow's and the back hint's lives, checked on the real panel (printed, not drawn)
+        func say(_ ok: Bool, _ what: String) { print((ok ? "caret check ok: " : "caret check FAILED: ") + what) }
+        g.previewField = ink
+        g.unsure = 0; g.show(words, action: nil, at: at(x0))
+        _ = g.consume(" drawings ", taken: true)
+        say(!g.glow.isHidden, "⇥ lights the glow")
+        _ = g.consume("t")
+        say(g.glow.isHidden, "the next typed letter stops it")
+        _ = g.consume("o ", taken: true)
+        g.show(g.text, action: nil, at: at(x0 + 80))
+        say(g.glow.isHidden, "a caret somewhere else stops it")
+        _ = g.consume("the ", taken: true)
+        g.backReady(until: Date().timeIntervalSince1970 + 10)
+        if case .keys(let ks)? = g.tip.tip { say(ks.contains { $0.key == "⌫" }, "undo live: ⌫ back named") }
+        g.backReady(until: Date().timeIntervalSince1970 - 1)
+        if case .keys(let ks)? = g.tip.tip { say(!ks.contains { $0.key == "⌫" }, "undo over: ⌫ back gone") }
+        g.hide()
+        say(g.glow.isHidden && g.tip.isHidden, "hide takes the glow and the tip")
+        g.show("receive", action: nil, at: at(x0), replace: "recie"); g.show(words, action: nil, at: at(x0), mid: true)
+        say(!g.label.isHidden, "fix then mid-line: words shown")
+        g.show("receive", action: nil, at: at(x0), replace: "recie"); Focus.chipAnchor = at(x0); g.show(words, action: nil, at: at(x0)); Focus.chipAnchor = nil
+        say(!g.label.isHidden, "fix then boxed: words shown")
+        g.hide(); g.previewField = nil; g.previewScreen = nil
         print("caret previews: " + folder)
     }
 }

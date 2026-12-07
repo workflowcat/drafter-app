@@ -126,6 +126,11 @@ screen by screen; until a screen moves over, it keeps the look above.
   under the user's letters with "→ word ⇥" in the tip, and a word Drafter changed as grey dots with a "yours: word"
   tip over it (⇥ only while the caret is in the word). Parts: `app/CaretSoft2.swift`; panels `app/Ghost.swift` and
   `app/FixMarks.swift`. The tip and the lines take the light or dark palette of the field under them, not the Mac's.
+  The tip flips over the caret on the bottom line and slides inside the screen's sides (`GhostRules.place`); a fix
+  whose tip cannot fit shows "→ word" at the caret as before. ⌫ back is named only while that undo is live (10 s,
+  the next key). `GhostRules.takeTipEveryGhost` is the one place to turn off the take tip under every ghost (then a
+  tip shows only for a fix, "yours" and ⌫ back). The "yours" tip clicks only inside main's chip area and the pill's
+  solid part (`GhostRules.yoursHit`). Secure input clears the ghost and the fix marks.
   Chips, the next-message card and the mid-line and boxed ghost cards keep their look for now. Render with
   `PREVIEW_ONLY=caret zsh scripts/look-preview.sh <out>`; `PREVIEW_ONLY=ghostbench` prints the ghost's cost per letter,
   per new ghost, per ⇥ and per fix.
