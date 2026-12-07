@@ -489,3 +489,30 @@ struct S2Segments: View {
         .fixedSize()
     }
 }
+
+/// The Soft 2 main button's face (the picker's and the capture deck's: `--main` on its ledge, words on `--on-main`)
+/// painted over a system button that keeps main's size, click area, keys and focus (the open row's main action, the
+/// player's Play). Paints only: no clicks, hidden from accessibility (the system button under it speaks). The system's
+/// own prominent button drew grey in a window that is not key and the window's blue otherwise, so nothing marked the
+/// one main button in Soft 2 (7 December 2026).
+struct S2MainFace: View {
+    let word: String
+    var key = ""
+    var symbol: String? = nil
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let p = S2Palette(scheme), shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        HStack(spacing: 6) {
+            if let s = symbol { Image(systemName: s) }
+            Text(word)
+            if !key.isEmpty { Text(key).font(NativeFont.num(11)).opacity(0.75) }
+        }
+        .font(NativeFont.text(13, .semibold)).foregroundStyle(p[.onMain]).lineLimit(1)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(shape.fill(p[.main]))
+        .background(shape.fill(p[.mainLedge]).offset(y: 2))
+        .padding(.vertical, 1).padding(.horizontal, 0.5)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}

@@ -833,6 +833,7 @@ struct ActionRow: View {
             if let main {
                 Button { m.choose(it.id); main.run() } label: { KeyedLabel(word: main.word, key: main.key) }
                     .buttonStyle(.borderedProminent).help(main.tip)
+                    .overlay { S2MainFace(word: main.word, key: main.key) }
             }
             ForEach(Array(inline.enumerated()), id: \.offset) { _, a in
                 Button { m.choose(it.id); a.run() } label: { KeyedLabel(word: a.word, key: a.key) }
@@ -875,6 +876,7 @@ struct PlayerView: View {
                 Label { KeyedLabel(word: s.playing ? "Pause" : "Play", key: "Space") } icon: { Image(systemName: s.playing ? "pause.fill" : "play.fill") }
             }
             .buttonStyle(.borderedProminent).labelStyle(.titleAndIcon)
+            .overlay { S2MainFace(word: s.playing ? "Pause" : "Play", key: "Space", symbol: s.playing ? "pause.fill" : "play.fill") }
             .help(s.playing ? "Pause (space)" : "Play (space)")
             Button { m.skip(it, by: -10) } label: { Image(systemName: "gobackward.10") }.buttonStyle(.bordered).help("Back 10 s")
             Text(PlayerRules.clock(at)).font(.system(size: 12, weight: .medium, design: .rounded)).monospacedDigit().foregroundStyle(S2Ink.g1).frame(minWidth: 38, alignment: .trailing)

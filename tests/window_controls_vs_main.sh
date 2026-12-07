@@ -6,7 +6,7 @@
 # right-click menu, the open row's buttons, Save and Cancel, a transcript line's Save and Cancel, the Combine card). The code that sizes and places them is main's: this compares those
 # views here and on origin/main after setting aside what only paints: colours (UIInk.x, Native colours, the Soft 2
 # palette and S2Ink), drawn backgrounds (.background, shapes only on these pages: no room, no clicks), outlines
-# (.overlay with a strokeBorder), comments, and the Soft 2 parts that keep main's frame (S2PagePill = PagePillButton,
+# (.overlay with a strokeBorder), the main button's painted face (.overlay holding S2MainFace: no clicks), comments, and the Soft 2 parts that keep main's frame (S2PagePill = PagePillButton,
 # S2PageSearchField = PageSearchField, S2PageField = PageField, S2PagePane(padding: 14) = PageCard, S2SectionHead =
 # PageSectionHead; their sizes are measured by PREVIEW_ONLY=main). Named rulings (`ruled`): the open row's Copy is the
 # main button with Insert beside it (owner, 7 December 2026: the order only; the buttons, their sizes and keys are
@@ -74,6 +74,7 @@ for name in sys.argv[2:]:
     b = '\n'.join(l for l in b.split('\n') if not l.strip().startswith('//'))
     b = drop(b, 'background')
     b = drop(b, 'overlay', 'strokeBorder')
+    b = drop(b, 'overlay', 'S2MainFace(')   # the main button's Soft 2 face: paints over main's system button, no clicks
     for line in b.split('\n'):
         t = line.strip()
         if not t: continue
