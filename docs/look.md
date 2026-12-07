@@ -122,15 +122,22 @@ screen by screen; until a screen moves over, it keeps the look above.
   see-through deep tint over light fields, a pale one over dark fields, picked from the field's text colour; an
   opaque mauve when the field gives no colour), one small paper tip under the caret naming today's keys (⇥ take,
   ⇧⇥ all when there is more than one word, ⌫ back right after a ⇥ while that setting is on), a short glow on the words
-  ⇥ just took (one Core Animation fade, none under Reduce Motion), the fix ghost as a dotted line in the main colour
-  under the user's letters with "→ word ⇥" in the tip, and a word Drafter changed as grey dots with a "yours: word"
-  tip over it (⇥ only while the caret is in the word). Parts: `app/CaretSoft2.swift`; panels `app/Ghost.swift` and
-  `app/FixMarks.swift`. The tip and the lines take the light or dark palette of the field under them, not the Mac's.
-  The tip flips over the caret on the bottom line and slides inside the screen's sides (`GhostRules.place`); a fix
-  whose tip cannot fit shows "→ word" at the caret as before. ⌫ back is named only while that undo is live (10 s,
-  the next key). `GhostRules.takeTipEveryGhost` is the one place to turn off the take tip under every ghost (then a
-  tip shows only for a fix, "yours" and ⌫ back). The "yours" tip clicks only inside main's chip area and the pill's
-  solid part (`GhostRules.yoursHit`). Secure input clears the ghost and the fix marks.
+  ⇥ just took (one Core Animation fade; under Reduce Motion none), the fix ghost drawn as on main ("→ word" at the
+  caret, the tip only repeats it), and a word Drafter changed as grey dots with a "yours: word" tip over it (⇥ only
+  while the caret is in the word). The ghost's panel keeps main's geometry and movement; only its paint changed. The
+  tip and the glow are panels of their own (never key or main, never the mouse), owned by `app/Ghost.swift`; parts in
+  `app/CaretSoft2.swift`, the "yours" tip in `app/FixMarks.swift`. They take the light or dark palette of the field
+  under them, not the Mac's. The tip is placed when a ghost shows, by `GhostRules.place` on the screen holding the
+  caret (flipped over the caret on the bottom line, slid inside the screen's sides, left out when it cannot fit), and
+  again only for new words, another line, another field or new tip words; typing never moves it. It goes with the
+  ghost, on another app, a new screen layout and secure input. ⌫ back is named only while KeyHooks' undo record can
+  still run (`KeyHooks.backLive`: no key since the ⇥, the same app and field, inside 10 s). The glow lights at the
+  caret the field reports after the ⇥ (Keys.accept's place), on the same line only, and stops on the next letter, a
+  moved caret or a hide. `GhostRules.takeTipEveryGhost` is the one place to turn off the take tip under every ghost
+  (then a tip shows only for a fix, "yours" and ⌫ back). The "yours" tip clicks on its solid pill
+  (`GhostRules.yoursHit`) and only when the mouse brought it up; brought up by the caret it takes no clicks (⇥ does
+  it). Secure input clears the ghost, the tip and the fix marks at every check while it is on, and drawing already on
+  its way stops itself.
   Chips, the next-message card and the mid-line and boxed ghost cards keep their look for now. Render with
   `PREVIEW_ONLY=caret zsh scripts/look-preview.sh <out>`; `PREVIEW_ONLY=ghostbench` prints the ghost's cost per letter,
   per new ghost, per ⇥ and per fix.
