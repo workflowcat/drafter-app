@@ -118,16 +118,30 @@ screen by screen; until a screen moves over, it keeps the look above.
   that already arrive. Made smaller on 7 December 2026 (the owner: "it's covering half the screen"): while the user
   speaks the notch is a glance, not a reader: the housing with 50 pt a side (the 22 pt character, its eye looking
   around, left; the time right), one 12 pt line of the newest words cut at the start (fewer words, never a bigger
-  notch), the swell 4 pt at rest and 12 at the loudest: 285 by 26-34 pt under the menu bar on a 14-inch screen, a
-  300 by 36-42 row without a housing. No state word, "into" or keys while speaking (the line says "Listening", "No
-  microphone signal" or "Waking" before the first word). Every other state is back to main's (pre-Soft 2) footprint:
-  the note once stopped, the draft with Insert and Drop, the receipts, a recording, the offers and messages (the
-  character and state left of the housing, the keys as small notch key caps right, the words in lines of 20, a calm
-  edge of 8 taken out of main's bottom room); the record notch is main's band (housing + 46 a side) with a soft edge
+  notch). No state word, "into" or keys while speaking (the line says "Listening", "No microphone signal" or
+  "Waking" before the first word). One width for the whole dictation (8 December 2026, the owner: "the sizes of all
+  the notches are a little different", "one with no jump, a stronger edge, more reactive, ... smoother close"):
+  listening, speaking, finishing, the draft, every receipt and a voice note's short messages are the record notch's
+  width (housing + 46 a side, `StripRules.voiceWidth`; a 277 pt panel with the black 1 pt in from each side, its
+  corner of 3, no fillets, as the record notch). Finishing and "In the field" are the speaking size with the state in
+  the line; a draft and the other receipts only grow downward: small lines under the state line (the newest 3 in the
+  journal, a draft's 4, the start cut "… "), the draft's Insert and Drop under them; a hint ("⌘Z undo", "↳ into
+  Notes") sits at the line's right when it fits. Sizes on a 14-inch screen: speaking, finishing, In the field 277 by
+  21-36 pt under the menu bar; on the clipboard 42; in the journal up to 74; a draft up to 124 (main's largest);
+  without a housing 300 wide. The width is set at once and only the height slides (0.18 s), the drawing centred on
+  the panel; the close is a 0.14 s fade rising 8 pt into the housing (at once under Reduce Motion). The edge:
+  `S2Swell.speech` spreads the meter's speech range (0.35-0.85) over the whole travel, 3 pt at rest to 18 at the
+  loudest, a narrower bump under the centre, a 30 ms attack, drawn at up to 30 frames a second and not at all while
+  flat; the character's size follows the voice (1-1.12) and its eye still looks around. A recording, the offers and
+  other messages keep main's (pre-Soft 2) footprint (the character and state left of the housing, the keys as small
+  notch key caps right, the words in lines of 20, a calm edge of 8 taken out of main's bottom room); the record notch
+  is main's band (housing + 46 a side) with a soft edge
   of 3-8 pt under it; the call offer main's 400 by bar + 46 (one row of 48 without a housing). The caps are
   `NotchCaps` in `app/NotchRules.swift`; `tests/notch_rules.swift` fails if any state is drawn larger. Render every
   state on a 1512x982 screen at true scale with `PREVIEW_ONLY=notchscale zsh scripts/look-preview.sh <out>`; the
-  older `PREVIEW_ONLY=notch` shows them closer; `PREVIEW_ONLY=notchbench` prints what one level update costs.
+  older `PREVIEW_ONLY=notch` shows them closer; `PREVIEW_ONLY=notchflow` renders a whole dictation frame by frame for
+  each result (the frames while the height slides and while it closes included); `PREVIEW_ONLY=notchbench` prints
+  what one level update costs. A strip button never takes clicks over main's size (`NotchCaps.buttonClicks`).
 - Moved over: the caret (board S2Caret): ghost words in a mauve tint with a dotted line (`GhostRules.ghostColour`: a
   see-through deep tint over light fields, a pale one over dark fields, picked from the field's text colour; an
   opaque mauve when the field gives no colour), one small paper tip under the caret naming today's keys (⇥ take,
@@ -261,7 +275,9 @@ screen by screen; until a screen moves over, it keeps the look above.
   the window out thousands of times per page switch). The Journal's level meter has no clock while paused; the record
   notch redraws only when its time, pause or warning changes. `PREVIEW_ONLY=idle` opens the main window off screen on
   each page, the recording window paused, the notch paused, a moving character in a window that is not key and the
-  voice strip not speaking, lets each sit for 3 s and fails when any lays out or draws more than 5 times.
+  voice strip not speaking, lets each sit for 3 s and fails when any lays out or draws more than 5 times; then a real
+  voice strip off screen, spoken into silence (only its time turns), and after a take's close (nothing may draw or
+  keep running).
 - Moved over, as far as AppKit allows: the menu-bar menu (board S2MenuBar). It stays a plain NSMenu with today's items,
   titles, keys and order; `MenuLook` in `app/MenuBar.swift` (`app/MenuBarLookRules.swift`) adds the board's marks in
   AppKit's own image column (red mic on Start meeting notes, Recent takes and Transcribe file, green copy on Clipboard
