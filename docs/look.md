@@ -326,3 +326,16 @@ screen by screen; until a screen moves over, it keeps the look above.
 - Reduce Motion: parts sink at once instead of animating, and the character stands still (in working the ink shows full).
 - Gallery: `zsh tests/render_soft2_gallery.sh <out>` draws every swatch, type role, part and character state to
   light and dark PNGs without building the app.
+
+## Soft 2 step 17: the cuts in the app logic (owner, 7 December 2026)
+
+The owner cut Rework, Pin, Actions, the to-do list and anything AI-summarised, from the logic as well as the screen.
+Each group is its own commit, so one revert brings a group back. Stored data is never deleted, migrated or read: old
+pins, promises and summaries stay on disk as they are. A freed key stays free. `tests/window_controls_vs_main.sh` names
+every removed control (`removed`), and `tests/key_map.swift` (`cuts`) keeps them out of the key list and Help.
+
+- Rework: the ⌥⇥ list on a selection (`app/Rework.swift`), its offline synonyms (`app/SynonymRules.swift`,
+  `engine/synonyms.py`), the leftover rework mode in the clipboard picker, engine `/rework` and `/synonyms`, and the
+  Settings switch. ⌥⇥ still attaches a marked name's context in AI apps. ⌫ right after a rewrite still brings the text
+  back (`app/TakeBack.swift`). `engine/rework.py` stays because the pause rewrite uses it. The `rework` value in
+  settings stays on disk; nothing reads it for ⌥⇥.

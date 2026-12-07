@@ -10,7 +10,8 @@
 # S2PageSearchField = PageSearchField, S2PageField = PageField, S2PagePane(padding: 14) = PageCard, S2SectionHead =
 # PageSectionHead; their sizes are measured by PREVIEW_ONLY=main). Named rulings (`ruled`): the open row's Copy is the
 # main button with Insert beside it (owner, 7 December 2026: the order only; the buttons, their sizes and keys are
-# main's). Any other difference fails.
+# main's). Removed by a ruling (`removed`, owner, 7 December 2026, Soft 2 step 17): controls of the cut features
+# (Rework, Pin, Actions, to-dos, AI summaries), each named, dropped from main's side only. Any other difference fails.
 # Usage: zsh tests/window_controls_vs_main.sh
 set -e
 root=${0:A:h:h}
@@ -61,6 +62,26 @@ ruled = {
                  'let acts = m.actions(it)',
                  "the open row: Copy is the main button, Insert beside it (owner's ruling of 7 December 2026); the same buttons, sizes and keys"),
 }
+# removed by a ruling, named here and nowhere else: a run of main's lines (one pattern a line) that is gone here on
+# purpose. Only main's side drops them, and a ruling that no longer finds its lines in main fails the check.
+removed = {
+    'reworkSwitch': ([r'"⌥Tab reworks the selected text cloud Claude",'],
+                     "Settings > Cloud: the ⌥Tab rework switch's search words (owner, 7 December 2026: Rework cut, step 17)"),
+    'reworkRow': ([r'row\("⌥Tab reworks the selected text", s\.rework, sends: true, stat: LogStats\.rework, typing: true\) \{ \$0\.rework = \$1 \}'],
+                  "Settings > Cloud: the ⌥Tab rework switch (owner, 7 December 2026: Rework cut, step 17)"),
+}
+import os
+def unrule(lines):
+    for key, (pats, _) in removed.items():
+        if key not in want: continue
+        for i in range(len(lines) - len(pats) + 1):
+            if all(re.fullmatch(p, lines[i + k]) for k, p in enumerate(pats)):
+                del lines[i:i + len(pats)]; break
+        else:
+            sys.exit('ruling ' + key + ' finds nothing in main')
+    return lines
+side = os.environ.get('SIDE', '')
+want = set(os.environ.get('RULES', '').split())
 def cut(b, pat):
     m = re.search(pat, b)
     if not m: return b
@@ -88,6 +109,7 @@ for name in sys.argv[2:]:
         for pat, main_line, _ in ruled.values():
             if re.fullmatch(pat, t): t = main_line
         out.append(t)
+if side == 'main': out = unrule(out)
 print('\n'.join(out))
 EOF
 }
@@ -95,7 +117,7 @@ pages=(
   "app/Dictionary.swift DictionaryView DictRow"
   "app/LinksView.swift LinksView LinksHubRow"
   "app/InspectorView.swift *"
-  "app/SettingsView.swift *"
+  "app/SettingsView.swift * @reworkSwitch @reworkRow"
   "app/TapeSettings.swift *"
   "app/ModelSettings.swift *"
   "app/ParitySettings.swift *"
@@ -112,12 +134,15 @@ pages=(
 for spec in $pages; do
   set -- ${=spec}
   f=$1; shift
+  names=(); rules=()
+  for a in "$@"; do if [[ $a == @* ]]; then rules+=(${a#@}); else names+=($a); fi; done
   git -C $root show ${ref}:$f > $tmp/main.swift
-  { echo "== $f"; norm $tmp/main.swift "$@" } >> $tmp/main.txt
-  { echo "== $f"; norm $root/$f "$@" } >> $tmp/here.txt
+  { echo "== $f"; SIDE=main RULES="$rules" norm $tmp/main.swift $names } >> $tmp/main.txt
+  { echo "== $f"; norm $root/$f $names } >> $tmp/here.txt
 done
+nrules=${#${(M)${(z)${(j: :)pages}}:#@*}}
 if diff -u $tmp/main.txt $tmp/here.txt > $tmp/diff.txt; then
-  echo "window controls vs $ref: same, $(wc -l < $tmp/main.txt | tr -d ' ') lines (Words, Links, Screen, Settings, Names, the Tidy sheets, the workspace, a recording, the Journal's row actions); rulings: the open row's Copy main, Insert beside it (owner, 7 December 2026)"
+  echo "window controls vs $ref: same, $(wc -l < $tmp/main.txt | tr -d ' ') lines (Words, Links, Screen, Settings, Names, the Tidy sheets, the workspace, a recording, the Journal's row actions); rulings (owner, 7 December 2026): the open row's Copy main, Insert beside it; removed with the step 17 cuts: $nrules controls"
 else
   echo "window controls vs $ref: DIFFERENT"; cat $tmp/diff.txt; exit 1
 fi

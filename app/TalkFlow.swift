@@ -246,7 +246,7 @@ extension Talk {
 
     /// Claude cleanup (`voiceClaude`, engine/voice_claude.py): Parakeet's text is already in; Claude's version replaces
     /// it in place only while the user has not typed since and the field still ends with it (app/VoiceClaudeRules.swift).
-    /// ⌫ right after puts Parakeet's text back (Rework.takeBack). Off, offline, slow or a bad answer: nothing shows.
+    /// ⌫ right after puts Parakeet's text back (TakeBack.run). Off, offline, slow or a bad answer: nothing shows.
     func claudeAfter(_ out: String, _ c: VoiceChoice, front: NSRunningApplication?) {
         let st = Drafter.shared.settings
         guard VoiceClaudeRules.wants(on: st.voiceClaude, level: c.level.rawValue, live: live, segment: false, queued: insertQueue.count) else { return }
@@ -268,7 +268,7 @@ extension Talk {
                 }
                 Focus.replace(put, with: new + " ") { ok in
                     guard ok, let el = Focus.focused() else { log("voice claude: swap refused by the field, \(ms) ms"); return }
-                    Rework.last = Rework.Done(el: el, old: put, new: new + " ", revision: Keys.shared.inputRevision, at: Date())
+                    TakeBack.last = TakeBack.Done(el: el, old: put, new: new + " ", revision: Keys.shared.inputRevision, at: Date())
                     let ch = VoiceClaudeRules.changes(old: out, new: new)
                     Pill.shared.show(VoiceClaudeRules.note(ch), seconds: VoiceClaudeRules.markSeconds, lines: 1)
                     log("voice claude: swapped, \(ms) ms, \(out.count) -> \(new.count) chars, \(ch.count) changed runs")

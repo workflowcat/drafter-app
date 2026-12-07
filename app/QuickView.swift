@@ -362,7 +362,7 @@ final class QuickView: NSView {
                                     shape: it.shape, formatted: m.formatted(it))
     }
     func buttons(_ m: Quick) -> [[QuickRules.PickerButton]] {
-        QuickRules.buttons(row(m), quick: m.look == .quick, rework: m.mode == .rework, result: m.run == .result)
+        QuickRules.buttons(row(m), quick: m.look == .quick)
     }
 
     private func drawFoot(_ m: Quick, y: CGFloat, size: NSSize) {

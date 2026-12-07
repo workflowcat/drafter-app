@@ -10,7 +10,7 @@ struct KeyMapChecks {
     static func check(_ ok: Bool, _ what: String) { if !ok { print("FAIL: " + what); failures += 1 } }
 
     static func main() {
-        ids(); clashes(); givenBack(); help(); defaults(); helpSource(); window()
+        ids(); clashes(); givenBack(); help(); defaults(); helpSource(); window(); cuts()
         if failures > 0 { print("\(failures) failed"); exit(1) }
         print("key map: \(KeyMap.all.count) keys, \(KeyMap.clashes().count) default clashes")
     }
@@ -115,5 +115,13 @@ struct KeyMapChecks {
         let none = KeyRules.keysRoundThree(["quickKey": "⌃⌥V", "pickKey": ""])
         check(none["quickKey"] as? String == "" && none["pickKey"] as? String == "" && none["keysRound"] as? Int == 3, "no mark: round two first; his own pickKey stays")
         check(KeyRules.needsKeysRound([:]) && KeyRules.needsKeysRound(["keysRound": 2]) && !KeyRules.needsKeysRound(["keysRound": 3]), "which files move")
+    }
+
+    /// Soft 2 build step 17 (owner, 7 December 2026): what was cut is gone from the key list and from Help, and its keys
+    /// stay free (no new key takes them).
+    static func cuts() {
+        check(!KeyMap.all.contains { $0.help.lowercased().contains("rework") }, "Rework: no Help line names it")
+        check(KeyMap.entry("rework")?.help == "on a marked name in AI apps: attach its context", "⌥⇥ is only the name's context now")
+        check(KeyMap.all.filter { KeyMap.norm($0.keys) == KeyMap.norm("⌥⇥") }.map(\.id) == ["rework"], "⌥⇥: no new key on it")
     }
 }

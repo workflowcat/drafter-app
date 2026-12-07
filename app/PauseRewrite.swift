@@ -4,7 +4,7 @@
 // rework path (engine/rework.py "polish", Claude Haiku) with the same context, under the daily Claude cap. When
 // the answer comes before the user's next key, the chip shows the rewrite with the changed words marked. Tab puts it in
 // (selects the paragraph, pastes the rewrite: never a typed Return, never a send); Backspace as the very next key takes
-// it back (Rework.takeBack, when `tabBack` is on); any other key drops the chip and goes to the app. Never in skipped
+// it back (TakeBack.run, when `tabBack` is on); any other key drops the chip and goes to the app. Never in skipped
 // apps, password fields or under secure input. Keys: app/KeyMap.swift ("pauseRewrite", "tabBack").
 import AppKit
 import Carbon
@@ -84,7 +84,7 @@ enum PauseRewrite {
                 }
                 guard Focus.focused().map({ CFEqual($0, el) }) == true, !IsSecureEventInputEnabled() else { return }
                 Focus.paste(p.new)
-                if st.tabBack { Rework.last = Rework.Done(el: el, old: p.text, new: p.new, revision: Keys.shared.inputRevision, at: Date()) }
+                if st.tabBack { TakeBack.last = TakeBack.Done(el: el, old: p.text, new: p.new, revision: Keys.shared.inputRevision, at: Date()) }
                 log("pause rewrite applied, \(p.text.count) → \(p.new.count) chars")
             }
         }

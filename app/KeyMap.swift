@@ -45,7 +45,7 @@ enum KeyMap {
         KeyDef(id: "layout", keys: "Shift Shift", job: "layout", surface: .field, setting: "layoutFix",
                help: "the last word in the other keyboard layout", section: "typing"),
         KeyDef(id: "rework", keys: "⌥⇥", job: "rework", surface: .field, setting: "contextPacks",
-               help: "on a selection: rework it (when on); on a marked name in AI apps: attach its context", section: "typing"),
+               help: "on a marked name in AI apps: attach its context", section: "typing"),   // the rework list on a selection was cut (owner, 7 December 2026, step 17)
         KeyDef(id: "pauseRewrite", keys: "⇥", job: "take", surface: .field, scope: "rewrite chip", setting: "pauseRewrite", on: false,
                help: "after a pause, on Claude's rewrite chip: put the rewrite in (⌫ right after takes it back)"),
         KeyDef(id: "keepTyping", keys: "keep typing", job: "dismiss", surface: .field, help: "adjust or dismiss", section: "typing"),

@@ -13,14 +13,13 @@ import cloud
 
 START, END = "<!-- cloud-table:start -->", "<!-- cloud-table:end -->"
 WHAT = {
-    "rework": "rework a selection (shorter, clearer, ...) with Option-Tab",
     "rewrite": "speak over a selection to rewrite it",
     "command": "the command panel line, after you pick it",
     "ask": "a spoken question to your own notes",
     "call_notes": "the live outline and the summary of a call or long note",
     "entities": "the kind of a name no source knows (the name only), when you run it",
     "voice_claude": "a Clean or Polished voice take after it went in, with names and the screen text before it; Raw never",
-    "pause_rewrite": "after a 1.5 s typing pause: the paragraph before the caret, with the ⌥Tab rework context",
+    "pause_rewrite": "after a 1.5 s typing pause: the paragraph before the caret, with the keyboard line and the person it goes to",
 }
 
 

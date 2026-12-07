@@ -137,7 +137,7 @@ final class EditMarks {
         guard EditRules.due(lastMove: lastMove, lastLetter: lastLetter, now: now) else { return }
         if NSEvent.pressedMouseButtons != 0 { moved(at: now - EditRules.rest + 0.3); return }   // still dragging a selection
         let st = Drafter.shared.settings
-        guard Drafter.shared.active, Talk.shared.keysFree, !Rework.shared.isOpen, Fields.cur == nil, !Focus.ownInFront,
+        guard Drafter.shared.active, Talk.shared.keysFree, Fields.cur == nil, !Focus.ownInFront,
               let front = NSWorkspace.shared.frontmostApplication, let el = Focus.focused() else { return }
         AXUIElementSetMessagingTimeout(el, 0.15)
         let role: String = Focus.attr(el, kAXRoleAttribute) ?? "", sub: String = Focus.attr(el, kAXSubroleAttribute) ?? ""
@@ -451,7 +451,7 @@ final class EditMarks {
         guard let el = writable() else { clear("field changed"); Ghost.shared.flash("Text has changed"); return }
         Keys.shared.cancel()
         if viaMarkers {
-            // the selection must still be the user's (as Rework.apply): pasted over it
+            // the selection must still be the user's (as the old rework list did): pasted over it
             guard Focus.selection() == sp.text else { clear("selection changed"); Ghost.shared.flash("Selection changed"); return }
             Focus.paste(new)
         } else {

@@ -28,7 +28,7 @@ flowchart LR
 - Connecting turns nothing on. Every feature below keeps its own switch, off until you turn it on. Until you connect,
   those switches are shown but disabled.
 - Each switch sends to whichever model you connected.
-- The Anthropic path uses `claude-haiku-5-5` for the fast helpers and `claude-sonnet-5-5` for rework.
+- The Anthropic path uses `claude-haiku-5-5` for the fast helpers and `claude-sonnet-5-5` for the careful ones.
   Both are settings (`connect.fastModel`, `connect.carefulModel` in `data/settings.json`).
 - **Disconnect** turns every cloud switch off, removes the key from the Keychain and tells the engine to forget it.
 
@@ -56,8 +56,7 @@ rows (1000) and none older than `quickDays` (30 days; 0 = no age limit). `quickS
 set them in `data/settings.json`; Settings has a switch only for the 30 days.
 
 - **Clipboard picker.** The clipboard picker (⇧⌘V, setting `switchKey`; ⌃⌥V too once you turn on `quickKey`) lists
-  what you copied, typed and said, and puts a row at your caret. It runs on your Mac. Of its rewrites, plain text, one line and quote are local; the rework list goes to a connected
-  model only when `rework` is on, otherwise the local model writes it. Neither puts text into skipped apps, password
+  what you copied, typed and said, and puts a row at your caret. It runs on your Mac. Its written forms (plain text, one line, quote) are made on your Mac. It never puts text into skipped apps, password
   fields or under secure input: there the text goes to the clipboard instead.
 
 ## What each feature sends
@@ -68,7 +67,7 @@ when a call skips that check. The table is generated from `engine/cloud.py` by `
 
 What goes out, per feature:
 
-- `rework`, `rewrite`: the selected text and the app name.
+- `rewrite`: the selected text and the app name.
 - `command`: the one line you typed in the command panel.
 - `ask`: your spoken question and the snippets of your notes that match it.
 - `call_notes`: the transcript text of the call or long note. The recording itself stays on the Mac.
@@ -76,14 +75,13 @@ What goes out, per feature:
 <!-- cloud-table:start -->
 | Feature | What it does | Settings switch that owns it (default) |
 |---|---|---|
-| `rework` | rework a selection (shorter, clearer, ...) with Option-Tab | `rework` (off) |
 | `rewrite` | speak over a selection to rewrite it | `rework` (off) |
 | `command` | the command panel line, after you pick it | none: runs only on your own action |
 | `ask` | a spoken question to your own notes | none: runs only on your own action |
 | `call_notes` | the live outline and the summary of a call or long note | `callNotes` (off) |
 | `entities` | the kind of a name no source knows (the name only), when you run it | `entityClassify` (off) |
 | `voice_claude` | a Clean or Polished voice take after it went in, with names and the screen text before it; Raw never | `voiceClaude` (off) |
-| `pause_rewrite` | after a 1.5 s typing pause: the paragraph before the caret, with the ⌥Tab rework context | `pauseRewrite` (off) |
+| `pause_rewrite` | after a 1.5 s typing pause: the paragraph before the caret, with the keyboard line and the person it goes to | `pauseRewrite` (off) |
 <!-- cloud-table:end -->
 
 A feature marked "none" has no switch because it runs only when you ask: a command line you pick, or a spoken

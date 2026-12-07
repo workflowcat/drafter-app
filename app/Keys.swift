@@ -298,7 +298,7 @@ final class Keys {
                 return nil
             }
             if !FixMarks.shared.marks.isEmpty { FixMarks.shared.moved(scroll: false) }
-            Fields.end("click"); Rework.shared.close("click")
+            Fields.end("click")
             // a click: the caret may be in a new field or chat; read its screen context and warm the cache before typing
             cancel("click"); fieldGen += 1; context = nil
             lastRead = nil   // the caret may have moved: warmField reads the field again (round five)
@@ -309,13 +309,10 @@ final class Keys {
         let f = event.flags
         let mods = f.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift])
         let g = Ghost.shared
-        if Rework.shared.isOpen {                                                                           // ⌥Tab list on a selection
-            if Rework.shared.key(code, typed: typed, mods: mods) { return nil }
-        } else if code == 48, mods == .maskAlternate, Rework.shared.mayStart() || Entities.mayAttach() {
-            // the selection is read off the tap (Codex review 2026-11-01); with none, names in this message may attach their
-            // context (app/Entities.swift); with neither, the ⌥Tab goes on to the app
+        if code == 48, mods == .maskAlternate, Entities.mayAttach() {
+            // names in this message may attach their context (app/Entities.swift); otherwise the ⌥Tab goes on to the app.
+            // The rework list on a selection was cut (owner, 7 December 2026, Soft 2 step 17).
             DispatchQueue.main.async {
-                if Rework.shared.mayStart(), Rework.shared.start() { return }
                 if !Entities.optionTab() { Fields.arrows(48, 1, alt: true) }
             }
             return nil
@@ -439,7 +436,7 @@ final class Keys {
         if code == 51, mods.isEmpty, KeyHooks.tabUndo != nil, KeyHooks.tabBack() { return nil }                  // Backspace right after Tab
         if code == 51, mods.isEmpty, Autocorrect.last != nil, Autocorrect.takeBack() { cancel(); return nil }   // Backspace right after a fix
         if code == 51, mods.isEmpty, Typography.last != nil, Typography.takeBack() { cancel(); return nil }     // ... or a typography swap
-        if code == 51, mods.isEmpty, Rework.last != nil, Rework.takeBack() { cancel(); return nil }             // ... or after a rework
+        if code == 51, mods.isEmpty, TakeBack.last != nil, TakeBack.run() { cancel(); return nil }             // ... or after a rewrite
         if code == 51, mods.isEmpty, Entities.last != nil, Entities.takeBack() { cancel(); return nil }         // ... or an entity or context block
         // typing into the ghost: keep the rest of it
         if let u = typed.unicodeScalars.first, u.value >= 0x20, u.value != 0x7F { noteDraftInput(typed.count) }   // the user's letters (DraftCaptureRules)

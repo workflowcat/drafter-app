@@ -875,7 +875,7 @@ final class Talk {
     /// Spoken words over a selection (voice edit round, 17 November 2026: Wispr's command mode): a new version replaces
     /// it at once; an instruction ("make it shorter", "translate to English", "fix the names") rewrites it with the local
     /// model and the result waits in the strip as one line: Tab or ↵ puts it in, Esc drops it. ⌫ right after either
-    /// puts the selection back (Rework.takeBack). The original stays in the take history.
+    /// puts the selection back (TakeBack.run). The original stays in the take history.
     private func edit(_ original: String, with spoken: String) {
         if !VoiceEditRules.isInstruction(spoken) {
             replaceSelection(original, with: spoken)
@@ -901,13 +901,13 @@ final class Talk {
     }
 
     /// Paste over the selection, but only while it is still the same text; else the new text goes to the clipboard.
-    /// ⌫ right after takes it back (the same way as a rework, Rework.takeBack).
+    /// ⌫ right after takes it back (TakeBack.run).
     func replaceSelection(_ original: String, with new: String) {
         guard Focus.selection() == original, let el = Focus.focused() else {
             History.copy(new); Pill.shared.flash("Selection changed; revised text copied"); return
         }
         Focus.paste(new)
-        Rework.last = Rework.Done(el: el, old: original, new: new, revision: Keys.shared.inputRevision, at: Date())
+        TakeBack.last = TakeBack.Done(el: el, old: original, new: new, revision: Keys.shared.inputRevision, at: Date())
         Pill.shared.flash("Replaced · ⌫ puts it back")
         log("voice over a selection: \(original.count) -> \(new.count) characters in")
     }

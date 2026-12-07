@@ -24,7 +24,7 @@ Source: https://github.com/workflowcat/drafter-app
 Ghost text, dictation, call transcripts and training all run locally. Your text stays in `data/` in this folder, which
 is never in git.
 
-A few helpers can use a bigger model that you connect: rework of a selection (⌥⇥, or speaking over a selection), a
+A few helpers can use a bigger model that you connect: speaking over a selection, a
 rewrite offered after a typing pause, a tidy-up of a Clean or Polished voice take after it went in, the live outline
 and summary of a recording, and the kind of a new name (the name only). The command field and asking your notes use
 the connected model only when you run them. On a new install every switch is off and disabled. They turn on only
@@ -84,7 +84,6 @@ Then follow [Onboarding](docs/onboarding.md). In short:
 | ⇧⇥ | Takes the whole ghost |
 | Right Option | Voice, once on (menu bar: Voice on Right Option): hold to talk, or press to start and stop; ↵ puts the take in; Esc drops it |
 | ⇧ Right Option | A recording: a long note, or the call a call app is on |
-| ⌥⇥ on a selection | Rework list: Shorter, Fix, Clearer, Warmer and more (needs a connected model) |
 | Shift twice | The other keyboard layout for the last word |
 | ⌘K in the window | The command field |
 | ⇧⌘V | The clipboard picker: what you copied, typed and said; ↑ ↓ or ⇧⌘V again to choose, ↵ puts it at the caret |
@@ -102,8 +101,7 @@ Any other key drops the ghost and goes to the app as usual.
 - With "Learn from what I send" on (menu bar), Drafter keeps what you send in `data/typed.jsonl` for phrase memory and training.
 - Turn on voice in the menu bar pen (Voice on Right Option). Say something with Right Option: the words show in the
   strip, and ↵ puts them in at the caret.
-- ⇧⌘V opens the clipboard picker over any app. ⇥ there rewrites the row (plain, one line, a quote, or the rework
-  list). Settings turns copies older than 30 days off (`quickDays`). How many copies it keeps (`quickMax`, 1000) and
+- ⇧⌘V opens the clipboard picker over any app. ↵ inserts the row, ⌘C copies it. Settings turns copies older than 30 days off (`quickDays`). How many copies it keeps (`quickMax`, 1000) and
   which copies are never kept (`quickSecret`) are config-only keys in `data/settings.json`.
 - The look follows macOS: light or dark, your accent colour, the system font.
 - Shortcuts are snippets: type `;mail` and Tab inserts your address once you fill it in.

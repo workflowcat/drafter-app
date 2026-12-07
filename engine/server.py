@@ -1309,7 +1309,7 @@ def my_style(req):
 
 
 def local_rewrite(text, instr, notes="", layer=False):
-    """The selection rewritten by the local model (base, the user's-writing layer off): the offline way for /rework. `notes`:
+    """The selection rewritten by the local model (base, the user's-writing layer off): used by "Rewrite in my style" (/mystyle). `notes`:
     the user's writing instructions, one line when there are some."""
     prompt = ("Перепиши текст за вказівкою. Відповідай лише новим текстом, без пояснень і без лапок. Мова та сама, що в "
               "тексті, якщо вказівка не каже інакше. Rewrite the text as the instruction says; reply with the new text only.\n"
@@ -1324,24 +1324,6 @@ def local_rewrite(text, instr, notes="", layer=False):
     r = run(lambda cancelled: {"text": model.oneshot(ids, max_tokens=n, cancelled=stop, **({"layer": True} if layer else {})).strip().strip('"«»').strip()}, newest=False, timeout=40)
     gone.set()
     return (r or {}).get("text", "")
-
-
-def rework(req):
-    """⌥Tab on a selection (engine/rework.py): shorter, fix, clearer, warmer, formal, list, the other language, or the user's
-    own words. Claude when online, else the local model. Only when the user picks a command; setting `rework`.
-    From the Quick panel (`from: quick`, app/Quick.swift) with `rework` off: the local model only, nothing sent."""
-    st = settings_load()
-    if not cloud.allowed("rework", st) and (req.get("from") != "quick" or req.get("warm")): return {}
-    import rework as rework_mod
-    m = req.get("model") or st.get("claudeModel", "sonnet")
-    if req.get("warm"):
-        if claude_on("rework", st): rework_mod.warm(m)
-        return {"ok": True}
-    r = rework_mod.rework(str(req.get("text") or ""), str(req.get("cmd") or ""), str(req.get("custom") or ""),
-                          str(req.get("app") or "")[:40], model=m, online=claude_on("rework", st), local=local_rewrite, hint=who.hint(req, "rework") if claude_on("rework", st) else "",
-                          **({"notes": str(req["notes"])} if (req.get("notes") or "").strip() else {}))
-    if (DATA / "debug").exists(): print("rework:", r, flush=True)
-    return r
 
 
 def pause_rewrite(req):
@@ -1532,10 +1514,6 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/pause_rewrite": return self.send(pause_rewrite(req))
         if self.path == "/marks": return self.send(edit_marks(req))
         if self.path == "/mystyle": return self.send(my_style(req))
-        if self.path == "/rework": return self.send(rework(req))
-        if self.path == "/synonyms":
-            import synonyms
-            return self.send(synonyms.handle(req))
         if self.path == "/chip": return self.send(chip(req))
         if self.path == "/instant": return self.send(instant(req))
         if self.path == "/fields":   # smart snippet fields for the chat on screen (engine/whom.py Who.fields), local only

@@ -174,7 +174,6 @@ enum DevHooks {
             }
         }
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name(Home.bundleID + ".ghostshot"), object: nil, queue: .main) { _ in Ghost.shared.shot() }
-        DistributedNotificationCenter.default().addObserver(forName: Notification.Name(Home.bundleID + ".reworkshot"), object: nil, queue: .main) { _ in Rework.shared.shot() }
         // the call offer strip without a call (object: a call app's bundle id); Tab only logs
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name(Home.bundleID + ".offertest"), object: nil, queue: .main) { n in
             CallWatch.offer((n.object as? String) ?? "com.tinyspeck.slackmacgap", test: true)
@@ -271,7 +270,7 @@ enum DevHooks {
 /// ⟦drafter-test⟧ (2026-10-18: a test without it typed into an open note).
 /// \t = Tab, ↓ = down arrow, → = one word, ⎋ = Esc, ⌃ = Control+Return, ‖ = wait 1.5 s, ¶ = Return.
 /// Fix marks (with data/debug): ← left arrow, ◌ mouse over the last fixed word, ◉ click its chip, ⎙ picture into data/.
-/// Rework: ⇤ select to the line start, ⌥ ⌥Tab, Ⓟ picture of the rework list into data/rework-N.png.
+/// ⇤ select to the line start, ⌥ ⌥Tab (a marked name in AI apps attaches its context).
 enum TestTyper {
     static var shots = 0
     static var lastMark: [Double]?
@@ -303,9 +302,8 @@ enum TestTyper {
             case "⇟": key(125, .maskCommand)   // to the end of the text
             case "Ⓐ": key(0, .maskCommand)     // select all (to clear a test draft)
             case "⇤": key(123, [.maskCommand, .maskShift])   // select to the line start
-            case "⌥": key(48, .maskAlternate)                // ⌥Tab: the rework list on a selection
+            case "⌥": key(48, .maskAlternate)                // ⌥Tab: a marked name attaches its context
             case "Ⓔ": key(53, .maskShift)                    // ⇧Esc: no more call offers in that app
-            case "Ⓟ": DistributedNotificationCenter.default().postNotificationName(Notification.Name(Home.bundleID + ".reworkshot"), object: nil, userInfo: nil, deliverImmediately: true)
             case "⌫": key(51)
             case "Ⓦ": key(13, .maskCommand)    // close the test tab or window
             case "‖": Thread.sleep(forTimeInterval: 1.5)

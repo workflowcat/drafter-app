@@ -344,22 +344,13 @@ enum QuickRules {
     /// Soft 2 (7 December 2026, the owner): the first group is Copy (main, ⌘C) then Insert (ink, ↵); the word is
     /// "Insert", never "Paste" or "Put in". Rework (⇥), Pin (⌘P) and Remove (⌘⌫) left the panel with their keys.
     /// quick: the held chord (⌘ let go inserts, V next, ← → forms, a letter searches, esc).
-    static func buttons(_ r: PickerRow?, quick: Bool, rework: Bool = false, result: Bool = false) -> [[PickerButton]] {
+    static func buttons(_ r: PickerRow?, quick: Bool) -> [[PickerButton]] {
         if quick {
             var step = [PickerButton(id: "next", glyph: "chevron-down", key: "V", word: "Next copy")]
             if (r?.forms ?? 0) > 0 { step.append(PickerButton(id: "form", glyph: "arrows-left-right", key: "← →", word: "Written form")) }
             return [[PickerButton(id: "put", glyph: "corner-down-left", key: "⌘", word: "Let go to insert", ink: r != nil)], step,
                     [PickerButton(id: "search", glyph: "search", key: "A–Z", word: "Search everything"),
                      PickerButton(id: "close", glyph: "close", key: "esc", word: "Close")]]
-        }
-        if rework {   // no way in since Soft 2 (⇥ left the panel); kept until the rework code goes (build step 17)
-            let back = PickerButton(id: "back", glyph: "arrow-back-up", key: "⌫", word: "Back to the text")
-            let list = PickerButton(id: "list", glyph: "arrow-left", key: "esc", word: "Back to the list")
-            if result {
-                return [[PickerButton(id: "copy", glyph: "copy", key: "⌘C", word: "Copy the new text", primary: true),
-                         PickerButton(id: "put", glyph: "corner-down-left", key: "↵", word: "Insert the new text", ink: true)], [back, list]]
-            }
-            return [[PickerButton(id: "run", glyph: "sparkle", key: "↵", word: "Rewrite", primary: true)], [list]]
         }
         guard let r else { return [[PickerButton(id: "close", glyph: "close", key: "esc", word: "Close")]] }
         if r.image && !r.picture { return [] }   // only its size was kept: nothing to copy or insert

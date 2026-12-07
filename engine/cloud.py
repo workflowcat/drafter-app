@@ -11,7 +11,6 @@ off, they take the same local-model path as offline (`data/offline`, router.onli
 """
 
 OWNERS = {
-    "rework": ("rework",),                           # ⌥Tab on a selection
     "rewrite": ("rework",),                          # speak over a selection: the same selection, the same switch
     "command": (),                                   # ⌘K line, after the user picks
     "ask": (),                                       # the user asked their notes by voice
@@ -20,6 +19,8 @@ OWNERS = {
     "voice_claude": ("voiceClaude",),                # Claude cleans a Clean or Polished voice take after it went in (engine/voice_claude.py)
     "pause_rewrite": ("pauseRewrite",),              # a typing pause: the paragraph before the caret (engine/pause_rewrite.py)
 }
+# Removed 7 December 2026 (owner, Soft 2 step 17): rework, the ⌥Tab list on a selection. Its switch `rework` still
+# owns `rewrite`, so it stays in DEFAULTS.
 # Removed 2026-11-17 (Claude out of the live typing path): pause, early, proofread, sentence, facts, translate, reply.
 # Their keys (claudeTyping, claudePause, proofread, sentenceProof, facts, translate, nextMessage) may still sit in an
 # old settings file: nothing reads them.

@@ -22,7 +22,7 @@ Settings has a search field at the top: type a word ("model", "quick", "mode") t
 | Snippets (`;mail` to your address and so on) | The Shortcuts page (⌘J in the window) | Saved in `data/snippets.json`. |
 | Words Drafter should know (names, terms) | The Dictionary page (⇧⌘D, or the menu bar pen) | Helps both typing and dictation. |
 | Clipboard picker keys (⇧⌘V; ⌃⌥V off by default) | Settings, search "clipboard" | Keys are in one registry, `app/KeyMap.swift`; Help shows the live list. |
-| Cloud helpers: rework a selection, a rewrite after a pause, tidying a voice take, the outline and summary of a recording, the kind of a new name | Settings > Cloud > Connect a model, then each switch under Cloud | Off until you connect Claude Code, an Anthropic key or any OpenAI-compatible endpoint (a local server works too, with no key). Each switch then sends to the model you connected. [Privacy](privacy.md) lists what each switch sends. |
+| Cloud helpers: a rewrite after a pause, tidying a voice take, the outline and summary of a recording, the kind of a new name | Settings > Cloud > Connect a model, then each switch under Cloud | Off until you connect Claude Code, an Anthropic key or any OpenAI-compatible endpoint (a local server works too, with no key). Each switch then sends to the model you connected. [Privacy](privacy.md) lists what each switch sends. |
 | Look | macOS | Follows macOS light and dark, your accent colour and the system font. |
 
 A few keys have no row in Settings. They are config-only: quit Drafter, edit `data/settings.json`, open Drafter.

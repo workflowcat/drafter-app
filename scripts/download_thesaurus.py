@@ -1,4 +1,4 @@
-"""Download the two offline thesaurus files for ⌥Tab synonyms (engine/synonyms.py) into models/thesaurus/.
+"""Download the two offline thesaurus files into models/thesaurus/ (engine/names.py reads the Ukrainian headwords; ⌥Tab synonyms left with Rework, step 17).
 Never in git: models/ is ignored, and the files keep their own licences.
 
     .venv/bin/python scripts/download_thesaurus.py
@@ -7,7 +7,7 @@ From LibreOffice's official dictionaries repository (GitHub mirror of git.libreo
 commit and checked by SHA-256:
   th_en_US_v2.dat  18.6 MB  WordNet 2.1 thesaurus, Princeton WordNet licence (en/WordNet_license.txt)
   th_uk_UA.dat      1.0 MB  Ukrainian thesaurus 1.6.0, Andriy Rysin, GPL / LGPL / MPL (uk_UA/README_th_uk_UA.txt)
-A missing file only means no synonyms in that language. The two licence texts named above come along from the same
+A missing file only means fewer known words in that language. The two licence texts named above come along from the same
 commit into models/thesaurus/ (WordNet_license.txt, README_th_uk_UA.txt); they are not checked by SHA-256.
 """
 import hashlib, sys, urllib.request

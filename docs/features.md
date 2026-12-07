@@ -31,7 +31,6 @@ below, which are set in `data/settings.json`. "Cloud" marks a feature that needs
 | Wrong keyboard layout (ghbdsn → привіт) fixed, layout switched | Shift Shift by hand | on |
 | "→ word" offer for a word you never write | ⇥ | on |
 | Typography: dashes, quotes, ellipsis, arrows, symbols | | on |
-| Rework a selection: Shorter, Fix, Clearer, Warmer, Formal, List, Translate, your own | ⌥⇥ | off, cloud |
 | Rewrite after a pause: the paragraph before the caret, as a chip | ⇥ on the chip | off, cloud |
 
 Your word wins. When Drafter fixes a word and you want your own, press ⌫ right after the fix, click the chip over the

@@ -78,7 +78,7 @@ struct Settings: Codable {
     /// marks where the text could improve (engine/marks.py), Tab applies, Esc dismisses; ⌥⇧Tab the user's-style rewrite by the
     /// local model. Local only.
     var editMarks = true
-    var rework = false         // ⌥Tab on a selection: shorter, fix, clearer, warmer, formal, list, translate or the user's own words (app/Rework.swift)
+    var rework = false         // ⌥Tab on a selection: shorter, fix, clearer, warmer, formal, list, translate or the user's own words; unread since Rework was cut (step 17), kept so the stored value stays
     var fixWord = true         // the word being typed is no word the user writes but one is a letter or a layout away: "→ word" at the caret, Tab swaps it (app/Fixer.swift)
     var typoHold: Bool { true }  /* fixed, SettingsPlan.fixed */        // no grey text while the word just typed is a suspected typo, until it is fixed or the user types past the next word (TypoHold, 15 November 2026)
     // parity round (15 November 2026, app/ParityRules.swift)

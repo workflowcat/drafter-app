@@ -18,7 +18,7 @@ from server_src import lift
 # A new one fails test_every_claude_call_site_is_known until it is added here with the feature that owns it.
 SITES = {
     ("claude_type", "Worker"): "starts the process; reached only through the _worker functions below",
-    ("rework", "_worker"): "server: rework",
+    ("rework", "_worker"): "server: pause_rewrite (the ⌥Tab rework list was cut, step 17)",
     ("worker_pool", "get_or_create"): "shared creation under each feature's _worker lock",
     ("server", "outline"): "call_notes",
     ("server", "voice_claude"): "voice_claude (Claude cleans a voice take after it went in)",
@@ -56,10 +56,11 @@ class Gate(unittest.TestCase):
     def test_owners(self):
         live = {"rework": True, "callNotes": False, "connect": {"provider": "cli"}}
         self.assertFalse(any(cloud.allowed(f, {**live, "connect": {}}) for f in cloud.OWNERS))   # nothing connected: all local
-        self.assertTrue(cloud.allowed("rework", live))
-        self.assertFalse(cloud.allowed("rework", {"connect": {"provider": "cli"}}))   # the app's defaults: off since 2026-11-14
+        self.assertTrue(cloud.allowed("rewrite", live))
+        self.assertFalse(cloud.allowed("rewrite", {"connect": {"provider": "cli"}}))   # the app's defaults: off since 2026-11-14
         self.assertFalse(cloud.allowed("nothing-like-this", {}))
-        self.assertFalse(cloud.allowed("rework", {"rework": "no", "connect": {"provider": "cli"}}))   # only a real true
+        self.assertFalse(cloud.allowed("rework", live))   # cut 7 December 2026 (step 17): no feature, never allowed
+        self.assertFalse(cloud.allowed("rewrite", {"rework": "no", "connect": {"provider": "cli"}}))   # only a real true
         # removed 2026-11-17 (Claude out of the typing path): old keys in an old file open nothing
         old = {"claudeTyping": True, "claudePause": True, "proofread": True, "nextMessage": True, "facts": True,
                "translate": True, "sentenceProof": True, "connect": {"provider": "cli"}}
@@ -140,7 +141,7 @@ class Gate(unittest.TestCase):
 
 class Server(unittest.TestCase):
     """The gated server functions, run from source with stand-ins and the user's live-like settings."""
-    NAMES = ("claude_on", "rewrite", "outline", "rework")
+    NAMES = ("claude_on", "rewrite", "outline")
 
     def setUp(self):
         self.settings = {}
@@ -158,32 +159,10 @@ class Server(unittest.TestCase):
     def tearDown(self):
         sys.modules.pop("rework", None)
 
-    def test_keyboard_and_person_hint_only_with_the_switch_on(self):
-        # engine/whom.py: the keyboard line never leaves with the switch off
-        req = {"text": "made-up text for a check", "cmd": "shorter", "kb": "uk"}
-        self.settings = {"rework": False}
-        self.ns["rework"](dict(req))
-        self.ns["who"].hint.assert_not_called()
-        self.settings = {"rework": True}
-        self.ns["rework"](dict(req))
-        self.assertEqual(self.rework_mod.rework.call_args.kwargs["hint"], "Keyboard now: Ukrainian.\n")
-
     def test_rewrite_and_rework_off(self):
         self.settings = {"rework": False}
         self.assertEqual(self.ns["rewrite"]({"text": "made-up text", "instruction": "shorter"})["by"], "local")
-        self.assertEqual(self.ns["rework"]({"text": "made-up text", "cmd": "shorter", "warm": True}), {})
-        self.cw.ask.assert_not_called(); self.rework_mod.warm.assert_not_called()
-
-    def test_quick_panel_with_rework_off_stays_local(self):
-        # the Quick panel (app/Quick.swift) may still rewrite with rework off, on the local model only
-        self.settings = {"rework": False}
-        self.ns["rework"]({"text": "made-up text", "cmd": "shorter", "from": "quick"})
-        self.rework_mod.rework.assert_called_once()
-        self.assertIs(self.rework_mod.rework.call_args.kwargs["online"], False)
-        self.assertEqual(self.rework_mod.rework.call_args.kwargs["hint"], "")   # no keyboard or person hint offline
-        self.ns["who"].hint.assert_not_called()
-        self.assertEqual(self.ns["rework"]({"text": "made-up text", "cmd": "shorter", "from": "quick", "warm": True}), {})
-        self.rework_mod.warm.assert_not_called(); self.cw.ask.assert_not_called()
+        self.cw.ask.assert_not_called()
 
     def test_rewrite_stays_local_even_with_rework_on(self):
         # voice edit round (17 November 2026): speaking over a selection runs on the local model only

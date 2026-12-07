@@ -3,15 +3,12 @@
 // `quickKey`; ⌃⌥Space and ⌘Space are reserved) opens a small panel on the caret's screen, centred in the upper third,
 // over any app. It lists what the user copied, typed (TypedList: one row per message) and said (voice takes), newest first,
 // pins on top. The panel never becomes key: the app the user is in stays in front with its caret, and the event tap hands
-// the panel its keys while it is open (Keys.handle calls `tap`), as the ⌥Tab rework list does.
+// the panel its keys while it is open (Keys.handle calls `tap`).
 //
 // Keys: type to narrow (ranked by match, freshness and what the user put in before: QuickRules.score, data/quick-stats.json)
 // · ↑ ↓ · ⏎ put it at the user's caret and close · ⌘⏎ put it and stay · ⌘C copy · esc close · ⌘1 all ⌘2 copied ⌘3 typed
-// ⌘4 voice · ⌘P pin / unpin · ⌘⌫ remove from history (⌘Z brings it back while the line says so) · ⇥ rewrite: three
-// instant ones on this Mac (plain text, one line, as a quote) and the rework list (engine /rework: Claude only when the user
-// picks one and `rework` is on, else the local model). The result shows below; ⏎ puts it, ⌫ goes back to the user's text.
-// One tape (look round "Tape", 14 November): the chosen row unfolds in place to its text and its keys; rewrite unfolds
-// under it. Drawing in QuickView below and app/TapeDraw.swift.
+// ⌘4 voice. Rework (⇥), Pin (⌘P) and Remove (⌘⌫) left the panel with Soft 2 and their code with step 17 (owner,
+// 7 December 2026). One tape (look round "Tape", 14 November): the chosen row unfolds in place to its text and its keys. Drawing in QuickView below and app/TapeDraw.swift.
 // ⌘⇧V held opens the same picker in its quick form (the extension "the quick form" below): the newest copies, hold
 // and tap, let go to put; a letter turns it into the full form (picker round, 15 November 2026: one window for both,
 // drawn in app/QuickView.swift).
@@ -24,11 +21,9 @@ import Carbon
 
 final class Quick {
     static let shared = Quick()
-    enum Mode { case list, rework }
+    enum Mode { case list }   // the rework mode left with Rework (owner, 7 December 2026, step 17)
     /// full: ⌃⌥V, search, list and actions; quick: ⌘⇧V held, the newest copies and the held-chord step-through.
     enum Look { case full, quick }
-    enum Run { case menu, working, result, failed }
-    struct Cmd { let id: String; let name: String; var hint: String; let cloud: Bool }
 
     /// The full panel fitted to the screen it opens on (QuickRules.panelFit): its width, list column and rows. The rows
     /// are also the page step of page up and page down.
@@ -57,12 +52,6 @@ final class Quick {
     var sel = 0, top = 0
     var mode = Mode.list
     var notice = ""
-    // rewrite
-    var cmds: [Cmd] = []
-    var rsel = 0
-    var custom = ""
-    var run = Run.menu
-    var result = "", resultName = "", resultBy = "", ms = 0
     var seq = 0
     var origin: NSRunningApplication?
     var now = Date().timeIntervalSince1970
@@ -261,11 +250,11 @@ final class Quick {
         if IsSecureEventInputEnabled() { Pill.shared.flash("Quick panel is off while secure input is on"); return }
         let t0 = Date()
         origin = PutBack.remember()
-        query = typed; kind = nil; sel = 0; top = 0; mode = .list; notice = ""; custom = ""; run = .menu; seq += 1; formsFor = nil
+        query = typed; kind = nil; sel = 0; top = 0; mode = .list; notice = ""; seq += 1; formsFor = nil
         now = Date().timeIntervalSince1970
         refilter()
         if let c = choose, let i = shown.firstIndex(where: { items[$0].same(c) }) { sel = i }
-        Ghost.shared.hide(); Rework.shared.close("quick")
+        Ghost.shared.hide()
         place(near: near)
         view.needsDisplay = true
         Panel.appear(panel)
@@ -456,7 +445,6 @@ final class Quick {
         if mods.contains(.maskControl) || (cmd && !QuickRules.panelCommandCodes.contains(code)) {
             DispatchQueue.main.async { self.close("shortcut") }; return false
         }
-        if mode == .rework { reworkKey(code, ch, cmd: cmd, plain: plain); scroll(); view.needsDisplay = true; return true }
         // Soft 2 (owner, 7 December 2026): Rework ⇥, Pin ⌘P, Remove ⌘⌫ and its ⌘Z left this panel; the keys are taken and do nothing
         if QuickRules.cutKey(code: code, cmd: cmd, alt: mods.contains(.maskAlternate), ctrl: mods.contains(.maskControl), shift: mods.contains(.maskShift)) {
             return true
@@ -689,81 +677,6 @@ final class Quick {
         if stamps != ["preview"] { savePins() }
         rebuild()
     }
-
-    // MARK: rewrite
-
-    static let localCmds = [Cmd(id: "plain", name: "Plain text", hint: "no formatting, links without tracking", cloud: false),
-                            Cmd(id: "oneline", name: "One line", hint: "the lines joined", cloud: false),
-                            Cmd(id: "quote", name: "As a quote", hint: "> before each line", cloud: false)]
-
-    private(set) var source: QuickItem?
-
-    func openRework(_ it: QuickItem) {
-        guard !it.image else { notice = "Only the size of an image is kept"; return }
-        let cloud = Drafter.shared.settings.rework
-        source = it
-        cmds = Self.localCmds + Rework.shared.cmds.map { Cmd(id: $0.id, name: $0.name, hint: $0.hint, cloud: cloud) }
-        if let i = cmds.firstIndex(where: { $0.id == "translate" }) {
-            cmds[i].hint = Rework.lang(it.text, share: 0.6) == "uk" ? "→ English" : "→ Українська"
-        }
-        mode = .rework; rsel = 0; custom = ""; run = .menu; result = ""
-        if cloud { Engine.shared.post("/rework", ["warm": true, "from": "quick"]) }
-    }
-
-    /// Too long for the rework list (engine/rework.py MAX_CHARS): only the instant ones.
-    func usable(_ c: Cmd) -> Bool { QuickRules.local(c.id, "") != nil || (source?.text.count ?? 0) <= 3000 }
-
-    private func reworkKey(_ code: Int64, _ ch: String, cmd: Bool, plain: Bool) {
-        // 1-9, 0: that verb at once (while the user's own words are empty)
-        if !cmd, custom.isEmpty, run != .working, ch.count == 1, let d = Int(ch), d < cmds.count + 1 || d == 0 {
-            let i = d == 0 ? 9 : d - 1
-            if i < cmds.count, usable(cmds[i]) { rsel = i; start(cmds[i].id) }
-            return
-        }
-        switch code {
-        case 53: mode = .list; seq += 1
-        case 126, 123: rsel = max(0, rsel - 1)
-        case 125, 124: rsel = min(cmds.count - 1, rsel + 1)
-        case 115, 119, 116, 121: break
-        case 36, 76, 48:
-            if run == .result, code != 48, let it = source { let text = result, keep = cmd; DispatchQueue.main.async { self.put(it, text, keep: keep) } }
-            else if run != .result, !custom.trimmingCharacters(in: .whitespaces).isEmpty { start("custom") }
-            else if run != .result, rsel < cmds.count, usable(cmds[rsel]) { start(cmds[rsel].id) }
-        case 51:
-            if run != .menu { run = .menu; result = ""; seq += 1 }
-            else if !custom.isEmpty { custom.removeLast() }
-        case 8 where cmd: if run == .result, let it = source { copy(it, result) }
-        default:
-            if !cmd, run != .working, let c = ch.unicodeScalars.first, !CharacterSet.controlCharacters.contains(c), custom.count < 200 {
-                custom += ch; if run == .result || run == .failed { run = .menu; result = "" }
-            }
-        }
-    }
-
-    private func start(_ id: String) {
-        guard let it = source else { return }
-        let name = id == "custom" ? "Your words" : cmds.first { $0.id == id }?.name ?? id
-        resultName = name; seq += 1
-        if let out = QuickRules.local(id, it.text) {
-            result = out; resultBy = "this Mac"; ms = 0; run = out == it.text ? .failed : .result
-            log("quick: rewrite \(id) local, \(it.text.count) → \(out.count) chars")
-            return
-        }
-        run = .working
-        let mine = seq, t0 = Date()
-        // the text leaves the Mac only here, after the user picked; engine: Claude through claude_on("rework"), else local
-        // writing instructions: the global one (a clipboard row knows the app's name, not its bundle id)
-        let notes = WritingNotes.forApp("", global: Drafter.shared.settings.writingNote, perApp: [:])
-        Engine.shared.post("/rework", ["text": it.text, "cmd": id, "custom": id == "custom" ? custom : "", "app": it.app, "from": "quick", "notes": notes, "kb": KeyLayout.language], timeout: 45) { j in
-            guard mine == self.seq, self.isOpen, self.mode == .rework else { return }
-            let out = (j?["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            self.ms = Int(Date().timeIntervalSince(t0) * 1000)
-            self.resultBy = (j?["by"] as? String).map { $0 == "local" ? "this Mac" : $0 } ?? ""
-            if out.isEmpty { self.run = .failed } else { self.result = out; self.run = .result }
-            log("quick: rewrite \(id) \(self.ms)ms by \(j?["by"] as? String ?? "-") " + (out.isEmpty ? "none" : "\(it.text.count) → \(out.count) chars"))
-            self.view.needsDisplay = true
-        }
-    }
 }
 
 // MARK: the quick form (picker round, 15 November 2026)
@@ -786,10 +699,10 @@ extension Quick {
         guard !QuickRules.quickRows(items, count: Self.quickCount).isEmpty else { keys.cancelSwitch(); Pill.shared.flash("Nothing copied yet"); return }
         origin = PutBack.remember()
         look = .quick; held = false
-        query = ""; kind = nil; sel = 0; top = 0; mode = .list; notice = ""; custom = ""; run = .menu; seq += 1; formsFor = nil
+        query = ""; kind = nil; sel = 0; top = 0; mode = .list; notice = ""; seq += 1; formsFor = nil
         now = Date().timeIntervalSince1970
         refilter()
-        Ghost.shared.hide(); Rework.shared.close("quick")
+        Ghost.shared.hide()
         placeQuick()
         view.needsDisplay = true
         panel.orderFrontRegardless()
@@ -986,7 +899,7 @@ extension Quick {
             guard let rep = UIShots.bitmap(view), let d = rep.representation(using: .png, properties: [:]) else { throw NSError(domain: "Quick", code: 1) }
             try d.write(to: URL(fileURLWithPath: folder + "/quick-\(name)\(dark).png"))
         }
-        func reset() { look = .full; query = ""; kind = nil; sel = 0; top = 0; mode = .list; notice = ""; custom = ""; run = .menu; formIx = 0; formsFor = nil }
+        func reset() { look = .full; query = ""; kind = nil; sel = 0; top = 0; mode = .list; notice = ""; formIx = 0; formsFor = nil }
         let rows = Self.sampleRows(1000, now: now)
         load(rows, pins: [QuickPin(kind: .copied, text: "Room 4.12, second floor, the door on the left", app: "Mail", at: now - 50 * 60)])
         isOpen = true

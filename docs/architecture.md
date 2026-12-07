@@ -25,8 +25,7 @@ The app starts both Python processes and restarts them when they stop. They exit
   `textIdleMin` minutes without typing (30; 0 = never; a Settings switch) and loads again when a text field gets
   focus. The voice reader is dropped after `voiceIdleMin` minutes without a take (30; config-only, in
   `data/settings.json`).
-- The clipboard picker (`app/Quick.swift`, ranking rules in `app/QuickRules.swift`) lives in the app. They read the clipboard, typed and voice histories from `data/` and never call the engine except for a
-  rework.
+- The clipboard picker (`app/Quick.swift`, ranking rules in `app/QuickRules.swift`) lives in the app. They read the clipboard, typed and voice histories from `data/` and never call the engine.
 - Each Python process runs a memory guard (`engine/guard.py`). It stops the process above a cap: 3.6 GB for the
   text engine (`DRAFTER_CAP_GB`) and 2.8 GB for the voice process (`DRAFTER_VOICE_CAP_GB`).
 

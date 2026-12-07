@@ -13,7 +13,7 @@ Usage: scripts/setup.sh [--models] [--voice] [--app] [--lean]
   The usual first run:  scripts/setup.sh --models --app     (add --voice for dictation and calls)
 
   (no flag)  check this Mac, make the Python environment, write data/drafter.local.json from the example
-  --models   download the text model for typing (about 1 GB), the thesaurus for synonyms (about 20 MB) and the
+  --models   download the text model for typing (about 1 GB), the thesaurus word lists (about 20 MB) and the
              speaker model that tells voices apart in a call (about 40 MB)
   --voice    also download the two voice readers for dictation and calls (about 4.1 GB; implies --models)
   --app      build ~/Applications/Drafter.app (needs Apple Command Line Tools)
@@ -77,8 +77,8 @@ fi
 if (( models )); then
   if (( voice )); then "$venv/bin/python" scripts/download_models.py --voice
   else "$venv/bin/python" scripts/download_models.py; fi
-  # offline synonyms for ⌥Tab (about 20 MB, LibreOffice thesaurus files; their licences in the script)
-  "$venv/bin/python" scripts/download_thesaurus.py || echo 'Thesaurus download failed: ⌥Tab shows no synonyms until it is rerun.'
+  # offline thesaurus word lists, for telling Ukrainian words from names (about 20 MB, LibreOffice thesaurus files; their licences in the script)
+  "$venv/bin/python" scripts/download_thesaurus.py || echo 'Thesaurus download failed: Ukrainian words are told from names less well until it is rerun.'
   # who said what in a call (engine/speakers.py, about 40 MB)
   "$venv/bin/python" scripts/download_speakers.py || echo 'Speaker model download failed: call lines keep Me / Them until it is rerun.'
 fi

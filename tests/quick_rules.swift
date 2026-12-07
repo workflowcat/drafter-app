@@ -316,8 +316,6 @@ struct QuickRuleChecks {
         check(ids(QuickRules.buttons(formed, quick: true))[1] == ["next", "form"], "quick with forms: ← → too")
         check(QuickRules.buttons(text, quick: true)[0][0].key == "⌘" && QuickRules.buttons(nil, quick: true)[0][0].primary == false, "quick: ⌘ under the insert")
         check(QuickRules.buttons(text, quick: true)[0][0].word == "Let go to insert", "quick: let go to insert")
-        check(ids(QuickRules.buttons(text, quick: false, rework: true)) == [["run"], ["list"]], "rewrite menu")
-        check(ids(QuickRules.buttons(text, quick: false, rework: true, result: true)) == [["copy", "put"], ["back", "list"]], "rewrite result (no way in since Soft 2)")
         // Soft 2: the keys that left the panel are taken and do nothing; nothing else is
         check(QuickRules.cutKey(code: 48, cmd: false, alt: false, ctrl: false, shift: false), "⇥ is cut")
         check(QuickRules.cutKey(code: 35, cmd: true, alt: false, ctrl: false, shift: false), "⌘P is cut")

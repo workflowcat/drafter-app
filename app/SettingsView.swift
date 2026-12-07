@@ -211,7 +211,6 @@ struct SettingsView: View {
         anyMatch([
             "Connect a model cloud Claude Anthropic OpenAI",
             "The connected model tidies a voice take after it goes in: names, the chat on screen cloud",
-            "⌥Tab reworks the selected text cloud Claude",
             "The connected model offers a rewrite when I pause cloud",
             "The connected model writes the call outline and summary cloud",
             "The connected model names the kind of a new name (the name only) cloud"
@@ -412,7 +411,6 @@ struct SettingsView: View {
             // after a Clean or Polished take went in (engine/voice_claude.py); its spend counts under the same cap
             row("The connected model tidies a voice take after it goes in: names, the chat on screen", s.voiceClaude, sends: true,
                 value: s.voiceClaude ? String(format: "up to $%.2f a day", s.backOfficeCap) : nil) { $0.voiceClaude = $1 }
-            row("⌥Tab reworks the selected text", s.rework, sends: true, stat: LogStats.rework, typing: true) { $0.rework = $1 }
             // a typing pause: Claude offers a rewrite of the paragraph as a chip (app/PauseRewrite.swift); same daily cap
             row("The connected model offers a rewrite when I pause", s.pauseRewrite, sends: true, typing: true,
                 value: s.pauseRewrite ? String(format: "up to $%.2f a day", s.backOfficeCap) : nil) { $0.pauseRewrite = $1 }
