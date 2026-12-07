@@ -451,15 +451,16 @@ enum GhostRules {
         return Place(x: x, y: y, above: up, tailX: tail, fits: fits)
     }
 
-    /// The click area of the "yours" tip over a changed word: never larger than main's chip was (its frame at the word's
-    /// start - 34, 3 pt over the word, 34 + the word + 12 wide, `mainH` tall, plus 2 pt), and only the pill's solid inner
-    /// part (its round ends' corners are clear). nil: nothing to click.
-    static func yoursHit(word: CGRect, pill: CGRect, mainTextWidth: Double, mainH: Double = 30) -> CGRect? {
-        let main = CGRect(x: Double(word.minX) - 34, y: Double(word.maxY) + 3, width: 34 + mainTextWidth + 12, height: mainH).insetBy(dx: -2, dy: -2)
-        let r = Double(pill.height) / 2, k = r * (1 - 0.5.squareRoot())   // a rect inside the capsule: in by r(1 - 1/sqrt 2)
-        let inner = pill.insetBy(dx: k, dy: k)
-        let hit = inner.intersection(main)
-        return hit.isNull || hit.width < 4 || hit.height < 4 ? nil : hit
+    /// A click on the "yours" tip over a changed word (FixMarks): what looks clickable is clickable, the solid pill
+    /// 2 pt in from its edge with the round ends' corners left out (flipped under the word or not), and only when the
+    /// tip came up for the mouse resting on the word. A tip the caret brought up takes no clicks (⇥ puts the word back).
+    static func yoursHit(_ p: CGPoint, pill: CGRect, byMouse: Bool) -> Bool {
+        guard byMouse else { return false }
+        let r = pill.insetBy(dx: 2, dy: 2)
+        guard r.width > 0, r.height > 0, r.contains(p) else { return false }
+        let rad = min(r.height, r.width) / 2
+        let cx = min(max(p.x, r.minX + rad), r.maxX - rad)   // the nearest point on the capsule's middle line
+        return hypot(p.x - cx, p.y - r.midY) <= rad
     }
 
     /// Where the glow sits on the words just taken: the piece without the spaces around it, padded 3 pt as the

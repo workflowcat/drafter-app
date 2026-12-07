@@ -201,14 +201,20 @@ struct GhostRulesChecks {
                            screen: CGRect(x: 0, y: 0, width: 150, height: 50))
         check(!tiny.fits, "no room on either side: does not fit (a fix is then drawn at the caret, not in a tip)")
         // the yours tip's click area: inside main's, inside the pill's solid part
-        let word = CGRect(x: 300, y: 400, width: 40, height: 20)
+        // the yours tip: the solid pill 2 pt in, round ends' corners out, only when the mouse brought it up
         let pillR = CGRect(x: 292, y: 427, width: 127, height: 36)
-        if let hit = R.yoursHit(word: word, pill: pillR, mainTextWidth: 24) {
-            let main = CGRect(x: 266, y: 423, width: 70, height: 30).insetBy(dx: -2, dy: -2)
-            check(main.contains(hit) && hit.width * hit.height <= main.width * main.height, "no larger than main's chip")
-            check(pillR.insetBy(dx: 5, dy: 5).contains(hit), "the round ends' clear corners do not click")
-        } else { check(false, "a yours tip over the word can be clicked") }
-        check(R.yoursHit(word: word, pill: CGRect(x: 292, y: 340, width: 127, height: 36), mainTextWidth: 24) == nil, "flipped under the word: no click (⇥ still)")
+        check(R.yoursHit(CGPoint(x: 355, y: 445), pill: pillR, byMouse: true), "the pill's middle clicks")
+        check(R.yoursHit(CGPoint(x: 300, y: 445), pill: pillR, byMouse: true), "its round left end clicks")
+        check(R.yoursHit(CGPoint(x: 410, y: 445), pill: pillR, byMouse: true), "its round right end clicks")
+        check(R.yoursHit(CGPoint(x: 330, y: 460.5), pill: pillR, byMouse: true), "its top edge (in 2 pt) clicks")
+        check(!R.yoursHit(CGPoint(x: 330, y: 462.5), pill: pillR, byMouse: true), "the last 2 pt of the edge do not")
+        check(!R.yoursHit(CGPoint(x: 295, y: 430), pill: pillR, byMouse: true), "a clear corner does not click")
+        check(!R.yoursHit(CGPoint(x: 416, y: 460), pill: pillR, byMouse: true), "nor the other one")
+        check(!R.yoursHit(CGPoint(x: 355, y: 420), pill: pillR, byMouse: true), "the tail and the word under it do not")
+        let under = CGRect(x: 292, y: 340, width: 127, height: 36)
+        check(R.yoursHit(CGPoint(x: 355, y: 358), pill: under, byMouse: true), "flipped under the word: the pill still clicks")
+        check(!R.yoursHit(CGPoint(x: 355, y: 445), pill: pillR, byMouse: false), "brought up by the caret: no click (⇥ does it)")
+        check(!R.yoursHit(CGPoint(x: 355, y: 445), pill: CGRect(x: 0, y: 0, width: 3, height: 3), byMouse: true), "a pill too small: no click")
         // the glow: the piece without its space, padded
         let m: (String) -> Double = { Double($0.count) * 8 }
         let s = R.glowSpan(piece: "today, ", width: m)

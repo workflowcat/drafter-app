@@ -5,7 +5,8 @@
 // second time: app/TakeBackRules.swift). Backspace right after a fix still works too.
 // Native fields: the word is a UTF-16 range of the value. Chromium and Electron (Beeper, Claude, Chrome): text markers.
 // Soft 2 (step 8, S2Caret): the line is round grey dots (`.s2c-fixed`), the chip is the caret tip "yours: word" with
-// its tail down to the word, and ⇥'s key cap only while the caret is in the word (where ⇥ puts it back).
+// its tail down to the word, and ⇥'s key cap only while the caret is in the word (where ⇥ puts it back). A click
+// takes the solid pill only when the mouse brought the tip up; brought up by the caret it takes no clicks.
 import AppKit
 import ApplicationServices
 import Carbon
@@ -33,9 +34,9 @@ final class FixMarks {
     private(set) var marks: [Mark] = []
     private let chipPanel = FixMarks.overlay()
     private let chipTip = CaretTip()
-    /// The tip's pill on screen (cocoa): where the resting mouse keeps it up. `chipHit`: what a click counts as the
-    /// chip, never more than main's chip took and only the pill's solid part (GhostRules.yoursHit); nil: no click.
-    private var chipPill = NSRect.zero, chipHit: NSRect?
+    /// The tip's pill on screen (cocoa): where the resting mouse keeps it up, and what a click takes (GhostRules.yoursHit:
+    /// the solid pill, only when the mouse brought it up).
+    private var chipPill = NSRect.zero
     private var shown: Mark?, byCaret = false, leftAt: Date?, hover: (mark: Mark, since: Date)?
     private var timer: Timer?, tick = 0, refreshSeq = 0
 
@@ -185,7 +186,7 @@ final class FixMarks {
     }
 
     private func draw(_ m: Mark) {
-        guard let r = m.rect, r.width > 2 else { m.panel.orderOut(nil); return }
+        guard let r = m.rect, r.width > 2, !IsSecureEventInputEnabled() else { m.panel.orderOut(nil); return }
         let c = Ghost.shared.cocoa(r)
         let look = NSAppearance.host(dark: Ghost.shared.hostDark(for: m.el))
         if m.line.appearance != look { m.line.appearance = look; m.line.needsDisplay = true }
@@ -253,7 +254,7 @@ final class FixMarks {
     }
 
     private func layoutChip(_ m: Mark) {
-        guard let r = m.rect else { hideChip(); return }
+        guard let r = m.rect, !IsSecureEventInputEnabled() else { hideChip(); return }
         let look = NSAppearance.host(dark: Ghost.shared.hostDark(for: m.el))
         if chipTip.appearance != look { chipTip.appearance = look; chipTip.needsDisplay = true }
         chipPanel.setFrame(chipFrame(m.old, over: r), display: true)
@@ -269,12 +270,10 @@ final class FixMarks {
         chipTip.tip = .yours(old, key: byCaret)
         let s = CaretTip.size(chipTip.tip), pill = CaretTip.pillSize(chipTip.tip)
         // over the word, its tail 12 pt into it; under the word on the top line; inside the screen's sides
-        let scr = Ghost.shared.screenRects(at: CGPoint(x: c.minX, y: c.midY))?.visible ?? CGRect(x: -1e6, y: -1e6, width: 2e6, height: 2e6)
+        let scr = Ghost.shared.visibleFrame(at: CGPoint(x: c.minX, y: c.midY)) ?? CGRect(x: -1e6, y: -1e6, width: 2e6, height: 2e6)
         let pl = GhostRules.place(anchor: Double(c.minX) + 12, line: c, pill: pill, left: 20, above: true, gapBelow: 12, screen: scr)
         chipTip.tailUp = !pl.above; chipTip.tailX = CGFloat(pl.tailX)
         chipPill = NSRect(x: CGFloat(pl.x), y: CGFloat(pl.y), width: pill.width, height: pill.height)
-        let mainW = ceil((old as NSString).size(withAttributes: [.font: Native.text(13)]).width) + 4   // main's label: the text and its cell's 4 pt
-        chipHit = GhostRules.yoursHit(word: c, pill: chipPill, mainTextWidth: Double(mainW))
         return NSRect(x: chipPill.minX - CaretTip.roomSide, y: chipPill.minY - CaretTip.roomBottom, width: s.width, height: s.height)
     }
 
@@ -292,7 +291,7 @@ final class FixMarks {
     func hitChip(_ p: CGPoint) -> Bool {
         guard shown != nil, chipPanel.isVisible else { return false }
         let h = NSScreen.screens.first?.frame.height ?? 0
-        return chipHit?.contains(NSPoint(x: p.x, y: h - p.y)) ?? false
+        return GhostRules.yoursHit(NSPoint(x: p.x, y: h - p.y), pill: chipPill, byMouse: !byCaret)
     }
 
     // MARK: putting the user's word back
@@ -426,7 +425,7 @@ final class FixMarks {
         let h = NSScreen.screens.first?.frame.height ?? 0
         func ax(_ r: NSRect) -> [CGFloat] { [r.minX, h - r.maxY, r.width, r.height] }
         let j: [String: Any] = ["marks": marks.compactMap { $0.rect.map { [$0.minX, $0.minY, $0.width, $0.height] } },
-                                "chip": chipPanel.isVisible ? (chipHit.map { ax($0) } ?? NSNull()) : NSNull(), "byCaret": byCaret]
+                                "chip": chipPanel.isVisible && !byCaret ? ax(chipPill.insetBy(dx: 2, dy: 2)) : NSNull(), "byCaret": byCaret]
         if let d = try? JSONSerialization.data(withJSONObject: j) { try? d.write(to: Home.data.appendingPathComponent("fixmarks.json")) }
     }
 
