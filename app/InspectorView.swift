@@ -1,6 +1,8 @@
 // Live Screen Context & Status Inspector: shows why Drafter is active or quiet, which app/window/field is targeted,
 // whether context came from Accessibility or Screen OCR, a masked-by-default in-memory context preview, and the warm
 // screen cache. Screen text stays in memory only (never logged or saved). Pure rules: app/InspectorRules.swift.
+// Soft 2 (step 15): colours, panes, the section heads, the Show pill on the selection; every control keeps main's size
+// and place (tests/window_controls_vs_main.sh).
 import AppKit
 import SwiftUI
 
@@ -54,15 +56,15 @@ struct InspectorView: View {
             HStack(spacing: 8) {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(m.preview ? UIInk.faint : UIInk.mint)
+                        .fill(m.preview ? S2Ink.disc : S2Ink.ok)
                         .frame(width: 6, height: 6)
                     Text(m.preview ? "Preview" : "Live · 1s")
                         .font(NativeFont.mono(11))
-                        .foregroundStyle(UIInk.faint)
+                        .foregroundStyle(S2Ink.disc)
                 }
                 .padding(.horizontal, 8).frame(height: 26)
-                .background(Capsule().fill(UIInk.well))
-                PagePillButton(title: "Refresh", glyph: "refresh") { refresh() }
+                .background(Capsule().fill(S2Ink.well))
+                S2PagePill(title: "Refresh", glyph: "refresh") { refresh() }
                     .help("Refresh live snapshot now")
             }
         }
@@ -76,14 +78,14 @@ struct InspectorView: View {
             switch s.tone {
             case .ok: return Color(nsColor: Native.ok)
             case .warn: return Color(nsColor: Native.warn)
-            case .muted: return UIInk.faint
+            case .muted: return S2Ink.disc
             }
         }()
         let tintBg: Color = {
             switch s.tone {
             case .ok: return Color(nsColor: Native.okBg)
             case .warn: return Color(nsColor: Native.warnBg)
-            case .muted: return UIInk.well
+            case .muted: return S2Ink.well
             }
         }()
         return HStack(alignment: .center, spacing: 12) {
@@ -94,10 +96,10 @@ struct InspectorView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(s.headline)
                     .font(NativeFont.text(14, .semibold))
-                    .foregroundStyle(UIInk.ink)
+                    .foregroundStyle(S2Ink.ink)
                 Text(s.detail)
                     .font(NativeFont.text(12))
-                    .foregroundStyle(UIInk.muted)
+                    .foregroundStyle(S2Ink.g2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
@@ -105,8 +107,7 @@ struct InspectorView: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Native.corner(2)).fill(tintBg))
-        .overlay { RoundedRectangle(cornerRadius: Native.corner(2)).strokeBorder(UIInk.line, lineWidth: 0.5) }
+        .background(RoundedRectangle(cornerRadius: S2Radius.pane, style: .continuous).fill(tintBg))
     }
 
     @ViewBuilder
@@ -135,20 +136,20 @@ struct InspectorView: View {
     // MARK: 2. target & engine grid card
 
     private var targetAndEngineCard: some View {
-        PageCard {
+        S2PagePane(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
-                PageSectionHead(title: "Target & Engine", glyph: "device-desktop")
+                S2SectionHead(title: "Target & Engine", glyph: "device-desktop")
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 9) {
                     gridRow("Active App") {
                         HStack(spacing: 8) {
                             Text(snapshot.appName.isEmpty ? "-" : snapshot.appName)
                                 .font(NativeFont.text(13, .medium))
-                                .foregroundStyle(UIInk.ink)
+                                .foregroundStyle(S2Ink.ink)
                                 .lineLimit(1)
                             if !snapshot.bundleID.isEmpty && snapshot.bundleID != snapshot.appName {
                                 Text(snapshot.bundleID)
                                     .font(NativeFont.mono(11))
-                                    .foregroundStyle(UIInk.faint)
+                                    .foregroundStyle(S2Ink.disc)
                                     .lineLimit(1)
                                     .truncationMode(.middle)
                             }
@@ -157,27 +158,27 @@ struct InspectorView: View {
                     gridRow("Window Title") {
                         Text(snapshot.windowTitle.isEmpty ? "-" : snapshot.windowTitle)
                             .font(NativeFont.text(13))
-                            .foregroundStyle(snapshot.windowTitle.isEmpty ? UIInk.faint : UIInk.ink)
+                            .foregroundStyle(snapshot.windowTitle.isEmpty ? S2Ink.disc : S2Ink.ink)
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
                     gridRow("Field Role") {
                         Text(snapshot.fieldRole.isEmpty ? "-" : snapshot.fieldRole)
                             .font(NativeFont.mono(12))
-                            .foregroundStyle(snapshot.fieldRole.isEmpty ? UIInk.faint : UIInk.muted)
+                            .foregroundStyle(snapshot.fieldRole.isEmpty ? S2Ink.disc : S2Ink.g2)
                     }
                     gridRow("Context Source") {
                         HStack(spacing: 8) {
                             sourceBadge(snapshot.contextSource)
                             Text(contextSizeLine)
                                 .font(NativeFont.mono(11))
-                                .foregroundStyle(UIInk.muted)
+                                .foregroundStyle(S2Ink.g2)
                         }
                     }
                     gridRow("Last Ghost") {
                         Text(lastGhostLine)
                             .font(NativeFont.mono(12))
-                            .foregroundStyle(snapshot.lastGhostMs == nil && snapshot.lastGhostSrc.isEmpty ? UIInk.faint : UIInk.ink)
+                            .foregroundStyle(snapshot.lastGhostMs == nil && snapshot.lastGhostSrc.isEmpty ? S2Ink.disc : S2Ink.ink)
                     }
                     gridRow("Engine") {
                         HStack(spacing: 7) {
@@ -186,7 +187,7 @@ struct InspectorView: View {
                                 .frame(width: 7, height: 7)
                             Text(engineStatusLine)
                                 .font(NativeFont.mono(11))
-                                .foregroundStyle(UIInk.muted)
+                                .foregroundStyle(S2Ink.g2)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                         }
@@ -218,7 +219,7 @@ struct InspectorView: View {
 
     private var engineDotColor: Color {
         if !snapshot.engineReady { return Color(nsColor: Native.warn) }
-        if snapshot.modelAsleep { return UIInk.faint }
+        if snapshot.modelAsleep { return S2Ink.disc }
         return Color(nsColor: Native.ok)
     }
 
@@ -230,18 +231,18 @@ struct InspectorView: View {
     // MARK: 3. in-memory screen context preview box
 
     private var contextPreviewCard: some View {
-        PageCard {
+        S2PagePane(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    PageSectionHead(title: "Screen Context", glyph: "text")
+                    S2SectionHead(title: "Screen Context", glyph: "text")
                     HStack(spacing: 4) {
                         Glyph("check", size: 11)
                         Text("In memory only · never saved or logged")
                             .font(NativeFont.text(11))
                     }
-                    .foregroundStyle(UIInk.muted)
+                    .foregroundStyle(S2Ink.g2)
                     .padding(.horizontal, 8).frame(height: 20)
-                    .background(Capsule().fill(UIInk.well))
+                    .background(Capsule().fill(S2Ink.well))
                     Spacer(minLength: 8)
                     if revealContext, !snapshot.contextText.isEmpty {
                         Button { copyContext() } label: {
@@ -249,9 +250,9 @@ struct InspectorView: View {
                                 Glyph(copied ? "check" : "copy", size: 12)
                                 Text(copied ? "Copied" : "Copy").font(NativeFont.text(12))
                             }
-                            .foregroundStyle(copied ? Color(nsColor: Native.ok) : UIInk.muted)
+                            .foregroundStyle(copied ? Color(nsColor: Native.ok) : S2Ink.g2)
                             .padding(.horizontal, 8).frame(height: 24)
-                            .background(Capsule().fill(UIInk.well))
+                            .background(Capsule().fill(S2Ink.well))
                             .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
@@ -265,10 +266,9 @@ struct InspectorView: View {
                             Glyph("blur", size: 12)
                             Text(revealContext ? "Hide" : "Show").font(NativeFont.text(12, .medium))
                         }
-                        .foregroundStyle(UIInk.ink)
+                        .foregroundStyle(S2Ink.ink)
                         .padding(.horizontal, 10).frame(height: 24)
-                        .background(Capsule().fill(revealContext ? UIInk.pick : UIInk.well))
-                        .overlay { Capsule().strokeBorder(UIInk.line, lineWidth: 0.5) }
+                        .background(S2RowGround(on: revealContext, hover: true, radius: 12))
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
@@ -280,14 +280,14 @@ struct InspectorView: View {
                         if snapshot.contextText.isEmpty {
                             Text("No screen context in memory for the current target.")
                                 .font(NativeFont.text(12))
-                                .foregroundStyle(UIInk.faint)
+                                .foregroundStyle(S2Ink.disc)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(12)
                         } else {
                             ScrollView {
                                 Text(snapshot.contextText)
                                     .font(NativeFont.mono(12))
-                                    .foregroundStyle(UIInk.ink)
+                                    .foregroundStyle(S2Ink.ink)
                                     .lineSpacing(3)
                                     .textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -298,14 +298,13 @@ struct InspectorView: View {
                     } else {
                         Text(InspectorRules.maskText(snapshot.contextText, lines: 6))
                             .font(NativeFont.mono(12))
-                            .foregroundStyle(UIInk.muted)
+                            .foregroundStyle(S2Ink.g2)
                             .lineSpacing(3)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(12)
                     }
                 }
-                .background(RoundedRectangle(cornerRadius: Native.corner(2)).fill(UIInk.well))
-                .overlay { RoundedRectangle(cornerRadius: Native.corner(2)).strokeBorder(UIInk.line, lineWidth: 0.5) }
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(S2Ink.well))
             }
         }
     }
@@ -313,50 +312,50 @@ struct InspectorView: View {
     // MARK: 4. warm screens list
 
     private var warmScreensCard: some View {
-        PageCard {
+        S2PagePane(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    PageSectionHead(title: "Warm Screens", glyph: "app-window")
+                    S2SectionHead(title: "Warm Screens", glyph: "app-window")
                     Text("\(snapshot.cachedScreens.count)")
                         .font(NativeFont.mono(11))
-                        .foregroundStyle(UIInk.muted)
+                        .foregroundStyle(S2Ink.g2)
                         .padding(.horizontal, 7).frame(height: 19)
-                        .background(Capsule().fill(UIInk.well))
+                        .background(Capsule().fill(S2Ink.well))
                     Spacer()
                     Text("In-memory cache for fast switching")
                         .font(NativeFont.text(11))
-                        .foregroundStyle(UIInk.faint)
+                        .foregroundStyle(S2Ink.disc)
                 }
 
                 if snapshot.cachedScreens.isEmpty {
                     Text("No warm screens cached in memory yet.")
                         .font(NativeFont.text(12))
-                        .foregroundStyle(UIInk.faint)
+                        .foregroundStyle(S2Ink.disc)
                         .padding(.vertical, 6)
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(snapshot.cachedScreens.enumerated()), id: \.element.id) { idx, item in
                             HStack(spacing: 10) {
-                                Glyph("app-window", size: 13).foregroundStyle(UIInk.faint)
+                                Glyph("app-window", size: 13).foregroundStyle(S2Ink.disc)
                                 Text(Self.prettyWarmTitle(item.title))
                                     .font(NativeFont.text(13))
-                                    .foregroundStyle(UIInk.ink)
+                                    .foregroundStyle(S2Ink.ink)
                                     .lineLimit(1)
                                     .truncationMode(.tail)
                                 Spacer(minLength: 8)
                                 sourceBadge(item.source)
                                 Text("\(item.chars) chars")
                                     .font(NativeFont.mono(11))
-                                    .foregroundStyle(UIInk.muted)
+                                    .foregroundStyle(S2Ink.g2)
                                     .frame(width: 72, alignment: .trailing)
                                 Text(InspectorRules.formatAge(item.ageSec))
                                     .font(NativeFont.mono(11))
-                                    .foregroundStyle(UIInk.faint)
+                                    .foregroundStyle(S2Ink.disc)
                                     .frame(width: 72, alignment: .trailing)
                             }
                             .padding(.vertical, 7)
                             .overlay(alignment: .top) {
-                                if idx > 0 { Rectangle().fill(UIInk.line).frame(height: 0.5) }
+                                if idx > 0 { Rectangle().fill(S2Ink.line).frame(height: 0.5) }
                             }
                         }
                     }
@@ -400,7 +399,7 @@ struct InspectorView: View {
         GridRow {
             Text(label)
                 .font(NativeFont.text(12))
-                .foregroundStyle(UIInk.muted)
+                .foregroundStyle(S2Ink.g2)
                 .frame(width: 112, alignment: .leading)
             content()
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -410,8 +409,8 @@ struct InspectorView: View {
     private func sourceBadge(_ src: String) -> some View {
         let lower = src.lowercased()
         let label = InspectorRules.sourceLabel(src)
-        let fg: Color = lower == "ax" ? UIInk.blue : lower == "ocr" ? UIInk.violet : UIInk.faint
-        let bg: Color = lower == "ax" ? UIInk.selected : lower == "ocr" ? Color(nsColor: Native.actionBg) : UIInk.well
+        let fg: Color = lower == "ax" ? S2Ink.ink : lower == "ocr" ? S2Ink.onChip : S2Ink.g2
+        let bg: Color = lower == "ax" ? S2Ink.selT : lower == "ocr" ? S2Ink.cScreen : S2Ink.well
         return Text(label)
             .font(NativeFont.text(11, .medium))
             .foregroundStyle(fg)
@@ -426,10 +425,10 @@ struct InspectorView: View {
                 .frame(width: 6, height: 6)
             Text("\(name): \(ok ? "On" : "Off")")
                 .font(NativeFont.text(11))
-                .foregroundStyle(ok ? UIInk.muted : UIInk.ink)
+                .foregroundStyle(ok ? S2Ink.g2 : S2Ink.ink)
         }
         .padding(.horizontal, 8).frame(height: 22)
-        .background(Capsule().fill(ok ? UIInk.well : Color(nsColor: Native.warnBg)))
+        .background(Capsule().fill(ok ? S2Ink.well : Color(nsColor: Native.warnBg)))
     }
 
     private func actionButton(_ title: String, glyph: String, primary: Bool, action: @escaping () -> Void) -> some View {
@@ -438,10 +437,9 @@ struct InspectorView: View {
                 Glyph(glyph, size: 12)
                 Text(title).font(NativeFont.text(12, .medium))
             }
-            .foregroundStyle(primary ? UIInk.onPrimary : UIInk.ink)
+            .foregroundStyle(primary ? S2Ink.onSolid : S2Ink.ink)
             .padding(.horizontal, 10).frame(height: 26)
-            .background(Capsule().fill(primary ? UIInk.primary : UIInk.card))
-            .overlay { if !primary { Capsule().strokeBorder(UIInk.rule, lineWidth: 0.5) } }
+            .background(Capsule().fill(primary ? S2Ink.solid : S2Ink.well))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

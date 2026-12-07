@@ -418,3 +418,33 @@ struct S2WellBox: View {
         }
     }
 }
+
+/// Soft 2 colours that follow the view's light or dark by themselves (a dynamic NSColor, as UIInk's), for pages built
+/// of many small views and extensions with no colour scheme of their own (Screen, Settings). Same values as S2Palette.
+enum S2Ink {
+    static func ns(_ t: S2Token) -> NSColor {
+        NSColor(name: nil) { a in
+            let v = t.rgba(dark: a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
+            return NSColor(srgbRed: CGFloat(v.r), green: CGFloat(v.g), blue: CGFloat(v.b), alpha: CGFloat(v.a))
+        }
+    }
+    static func c(_ t: S2Token) -> Color { Color(nsColor: ns(t)) }
+    static let ink = c(.ink), g1 = c(.g1), g2 = c(.g2), disc = c(.disc), line = c(.line), line2 = c(.line2)
+    static let well = c(.well), paper = c(.paper), host = c(.host), host2 = c(.host2)
+    static let main = c(.main), onMain = c(.onMain), solid = c(.solid), onSolid = c(.onSolid)
+    static let selT = c(.selT), selS = c(.selS), ok = c(.ok), cScreen = c(.cScreen), onChip = c(.onChip)
+}
+
+/// A pane's section head on a Soft 2 page: main's PageSectionHead (glyph and 13 semibold title, no clicks) in the
+/// Soft 2 colours and rounded type.
+struct S2SectionHead: View {
+    let title: String
+    var glyph: String? = nil
+    var body: some View {
+        HStack(spacing: 6) {
+            if let glyph { Glyph(glyph, size: 14).foregroundStyle(S2Ink.g2) }
+            Text(title).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(S2Ink.ink)
+        }
+        .accessibilityAddTraits(.isHeader)
+    }
+}

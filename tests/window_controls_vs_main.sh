@@ -1,62 +1,91 @@
 #!/bin/zsh
-# The Words (Dictionary) and Links & Files pages in Soft 2 keep main's exact click sizes and places for every control
-# that changes stored data (a word's Learn, Ignore, Edit, Remove, the Add form, Undo) and every row action: the code
-# that sizes and places them is main's. This compares the page and row views here and on origin/main after setting
-# aside what only paints: colours (UIInk.x, the Soft 2 palette), drawn backgrounds and focus outlines (no room, no
-# clicks), comments, and the Soft 2 parts that keep main's frame (S2PagePill = PagePillButton, S2PageSearchField =
-# PageSearchField, S2PagePane(padding: 14) = PageCard; their sizes are measured by PREVIEW_ONLY=main). Any other
-# difference fails. Usage: zsh tests/window_controls_vs_main.sh
+# The pages moved over to Soft 2 that hold controls changing settings or stored data keep main's exact click sizes and
+# places for them: Words (Dictionary: a word's Learn, Ignore, Edit, Remove, the Add form, Undo), Links & Files (every
+# row action), Screen (Resume, Refresh, Show, Copy, the privacy buttons) and Settings (every switch, picker, slider,
+# field and button, Connect a model included). The code that sizes and places them is main's: this compares those
+# views here and on origin/main after setting aside what only paints: colours (UIInk.x, Native colours, the Soft 2
+# palette and S2Ink), drawn backgrounds (.background, shapes only on these pages: no room, no clicks), outlines
+# (.overlay with a strokeBorder), comments, and the Soft 2 parts that keep main's frame (S2PagePill = PagePillButton,
+# S2PageSearchField = PageSearchField, S2PageField = PageField, S2PagePane(padding: 14) = PageCard, S2SectionHead =
+# PageSectionHead; their sizes are measured by PREVIEW_ONLY=main). Any other difference fails.
+# Usage: zsh tests/window_controls_vs_main.sh
 set -e
 root=${0:A:h:h}
 ref=${REF:-origin/main}
 tmp=$(mktemp -d -t window-controls)
 trap 'rm -rf $tmp' EXIT
-norm() {   # file, struct names...
+norm() {   # file, struct names... ("*" = the whole file)
   python3 - "$@" <<'EOF'
 import re, sys
 text = open(sys.argv[1]).read()
 def block(name):
+    if name == '*': return text
     m = re.search(r'(?m)^(?:private )?struct ' + re.escape(name) + r'\b[^{]*\{', text)
     if not m: sys.exit('no struct ' + name)
     i, depth = m.end(), 1
     while depth:
         c = text[i]; depth += (c == '{') - (c == '}'); i += 1
     return text[m.start():i]
-def paren(s, start):   # index after the ')' matching the '(' at start
-    depth, i = 0, start
+def close(s, i):   # index after the bracket matching the '(' or '{' at i
+    o = s[i]; c = ')' if o == '(' else '}'
+    depth = 0
     while True:
-        c = s[i]; depth += (c == '(') - (c == ')'); i += 1
+        depth += (s[i] == o) - (s[i] == c); i += 1
         if depth == 0: return i
+def drop(b, word, only=None):   # removes .word(...) / .word { } / .word(args) { }, when `only` is in it (if given)
+    out, k = '', 0
+    for m in re.finditer(r'\.' + word + r'\b', b):
+        if m.start() < k: continue
+        j = m.end()
+        while b[j] == ' ': j += 1
+        if b[j] not in '({': continue
+        e = close(b, j)
+        t = e
+        while t < len(b) and b[t] == ' ': t += 1
+        if b[j] == '(' and t < len(b) and b[t] == '{': e = close(b, t)
+        if only and only not in b[m.start():e]: continue
+        out += b[k:m.start()]; k = e
+    return out + b[k:]
 out = []
 for name in sys.argv[2:]:
     b = block(name)
-    # drawn-only backgrounds: .background(...) with anything inside
-    while True:
-        k = b.find('.background(')
-        if k < 0 or b[k:k + 14] == '.background(_)':
-            # find a later one not yet replaced
-            k = next((j for j in [m.start() for m in re.finditer(r'\.background\(', b)] if b[j:j + 14] != '.background(_)'), -1)
-            if k < 0: break
-        e = paren(b, k + len('.background'))
-        b = b[:k] + '.background(_)' + b[e:]
+    b = '\n'.join(l for l in b.split('\n') if not l.strip().startswith('//'))
+    b = drop(b, 'background')
+    b = drop(b, 'overlay', 'strokeBorder')
     for line in b.split('\n'):
         t = line.strip()
-        if not t or t.startswith('//'): continue
-        if t in ('@Environment(\\.colorScheme) private var scheme', 'let p = S2Palette(scheme)'): continue
-        if re.fullmatch(r'\.overlay \{ RoundedRectangle\(.*\)\.strokeBorder\(.*\) \}', t): continue   # focus outline
-        t = re.sub(r'S2Palette\(scheme\)\[\.\w+\]|p\[\.\w+\]|UIInk\.\w+', 'C', t)
-        t = t.replace('S2PageSearchField(', 'PageSearchField(').replace('S2PagePill(', 'PagePillButton(').replace('S2PagePane(padding: 14)', 'PageCard')
+        if not t: continue
+        if re.fullmatch(r'@Environment\(\\\.colorScheme\) (private )?var scheme', t) or t == 'let p = S2Palette(scheme)': continue
+        t = re.sub(r'Color\(nsColor: Native\.\w+\)|S2Palette\(scheme\)\[\.\w+\]|p\[\.\w+\]|UIInk\.\w+|S2Ink\.\w+', 'C', t)
+        for a, b2 in [('S2PageSearchField(', 'PageSearchField('), ('S2PagePill(', 'PagePillButton('), ('S2PagePane(padding: 14)', 'PageCard'),
+                      ('S2SectionHead(', 'PageSectionHead('), ('S2PageField(', 'PageField(')]:
+            t = t.replace(a, b2)
         t = re.sub(r'^return ', '', t)
         out.append(t)
 print('\n'.join(out))
 EOF
 }
-git -C $root show ${ref}:app/Dictionary.swift > $tmp/dict-main.swift
-git -C $root show ${ref}:app/LinksView.swift > $tmp/links-main.swift
-{ norm $tmp/dict-main.swift DictionaryView DictRow; norm $tmp/links-main.swift LinksView LinksHubRow } > $tmp/main.txt
-{ norm $root/app/Dictionary.swift DictionaryView DictRow; norm $root/app/LinksView.swift LinksView LinksHubRow } > $tmp/here.txt
+pages=(
+  "app/Dictionary.swift DictionaryView DictRow"
+  "app/LinksView.swift LinksView LinksHubRow"
+  "app/InspectorView.swift *"
+  "app/SettingsView.swift *"
+  "app/TapeSettings.swift *"
+  "app/ModelSettings.swift *"
+  "app/ParitySettings.swift *"
+  "app/VoiceStyleSettings.swift *"
+  "app/Connect.swift ConnectSection"
+)
+: > $tmp/main.txt; : > $tmp/here.txt
+for spec in $pages; do
+  set -- ${=spec}
+  f=$1; shift
+  git -C $root show ${ref}:$f > $tmp/main.swift
+  { echo "== $f"; norm $tmp/main.swift "$@" } >> $tmp/main.txt
+  { echo "== $f"; norm $root/$f "$@" } >> $tmp/here.txt
+done
 if diff -u $tmp/main.txt $tmp/here.txt > $tmp/diff.txt; then
-  echo "window controls vs $ref: same, $(wc -l < $tmp/main.txt | tr -d ' ') lines (Words and Links pages and rows)"
+  echo "window controls vs $ref: same, $(wc -l < $tmp/main.txt | tr -d ' ') lines (Words, Links, Screen and Settings)"
 else
   echo "window controls vs $ref: DIFFERENT"; cat $tmp/diff.txt; exit 1
 fi
