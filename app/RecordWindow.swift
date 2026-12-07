@@ -327,6 +327,7 @@ final class RecordWindow: NSObject, NSWindowDelegate {
 struct RecordView: View {
     @ObservedObject var m: RecordLive
     @State private var pinHover = false
+    @State private var outlineRows: [Int: CGRect] = [:]   // each outline row's frame in the list, for whole lines
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -391,10 +392,15 @@ struct RecordView: View {
     /// is the owner's (hand-over 9.9, step 17).
     private var outline: some View {
         let p = S2Palette(scheme)
-        return ScrollView {
+        return GeometryReader { g in
+        // the list ends on its last whole line (RecordLookRules.wholeLines): never a half line above My notes
+        let rows = m.outline.indices.compactMap { outlineRows[$0] }.map { (top: $0.minY, height: $0.height) }
+        let cut = RecordLookRules.wholeLines(rows: rows, line: S2Type.row.line, room: g.size.height)
+        let allFit = rows.count == m.outline.count && (rows.last.map { $0.top + $0.height <= g.size.height + 0.5 } ?? true)
+        ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 S2Label(RecordLookRules.outlineLabel).padding(.leading, -12).padding(.bottom, -6)
-                ForEach(Array(m.outline.enumerated()), id: \.offset) { _, line in
+                ForEach(Array(m.outline.enumerated()), id: \.offset) { i, line in
                     let todo = line.hasPrefix("→ ")
                     HStack(alignment: .top, spacing: 10) {
                         if todo {
@@ -408,10 +414,19 @@ struct RecordView: View {
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    .background(GeometryReader { r in
+                        Color.clear.preference(key: RecordRowsKey.self, value: [i: r.frame(in: .named("record-outline"))])
+                    })
                 }
             }
             .padding(.horizontal, 18).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .coordinateSpace(name: "record-outline")
+        }
+        .frame(height: allFit || rows.isEmpty ? g.size.height : cut.bottom)
+        .clipped()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onPreferenceChange(RecordRowsKey.self) { outlineRows = $0 }
         }
     }
 
@@ -825,12 +840,15 @@ struct RecordTranscript: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let p = S2Palette(scheme)
+        GeometryReader { g in
+        // newest words at the bottom; when they run long the view is cut to whole lines, so the top line is whole too
+        let cut = RecordLookRules.wordsHeight(content: content, room: g.size.height, line: Self.type.line, fixed: 9)
         ScrollViewReader { r in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     S2Label(RecordLookRules.heardLabel).padding(.leading, -12).padding(.bottom, -2)
                     Text(w.text.isEmpty ? "Words show here as they are heard." : w.text)
-                        .s2Type(S2Type(size: 16, line: 24, weight: 500))
+                        .s2Type(Self.type)
                         .foregroundStyle(p[w.text.isEmpty ? .g2 : .ink])
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
@@ -838,13 +856,31 @@ struct RecordTranscript: View {
                 }
                 .padding(.horizontal, 18).padding(.vertical, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .background(GeometryReader { c in Color.clear.preference(key: RecordWordsHeightKey.self, value: c.size.height) })
             }
             .onChange(of: w.text) { _, _ in r.scrollTo("end", anchor: .bottom) }
+            .onChange(of: cut.height) { _, _ in r.scrollTo("end", anchor: .bottom) }
             .onAppear { r.scrollTo("end", anchor: .bottom) }
         }
+        .frame(height: cut.height)
+        .clipped()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onPreferenceChange(RecordWordsHeightKey.self) { content = $0 }
+        }
     }
+    static let type = S2Type(size: 16, line: 24, weight: 500)
+    @State private var content: CGFloat = 0
 }
 
+/// Each outline row's frame in its list (RecordView.outline), and the live words' whole height (RecordTranscript).
+struct RecordRowsKey: PreferenceKey {
+    static var defaultValue: [Int: CGRect] = [:]
+    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) { value.merge(nextValue()) { $1 } }
+}
+struct RecordWordsHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
 // MARK: the notch
 
 final class RecordNotch {

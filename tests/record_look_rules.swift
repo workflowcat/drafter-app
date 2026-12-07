@@ -28,6 +28,21 @@ enum RecordLookTest {
         check(RecordLookRules.noLarger(CGSize(width: 80, height: 28), than: CGSize(width: 84, height: 28.4)), "a control as large as main's is fine")
         check(!RecordLookRules.noLarger(CGSize(width: 86, height: 28), than: CGSize(width: 84, height: 28)), "wider than main's: no")
         check(!RecordLookRules.noLarger(CGSize(width: 60, height: 32), than: CGSize(width: 84, height: 28)), "taller than main's: no")
+        // whole lines: rows of the outline (top, height) at 22 pt a line
+        let rows: [(top: CGFloat, height: CGFloat)] = [(30, 44), (82, 44), (134, 22)]
+        let all = RecordLookRules.wholeLines(rows: rows, line: 22, room: 400)
+        check(all.lines == 5 && all.bottom == 156, "all fit: five lines, cut under the last (\(all))")
+        let cut = RecordLookRules.wholeLines(rows: rows, line: 22, room: 145)
+        check(cut.lines == 4 && cut.bottom == 126, "a half line never shows: the outline ends on its last whole line (\(cut))")
+        let mid = RecordLookRules.wholeLines(rows: rows, line: 22, room: 110)
+        check(mid.lines == 3 && mid.bottom == 104, "a two-line row may show its first line only (\(mid))")
+        check(RecordLookRules.wholeLines(rows: rows, line: 22, room: 40).lines == 0, "no room: no line, nothing half")
+        check(RecordLookRules.wholeLines(rows: [], line: 22, room: 100).lines == 0, "no rows: nothing")
+        let fits = RecordLookRules.wholeLines(rows: rows, line: 22, room: 156)
+        check(fits.lines == 5, "a line ending exactly at the edge is whole")
+        let w = RecordLookRules.wordsHeight(content: 500, room: 200, line: 24, fixed: 9)
+        check(w.lines == 7 && w.height == 9 + 7 * 24, "long words: the view is cut to whole lines (\(w))")
+        check(RecordLookRules.wordsHeight(content: 150, room: 200, line: 24, fixed: 9).height == 200, "short words: the whole room")
         print(failed == 0 ? "record look rules: all passed" : "record look rules: \(failed) failed")
         if failed > 0 { exit(1) }
     }
