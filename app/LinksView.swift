@@ -103,11 +103,16 @@ struct LinksView: View {
     @EnvironmentObject var m: WindowModel
     @StateObject private var s = LinksHubStore()
     @FocusState private var searchFocus: Bool
+    @Environment(\.colorScheme) private var scheme
 
+    /// Soft 2 (step 15): colours, the search field, the chosen filter on the selection pill. The code that sizes and
+    /// places every control (filters, websites, each row's Open, Copy and In Journal) is main's
+    /// (tests/window_controls_vs_main.sh).
     var body: some View {
+        let p = S2Palette(scheme)
         VStack(alignment: .leading, spacing: 10) {
             PageHeader("Links & Files", subtitle: "Links and files you copied or mentioned", count: s.allCount) {
-                PageSearchField(
+                S2PageSearchField(
                     placeholder: "Search links and files",
                     text: $s.query,
                     loading: s.extracting,
@@ -135,7 +140,7 @@ struct LinksView: View {
                 .overlay {
                     if s.shown.isEmpty {
                         Text(s.extracting ? "Loading links and files…" : emptyText)
-                            .font(NativeFont.text(14)).foregroundStyle(UIInk.muted)
+                            .font(NativeFont.text(14)).foregroundStyle(p[.g2])
                             .padding(24).allowsHitTesting(false)
                     }
                 }
@@ -166,6 +171,7 @@ struct LinksView: View {
     }
 
     private func sourcePill(_ source: LinkSource?) -> some View {
+        let p = S2Palette(scheme)
         let on = s.source == source
         let label = source?.label ?? "All"
         let count = source.map { s.counts[$0] ?? 0 } ?? s.allCount
@@ -175,16 +181,17 @@ struct LinksView: View {
                 Text(label).font(NativeFont.text(12))
                 Text("\(count)").font(NativeFont.mono(11))
             }
-            .foregroundStyle(on ? UIInk.ink : UIInk.muted)
+            .foregroundStyle(on ? p[.ink] : p[.g2])
             .padding(.horizontal, 10).frame(height: 28)
-            .background(Capsule().fill(on ? UIInk.pick : .clear)).contentShape(Capsule())
+            .background(S2RowGround(on: on, radius: 14)).contentShape(Capsule())
         }
         .buttonStyle(.plain).help(label).accessibilityLabel("\(label), \(count)")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var hostBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        let p = S2Palette(scheme)
+        return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 if let host = s.host {
                     Button { s.host = nil } label: {
@@ -192,8 +199,8 @@ struct LinksView: View {
                             Glyph("close", size: 11)
                             Text(host).font(NativeFont.text(12))
                         }.padding(.horizontal, 8).frame(height: 26)
-                            .background(Capsule().fill(UIInk.pick)).contentShape(Capsule())
-                    }.buttonStyle(.plain).foregroundStyle(UIInk.ink)
+                            .background(S2RowGround(on: true, radius: 13)).contentShape(Capsule())
+                    }.buttonStyle(.plain).foregroundStyle(p[.ink])
                         .help("Clear website filter").accessibilityLabel("Clear website filter: \(host)")
                 }
                 ForEach(s.hosts.filter { $0.host != s.host }, id: \.host) { entry in
@@ -203,8 +210,8 @@ struct LinksView: View {
                             Text(entry.host).font(NativeFont.text(12))
                             Text("\(entry.count)").font(NativeFont.mono(11))
                         }.padding(.horizontal, 8).frame(height: 26)
-                            .background(Capsule().fill(UIInk.well)).contentShape(Capsule())
-                    }.buttonStyle(.plain).foregroundStyle(UIInk.muted)
+                            .background(Capsule().fill(p[.well])).contentShape(Capsule())
+                    }.buttonStyle(.plain).foregroundStyle(p[.g2])
                         .help("Filter by \(entry.host)").accessibilityLabel("\(entry.host), \(entry.count)")
                 }
             }
@@ -220,16 +227,18 @@ private struct LinksHubRow: View {
     let inJournal: () -> Void
     @State private var hover = false
     @State private var notice = ""
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        let p = S2Palette(scheme)
+        return HStack(alignment: .top, spacing: 10) {
             Group {
-                if item.host.isEmpty { Glyph("file", size: 16).foregroundStyle(UIInk.muted) }
+                if item.host.isEmpty { Glyph("file", size: 16).foregroundStyle(p[.g2]) }
                 else { TagMark(tag: TapeTag(name: item.host, kind: "site"), size: 16) }
             }.frame(width: 20, height: 20)
             VStack(alignment: .leading, spacing: 4) {
-                Text(displayTitle).font(NativeFont.text(14, .medium)).foregroundStyle(UIInk.ink).lineLimit(1).truncationMode(.tail)
-                Text(location).font(NativeFont.text(12)).foregroundStyle(UIInk.muted).lineLimit(1).truncationMode(.middle)
+                Text(displayTitle).font(NativeFont.text(14, .medium)).foregroundStyle(p[.ink]).lineLimit(1).truncationMode(.tail)
+                Text(location).font(NativeFont.text(12)).foregroundStyle(p[.g2]).lineLimit(1).truncationMode(.middle)
                 HStack(spacing: 6) {
                     Glyph(item.source.glyph, size: 11)
                     Text(origin).lineLimit(1)
@@ -238,10 +247,10 @@ private struct LinksHubRow: View {
                     if item.mentions > 1 {
                         Text("×\(item.mentions)").font(NativeFont.mono(10))
                             .padding(.horizontal, 5).padding(.vertical, 1)
-                            .background(Capsule().fill(UIInk.well))
+                            .background(Capsule().fill(p[.well]))
                             .accessibilityLabel("\(item.mentions) mentions")
                     }
-                }.font(NativeFont.text(11)).foregroundStyle(UIInk.muted)
+                }.font(NativeFont.text(11)).foregroundStyle(p[.g2])
             }.frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 4) {
                 HStack(spacing: 2) {
@@ -265,12 +274,12 @@ private struct LinksHubRow: View {
                     }
                     if item.journalId != nil { action("In Journal", glyph: "list", act: inJournal) }
                 }
-                if !notice.isEmpty { Text(notice).font(NativeFont.text(11)).foregroundStyle(UIInk.muted) }
+                if !notice.isEmpty { Text(notice).font(NativeFont.text(11)).foregroundStyle(p[.g2]) }
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: Native.radius("row")).fill(hover ? UIInk.hover : .clear))
-        .overlay(alignment: .bottom) { Rectangle().fill(UIInk.line).frame(height: 0.5).padding(.leading, 40) }
+        .background(S2RowGround(hover: hover, radius: 16))
+        .overlay(alignment: .bottom) { Rectangle().fill(p[.line]).frame(height: 0.5).padding(.leading, 40) }
         .contentShape(Rectangle()).onHover { hover = $0 }
     }
 
@@ -303,7 +312,7 @@ private struct LinksHubRow: View {
                 Glyph(glyph, size: 13)
                 if wide { Text(name).font(NativeFont.text(11)) }
             }.padding(.horizontal, 6).frame(minWidth: 28, minHeight: 28).contentShape(Rectangle())
-        }.buttonStyle(.plain).foregroundStyle(enabled ? UIInk.muted : UIInk.faint)
+        }.buttonStyle(.plain).foregroundStyle(enabled ? S2Palette(scheme)[.g1] : S2Palette(scheme)[.disc])
             .disabled(!enabled).help(name).accessibilityLabel(name)
     }
 }
