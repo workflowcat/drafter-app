@@ -1,7 +1,8 @@
 // swiftc -parse-as-library app/Soft2Rules.swift tests/soft2_rules.swift -o app/build/soft2-rules-test && app/build/soft2-rules-test
 // Soft 2's pure tables (app/Soft2Rules.swift): every token parses in light and dark and matches the hand-over, text and
 // marks keep their contrast, ledges keep their room and sink by what they lose, the lift never outlines, the type
-// scale, the character's paths, timing, states, calm, sizes and Reduce Motion.
+// scale, the character's paths, timing, states, calm, sizes and Reduce Motion; the notch's swell edge (level -> points,
+// smoothing, Reduce Motion steps).
 import Foundation
 import CoreGraphics
 
@@ -12,7 +13,7 @@ struct Soft2RulesTest {
     static func near(_ a: Double, _ b: Double, _ e: Double = 1e-6) -> Bool { abs(a - b) <= e }
 
     static func main() {
-        tokens(); contrast(); ledges(); lift(); type(); kinds(); entities(); paths(); easing(); character()
+        tokens(); contrast(); ledges(); lift(); type(); kinds(); entities(); paths(); easing(); character(); swell()
         if failed > 0 { print("\(failed) of \(checks) failed"); exit(1) }
         print("soft2 rules: all \(checks) passed")
     }
@@ -231,5 +232,48 @@ struct Soft2RulesTest {
         check(S2CharMotion.pose(.working, calm: false, t: 0, reduceMotion: true).inkOffset == 0, "reduce motion: ink full")
         let rw = S2CharMotion.pose(.wrong, calm: false, size: 96, t: 0, reduceMotion: true)
         check(rw.pupil == CGPoint(x: 0, y: 4) && rw.dropOpacity == 1, "reduce motion: wrong keeps pupil low and the drop")
+    }
+
+    static func swell() {
+        typealias S = S2Swell
+        // the board: the swell runs from about 26 (flat) to about 70 (loud) inside a 72-high box
+        check(S.depth(0) == 26 && S.depth(1) == 70 && S.depth(1) <= S.box && S.depth(-1) == 26 && S.depth(3) == 70, "depth 26...70 in 72")
+        check(S.depth(0.25) < S.depth(0.5) && S.depth(0.5) < S.depth(0.75), "louder is deeper")
+        // quiet is flat: every point of the edge sits at the corner's depth
+        let f = S.edge(width: 680, depth: S.depth(0))
+        check([f.rightEnd, f.c1, f.c2, f.low, f.c3, f.c4, f.leftStart].allSatisfy { $0.y == 26 }, "quiet: flat")
+        // the board's paths: mini quiet (600 wide, corner 22, peak 0.55, depth 24) and big (680, 26, peak .5306, depth 56)
+        let m = S.edge(width: 600, depth: 24, corner: 22, peak: 0.55)
+        check(near(Double(m.c1.x), 503, 1) && near(Double(m.c2.x), 433, 1) && near(Double(m.low.x), 328, 1) && near(Double(m.c3.x), 199.5, 1)
+              && near(Double(m.c4.x), 113.8, 1) && m.low.y == 24 && m.c1.y == 22, "mini quiet matches the board: \(m)")
+        let b = S.edge(width: 680, depth: 56, peak: (359.2 - 26) / 628)
+        check(near(Double(b.c1.x), 565.6, 2) && near(Double(b.c2.x), 483, 2) && near(Double(b.c3.x), 219.3, 2) && near(Double(b.c4.x), 126, 2)
+              && b.rightEnd == CGPoint(x: 654, y: 26) && b.leftStart == CGPoint(x: 26, y: 26), "big matches the board: \(b)")
+        // the record notch's small edge (329 wide, corner 12, depth 18, peak .5): the board's 273.2 / 232.3 / 104.2 / 59.7 within 6
+        let r = S.edge(width: 329, depth: 18, corner: 12)
+        check(near(Double(r.c1.x), 273.2, 6) && near(Double(r.c2.x), 232.3, 6) && near(Double(r.c3.x), 104.2, 6) && near(Double(r.c4.x), 59.7, 6), "record notch edge: \(r)")
+        // centred: mirror image
+        let c = S.edge(width: 680, depth: 50)
+        check(near(Double(c.c1.x + c.c4.x), 680, 1e-9) && near(Double(c.c2.x + c.c3.x), 680, 1e-9) && c.low.x == 340, "centred swell is symmetric")
+        // the path stays in the box under the body
+        let box = S.path(width: 680, depth: S.depth(1), top: 100).boundingBoxOfPath
+        check(box.minY >= 100 - 1e-9 && box.maxY <= 100 + S.box && box.minX >= 0 && box.maxX <= 680, "path inside its box: \(box)")
+        // smoothing: fast up (63% of the way in 50 ms), slow down (63% in 250 ms), never past the target, clamped
+        check(near(Double(S.smooth(0, toward: 1, dt: 0.05)), 1 - exp(-1), 1e-6), "attack 50 ms")
+        check(near(Double(S.smooth(1, toward: 0, dt: 0.25)), exp(-1), 1e-6), "release 250 ms")
+        let up = S.smooth(0.2, toward: 0.9, dt: 0.08) - 0.2, down = 0.9 - S.smooth(0.9, toward: 0.2, dt: 0.08)
+        check(up > 2 * down, "up \(up) much quicker than down \(down) per level update")
+        check(S.smooth(0.4, toward: 0.6, dt: 10) <= 0.6 && S.smooth(0.4, toward: 0.6, dt: 0) == 0.4 && S.smooth(0.5, toward: 7, dt: 1) <= 1, "bounded")
+        // at the strip's level rate (one update every 0.08 s) a steady level is reached and held
+        var v: CGFloat = 0
+        for _ in 0..<20 { v = S.smooth(v, toward: 0.6, dt: 0.08) }
+        check(near(Double(v), 0.6, 1e-3), "settles")
+        // Reduce Motion: three still steps with slack, so a level near a line does not flicker
+        check(S.step(0, level: 0.3) == 0 && S.step(0, level: 0.4) == 1 && S.step(0, level: 0.9) == 2, "steps up")
+        check(S.step(1, level: 0.3) == 1 && S.step(1, level: 0.2) == 0 && S.step(2, level: 0.65) == 2 && S.step(2, level: 0.5) == 1, "steps down with slack")
+        var s = 0, changes = 0
+        for i in 0..<200 { let n = S.step(s, level: 0.35 + (i % 2 == 0 ? 0.04 : -0.04)); if n != s { changes += 1 }; s = n }
+        check(changes <= 1, "no flicker near a line (\(changes) changes)")
+        check(S.steps.map { S.depth($0) } == [26, 48, 70], "the three still depths")
     }
 }

@@ -633,3 +633,74 @@ enum S2CharMotion {
         return p
     }
 }
+
+// MARK: the notch's bottom edge (VSoft2Notch `.s2-wave`, step 7)
+
+/// The bottom edge of the black notch is the live voice level: quarter curves of `corner` at both sides (the sides drop
+/// that far), then one smooth swell across the width whose lowest point follows loudness. Lengths in points, y down
+/// from the body's bottom. The board's swell runs from about 26 (quiet, flat) to about 70 (loud) in a 72-high box.
+enum S2Swell {
+    static let corner: CGFloat = 26, loud: CGFloat = 70, box: CGFloat = 72
+    /// The record notch's small edge (the board's 329-wide notch): corners of 12, a soft swell to 18.
+    static let smallCorner: CGFloat = 12, smallLoud: CGFloat = 18
+    /// Smoothing (hand-over: a short attack, a slower release) so it reads as one breathing swell.
+    static let attack = 0.05, release = 0.25
+    /// Where the controls sit, as a share of the span from the peak to each side (fitted to the board's paths).
+    static let near: CGFloat = 0.42, far: CGFloat = 0.70
+
+    /// One smoothing step from `prev` toward `target` (both 0...1) after `dt` seconds: fast up, slow down.
+    static func smooth(_ prev: CGFloat, toward target: CGFloat, dt: Double) -> CGFloat {
+        let t = max(0, min(1, target)), p = max(0, min(1, prev))
+        guard dt > 0 else { return p }
+        let a = CGFloat(1 - exp(-dt / (t > p ? attack : release)))
+        return p + (t - p) * a
+    }
+
+    /// Reduce Motion: no smoothing and no movement in between, three still steps (quiet, speaking, loud). A step goes
+    /// up at 0.35 / 0.7 and comes back down only under 0.25 / 0.6, so a level near a line never makes it flicker.
+    static let steps: [CGFloat] = [0, 0.5, 1]
+    static let stepUp: [CGFloat] = [0.35, 0.7], stepDown: [CGFloat] = [0.25, 0.6]
+    static func step(_ prev: Int, level: CGFloat) -> Int {
+        var s = max(0, min(steps.count - 1, prev))
+        while s < steps.count - 1, level >= stepUp[s] { s += 1 }
+        while s > 0, level < stepDown[s - 1] { s -= 1 }
+        return s
+    }
+
+    /// The depth of the lowest point for a level 0...1: `corner` (flat) at 0, `loud` at 1.
+    static func depth(_ level: CGFloat, corner c: CGFloat = corner, loud l: CGFloat = loud) -> CGFloat {
+        c + (l - c) * max(0, min(1, level))
+    }
+
+    /// The edge's points, left to right in drawing order from the right side: the right corner's end, two controls,
+    /// the lowest point, two controls, the left corner's start. `peak` is where the lowest point sits, 0...1 across
+    /// the span between the corners.
+    struct Edge: Equatable {
+        var width: CGFloat, corner: CGFloat
+        var rightEnd: CGPoint, c1: CGPoint, c2: CGPoint, low: CGPoint, c3: CGPoint, c4: CGPoint, leftStart: CGPoint
+    }
+    static func edge(width w: CGFloat, depth d: CGFloat, corner c: CGFloat = corner, peak p: CGFloat = 0.5) -> Edge {
+        let span = max(0, w - 2 * c), pk = max(0, min(1, p)), dd = max(c, d)
+        func x(_ f: CGFloat) -> CGFloat { c + f * span }
+        return Edge(width: w, corner: c,
+                    rightEnd: CGPoint(x: w - c, y: c),
+                    c1: CGPoint(x: x(pk + far * (1 - pk)), y: c), c2: CGPoint(x: x(pk + near * (1 - pk)), y: dd),
+                    low: CGPoint(x: x(pk), y: dd),
+                    c3: CGPoint(x: x(pk - near * pk), y: dd), c4: CGPoint(x: x(pk - far * pk), y: c),
+                    leftStart: CGPoint(x: c, y: c))
+    }
+    /// The whole shape under the body, closed along y 0 (the body's bottom): `M0 0 H w V0 Q w c (w-c) c C … Q 0 c 0 0 Z`,
+    /// moved down by `top`.
+    static func path(width w: CGFloat, depth d: CGFloat, corner c: CGFloat = corner, top: CGFloat = 0, peak: CGFloat = 0.5) -> CGPath {
+        let e = edge(width: w, depth: d, corner: c, peak: peak)
+        func p(_ q: CGPoint) -> CGPoint { CGPoint(x: q.x, y: q.y + top) }
+        let m = CGMutablePath()
+        m.move(to: CGPoint(x: 0, y: top)); m.addLine(to: CGPoint(x: w, y: top))
+        m.addQuadCurve(to: p(e.rightEnd), control: CGPoint(x: w, y: top + c))
+        m.addCurve(to: p(e.low), control1: p(e.c1), control2: p(e.c2))
+        m.addCurve(to: p(e.leftStart), control1: p(e.c3), control2: p(e.c4))
+        m.addQuadCurve(to: CGPoint(x: 0, y: top), control: CGPoint(x: 0, y: top + c))
+        m.closeSubpath()
+        return m
+    }
+}
