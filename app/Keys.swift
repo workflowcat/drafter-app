@@ -190,7 +190,7 @@ final class Keys {
         if event.getIntegerValueField(.eventSourceUserData) == Focus.mark { return pass }
         // fix marks only (2026-11-01): the release of a click that took a chip, and scrolls that move the underlines
         if type == .leftMouseUp { if swallowUp { swallowUp = false; return nil }; return pass }
-        if type == .scrollWheel { if !FixMarks.shared.marks.isEmpty { FixMarks.shared.moved(scroll: true) }; EditMarks.shared.scrolled(); return pass }
+        if type == .scrollWheel { if !FixMarks.shared.marks.isEmpty { FixMarks.shared.moved(scroll: true) }; EditMarks.shared.scrolled(); Ghost.shared.scrolled(); return pass }   // the look only: the caret tip and glow go
         inputRevision += 1
         if type != .flagsChanged { editRevision += 1; if Ghost.shared.back { DispatchQueue.main.async { Ghost.shared.undoChanged() } } }   // the look only: a key spends ⌫ back
         if !(type == .flagsChanged && event.getIntegerValueField(.keyboardEventKeycode) == 54) { commandTaps.other() }   // Right ⌘ twice: nothing between
