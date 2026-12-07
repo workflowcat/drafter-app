@@ -127,16 +127,19 @@ screen by screen; until a screen moves over, it keeps the look above.
   while the caret is in the word). The ghost's panel keeps main's geometry and movement; only its paint changed. The
   tip and the glow are panels of their own (never key or main, never the mouse), owned by `app/Ghost.swift`; parts in
   `app/CaretSoft2.swift`, the "yours" tip in `app/FixMarks.swift`. They take the light or dark palette of the field
-  under them, not the Mac's. The tip is placed when a ghost shows, by `GhostRules.place` on the screen holding the
-  caret (flipped over the caret on the bottom line, slid inside the screen's sides, left out when it cannot fit), and
-  again only for new words, another line, another field or new tip words; typing never moves it. It goes with the
-  ghost, on another app, a new screen layout and secure input. ⌫ back is named only while KeyHooks' undo record can
+  under them, not the Mac's. The tip is a passing hint: placed when a ghost is newly shown, or once after a ⇥ at the
+  caret the field reports (the next word, or ⌫ back), by `GhostRules.place` on the screen holding the caret (flipped
+  over the caret on the bottom line, slid inside the screen's sides, left out when it cannot fit). It goes at the first
+  thing that could make it stale and never follows or changes its words in place: a typed letter, a ⇥, a scroll,
+  another Space, app or field, a caret jump, secure input, a new screen layout, a hide. The same events stop the glow.
+  ⌫ back is named only while KeyHooks' undo record can
   still run (`KeyHooks.backLive`: no key since the ⇥, the same app and field, inside 10 s). The glow lights at the
   caret the field reports after the ⇥ (Keys.accept's place), on the same line only, and stops on the next letter, a
   moved caret or a hide. `GhostRules.takeTipEveryGhost` is the one place to turn off the take tip under every ghost
   (then a tip shows only for a fix, "yours" and ⌫ back). The "yours" tip clicks on its solid pill
   (`GhostRules.yoursHit`) and only when the mouse brought it up; brought up by the caret it takes no clicks (⇥ does
-  it). Secure input clears the ghost, the tip and the fix marks at every check while it is on, and drawing already on
+  it); with no room on the screen it is not shown and takes nothing. Another Space hides the fix marks until they are
+  checked again. Secure input clears the ghost, the tip and the fix marks at every check while it is on, and drawing already on
   its way stops itself.
   Chips, the next-message card and the mid-line and boxed ghost cards keep their look for now. Render with
   `PREVIEW_ONLY=caret zsh scripts/look-preview.sh <out>`; `PREVIEW_ONLY=ghostbench` prints the ghost's cost per letter,
