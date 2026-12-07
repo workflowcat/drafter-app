@@ -149,7 +149,8 @@ screen by screen; until a screen moves over, it keeps the look above.
   the keys that work now (space window or region, ↵ whole screen, esc), and the capture pill (`S2Pill`): a paper bar on
   its ledge, each 42 pt button a symbol over its key cap, the chosen ones lifted on the selection tint, the word in the
   tip. Its buttons, keys, words and hit areas are round 5's; the markup pill and the strip keep `app/ShotPill.swift`.
-  The deck (`HandView` in `app/DeckHand.swift`): one paper panel on a 6 pt ledge; the head with the screenshot chip,
+  The deck (`HandView` in `app/DeckHand.swift`): one paper panel on a 6 pt ledge (painted by a ground panel under the
+  deck's window, so the window stays main's size and a click on the ledge reaches the app below); the head with the screenshot chip,
   "Shots", the count, a round + for the next shot and the close x; the selected shot open on the selection tint
   (number, time, round Mark up, Voice, Take again, Delete, the picture, its caption, Copy and Insert); the others
   folded to 52 pt rows (number, small picture, caption, time; on hover the same actions as round symbols); the foot
@@ -170,7 +171,11 @@ screen by screen; until a screen moves over, it keeps the look above.
   The call offer's Record and Esc take clicks over main's Record and ✕ sizes at most (`NotchPlace.hitArea`);
   `PREVIEW_ONLY=record` fails if either is larger.
 - Moved over: Pick parts (board S2Parts; `PickView` in `app/PickPanel.swift`, sizes and words in
-  `app/PickLookRules.swift`). A paper panel on its ledge; the filter field left and the five levels right as a
+  `app/PickLookRules.swift`). A paper panel on its ledge. The window is main's 640x470; the drop and ledge round it
+  are a ground panel behind it that takes no mouse and no keys (`app/GroundPanel.swift`, sizes in
+  `app/GroundRules.swift`), so a click just outside the card still reaches the app below and closes Pick. The idle
+  filter is a keyboard hint (glyph, "/" cap, "Filter"; no field until typing starts); a row under the foot takes no
+  clicks (hit areas are cut to the list). The filter field left and the five levels right as a
   segmented well (digits 1-5 as before); each piece with a tick box, a picked one on a tinted pill with its ledge, the
   row the keys act on on a soft pill (no outline, no blue); the foot on the host band with the count and the first
   line, then Copy (↵, the main button: keeps the pick as a clip and copies it, as before), Insert (⌘↵, ink) beside it,

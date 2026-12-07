@@ -70,6 +70,8 @@ final class CaptureNote {
     private var tick: Timer?
     let panel: NSPanel
     let view = HandView()
+    /// The deck's ledge, behind its window (never takes the mouse); the window is the card alone, as on main.
+    let ground = GroundPanel(reach: HandView.groundReach) { HandView.ground($0) }
     let preview = HandPreview()
 
     /// The first picture (one-picture code paths).
@@ -99,6 +101,7 @@ final class CaptureNote {
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
         panel.hidesOnDeactivate = false; panel.acceptsMouseMovedEvents = true
         panel.animationBehavior = .none   // AppKit's own fade kept a closed deck on screen ~0.38 s (app/DeckBench.swift)
+        ground.attach(to: panel)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         view.model = self; panel.contentView = view
     }

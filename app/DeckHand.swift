@@ -21,6 +21,12 @@ final class HandView: NSView {
     // MARK: geometry (flipped view points)
 
     static let pad = DeckRules.stackPad, corner: CGFloat = S2Radius.panel, tool: CGFloat = 26
+    /// The deck's ground: its face again and the 6 pt ledge under it, painted by a panel behind the deck's window
+    /// (app/GroundPanel.swift), so a click on the ledge reaches the app below, as main's had no ledge.
+    static func ground(_ face: NSRect) {
+        S2Draw.ledged(face, radius: corner, face: S2Draw.c(.paper), ledge: DeckRules.stackLedge, ledgeColor: S2Draw.c(.depth))
+    }
+    static let groundReach = GroundRules.Reach.under(DeckRules.stackLedge)
     /// A folded shot's row, the space between shots, the open card's inner pad, its picture's most width.
     static let rowH: CGFloat = 52, gap: CGFloat = 8, cardPad: CGFloat = 12, small: CGFloat = 24
     static var imageW: CGFloat { DeckRules.stackW - 2 * cardPad }
@@ -92,7 +98,8 @@ final class HandView: NSView {
     @discardableResult
     func fit(room: CGFloat = 0) -> NSSize {
         scrollY = DeckRules.clampScroll(scrollY, content: contentH, room: listH)
-        let s = NSSize(width: width, height: (footY + DeckRules.stackFootH + Self.pad + DeckRules.stackLedge).rounded(.up))
+        // the card alone, main's height: its 6 pt ledge is the ground panel's (CaptureNote.ground), under the window
+        let s = NSSize(width: width, height: (footY + DeckRules.stackFootH + Self.pad).rounded(.up))
         frame = NSRect(origin: .zero, size: s)
         return s
     }
@@ -314,8 +321,7 @@ final class HandView: NSView {
 
     override func draw(_ dirty: NSRect) {
         guard let m = model else { return }
-        let face = NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height - DeckRules.stackLedge)
-        S2Draw.ledged(face, radius: Self.corner, face: c(.paper), ledge: DeckRules.stackLedge, ledgeColor: c(.depth))
+        S2Draw.ledged(bounds, radius: Self.corner, face: c(.paper))
         drawHead()
         NSGraphicsContext.saveGraphicsState()
         NSRect(x: 0, y: listRect.minY - 4, width: width, height: listRect.height + 8).clip()

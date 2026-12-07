@@ -823,7 +823,9 @@ extension Capture {
         // the editor panel (window and screen captures): the same pill at its foot, three pins, the third being typed
         func save(_ v: NSView, _ name: String) throws {
             v.needsDisplay = true
-            guard let rep = UIShots.bitmap(v), let d = rep.representation(using: .png, properties: [:]) else { return }
+            // the deck with its ledge under it, as its ground panel paints it behind the window
+            let rep = v is HandView ? GroundProof.bitmap(v, reach: HandView.groundReach, paint: { HandView.ground($0) }) : UIShots.bitmap(v)
+            guard let rep, let d = rep.representation(using: .png, properties: [:]) else { return }
             try d.write(to: URL(fileURLWithPath: folder + "/\(name)\(dark).png"))
         }
         let (sample, _, _) = try Quick.samplePicture()
