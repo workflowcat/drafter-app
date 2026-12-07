@@ -43,6 +43,13 @@ final class FixMarks {
     init() {
         chipTip.tailUp = false; chipTip.tailX = 20   // the tail down to the word's start
         chipPanel.contentView = chipTip
+        // another Space: the lines and the tip go, and come back only once refresh found the field and its word again
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, !self.marks.isEmpty || self.chipPanel.isVisible else { return }
+            for m in self.marks { m.panel.orderOut(nil) }
+            self.hideChip()
+            self.settle(0.25)
+        }
     }
 
     static func overlay() -> NSPanel {
@@ -257,7 +264,8 @@ final class FixMarks {
         guard let r = m.rect, !IsSecureEventInputEnabled() else { hideChip(); return }
         let look = NSAppearance.host(dark: Ghost.shared.hostDark(for: m.el))
         if chipTip.appearance != look { chipTip.appearance = look; chipTip.needsDisplay = true }
-        chipPanel.setFrame(chipFrame(m.old, over: r), display: true)
+        guard let f = chipFrame(m.old, over: r) else { hideChip(); return }   // no room on this screen: no tip, nothing to click
+        chipPanel.setFrame(f, display: true)
         chipPanel.orderFrontRegardless()
         note()
     }
@@ -265,13 +273,14 @@ final class FixMarks {
     /// The user's own word in the tip, laid out; the tip's frame just above the word (AX rect, top-left), its tail
     /// down to the word's start. ⇥'s cap only while the caret is in the word: there ⇥ puts it back (since 1 November
     /// a click works everywhere and Tab only there; the cap was gone then, the S2Caret board brings it back).
-    private func chipFrame(_ old: String, over r: CGRect) -> NSRect {
+    private func chipFrame(_ old: String, over r: CGRect) -> NSRect? {
         let c = Ghost.shared.cocoa(r)
         chipTip.tip = .yours(old, key: byCaret)
         let s = CaretTip.size(chipTip.tip), pill = CaretTip.pillSize(chipTip.tip)
         // over the word, its tail 12 pt into it; under the word on the top line; inside the screen's sides
         let scr = Ghost.shared.visibleFrame(at: CGPoint(x: c.minX, y: c.midY)) ?? CGRect(x: -1e6, y: -1e6, width: 2e6, height: 2e6)
         let pl = GhostRules.place(anchor: Double(c.minX) + 12, line: c, pill: pill, left: 20, above: true, gapBelow: 12, screen: scr)
+        guard pl.fits else { chipPill = .zero; return nil }
         chipTip.tailUp = !pl.above; chipTip.tailX = CGFloat(pl.tailX)
         chipPill = NSRect(x: CGFloat(pl.x), y: CGFloat(pl.y), width: pill.width, height: pill.height)
         return NSRect(x: chipPill.minX - CaretTip.roomSide, y: chipPill.minY - CaretTip.roomBottom, width: s.width, height: s.height)
@@ -280,7 +289,7 @@ final class FixMarks {
     /// Preview (`--ui-preview`): the chip over a made-up word, laid out and never put on the screen.
     func previewChip(old: String, word: CGRect, caret: Bool = true, dark: Bool? = nil) -> NSPanel {
         byCaret = caret; chipTip.appearance = NSAppearance.host(dark: dark); chipTip.needsDisplay = true
-        chipPanel.setFrame(chipFrame(old, over: word), display: false)
+        if let f = chipFrame(old, over: word) { chipPanel.setFrame(f, display: false); chipPanel.orderFrontRegardless() } else { chipPanel.orderOut(nil) }
         byCaret = false
         return chipPanel
     }
@@ -289,7 +298,7 @@ final class FixMarks {
 
     /// A click on the chip (CG point, top-left): Keys swallows it and calls `take`.
     func hitChip(_ p: CGPoint) -> Bool {
-        guard shown != nil, chipPanel.isVisible else { return false }
+        guard shown != nil, chipPanel.isVisible, chipPill.width > 0 else { return false }
         let h = NSScreen.screens.first?.frame.height ?? 0
         return GhostRules.yoursHit(NSPoint(x: p.x, y: h - p.y), pill: chipPill, byMouse: !byCaret)
     }
