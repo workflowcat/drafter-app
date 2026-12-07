@@ -38,7 +38,8 @@ enum UIShots {
         if only == "record-window" { try RecordPreview.run(folder, dark: dark, windowOnly: true); return }   // the recording window alone
         if only == "strips" { try stripStyles(folder); return }   // every style, both themes, and the two contact sheets
         if only == "notchbench" { notchBench(); return }   // the voice strip's draw cost per level update
-        if only == "ghostbench" { ghostBench(); return }   // the ghost's main-thread cost per keystroke and per new ghost
+        if only == "ghostbench" { ghostBench(); return }
+        if only == "caret" { try caretShots(folder); return }   // Soft 2 step 8: ghost, tip, glow, fix, fix mark on three grounds   // the ghost's main-thread cost per keystroke and per new ghost
         if only == "notch" { try notchShots(folder); return }   // Soft 2 step 7: the strip at three levels, recording, the call offer
         if only == "quick" { try Quick.shared.preview(folder); return }
         if only == "welcome" { try welcomeShot(folder); return }   // the first-run window (app/Welcome.swift)
@@ -422,6 +423,83 @@ extension UIShots {
 }
 
 extension UIShots {
+    /// Soft 2 step 8 (S2Caret): each caret state over a made-up field on a white, a mid-grey and a dark ground (the
+    /// field's text colour tells Drafter which), and once with no colour known. The real panels are laid out above
+    /// every screen and drawn here. Made-up words only.
+    static func caretShots(_ folder: String) throws {
+        let g = Ghost.shared
+        let grounds: [(String, NSColor, NSColor?)] = [
+            ("white", .white, NSColor(srgbRed: 0.11, green: 0.11, blue: 0.12, alpha: 1)),
+            ("grey", NSColor(srgbRed: 0.5, green: 0.5, blue: 0.5, alpha: 1), NSColor(srgbRed: 0.05, green: 0.05, blue: 0.05, alpha: 1)),
+            ("dark", NSColor(srgbRed: 0.118, green: 0.118, blue: 0.118, alpha: 1), NSColor(srgbRed: 0.95, green: 0.95, blue: 0.95, alpha: 1)),
+            ("white-unknown", .white, nil), ("dark-unknown", NSColor(srgbRed: 0.118, green: 0.118, blue: 0.118, alpha: 1), nil)]
+        let y: CGFloat = -2600, h: CGFloat = 20
+        let font = NSFont.systemFont(ofSize: CGFloat(GhostRules.fallbackSize(caretHeight: Double(h), web: false)))
+        func w(_ s: String) -> CGFloat { (s as NSString).size(withAttributes: [.font: font]).width }
+        /// The field: its ground, the typed words ending at the caret, the caret, then the panels over it.
+        func scene(_ name: String, ground: NSColor, ink: NSColor?, typed: String, caretX: CGFloat, panels: [NSPanel],
+                   under: [(NSRect, NSView)] = []) throws {
+            let c = Ghost.shared.cocoa(CGRect(x: caretX, y: y, width: 1, height: h))
+            let size = NSSize(width: 640, height: 150)
+            let o = NSPoint(x: c.minX - 300, y: c.midY - 92)
+            try picture(size, folder + "/" + name + ".png") { r in
+                ground.setFill(); r.fill()
+                let a: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink ?? NSColor(srgbRed: 0.5, green: 0.5, blue: 0.5, alpha: 1)]
+                let lineH = ceil(font.ascender - font.descender + font.leading)
+                (typed as NSString).draw(at: NSPoint(x: c.minX - o.x - w(typed), y: c.minY - o.y + (h - lineH) / 2), withAttributes: a)
+                (ink ?? .gray).setFill(); NSRect(x: c.minX - o.x, y: c.minY - o.y, width: 1.5, height: h).fill()
+                // a second line under the caret's, as in a real field: the tip lies over it
+                ("and the rest of the note goes on here" as NSString).draw(at: NSPoint(x: c.minX - o.x - w(typed), y: c.minY - o.y - 30), withAttributes: a)
+                for (f, v) in under { if let img = bitmap(v) { img.over(NSRect(x: f.minX - o.x, y: f.minY - o.y, width: f.width, height: f.height)) } }
+                for p in panels {
+                    guard let v = p.contentView, let img = bitmap(v) else { continue }
+                    img.over(NSRect(x: p.frame.minX - o.x, y: p.frame.minY - o.y, width: v.bounds.width, height: v.bounds.height))
+                }
+            }
+        }
+        let x0: CGFloat = 600
+        for (gname, ground, ink) in grounds {
+            g.previewField = ink
+            // 1 ghost words and the tip
+            let typed = "I will bring the"
+            g.unsure = 9; g.show(" drawings to the site office", action: nil, at: CGRect(x: x0, y: y, width: 1, height: h))
+            try scene("ghost-\(gname)", ground: ground, ink: ink, typed: typed, caretX: x0, panels: [g.panel])
+            if gname.hasSuffix("unknown") { g.hide(); continue }
+            // 2 just taken: ⇥ took "drawings", the rest waits at the new caret; the glow's first frame
+            _ = g.consume(" drawings ", taken: true)
+            let x1 = x0 + w(" drawings ")
+            g.show(g.text, action: nil, at: CGRect(x: x1, y: y, width: 1, height: h))
+            g.glow.alphaValue = 1
+            try scene("taken-\(gname)", ground: ground, ink: ink, typed: typed + " drawings ", caretX: x1, panels: [g.panel])
+            g.hide()
+            // 3 the fix ghost: the user's letters dotted, the word in the tip
+            g.unsure = 0; g.show("receive", action: nil, at: CGRect(x: x0, y: y, width: 1, height: h), replace: "recie")
+            try scene("fix-\(gname)", ground: ground, ink: ink, typed: "We did not recie", caretX: x0, panels: [g.panel])
+            g.hide()
+            // 4 a word Drafter changed: grey dots under it, "yours" over it (⇥ with the caret in the word, none by mouse)
+            let word = w("Anna"), wx = x0 - word
+            let wr = CGRect(x: wx, y: y, width: word, height: h)
+            let wc = Ghost.shared.cocoa(wr)
+            let dots = DotLine(frame: NSRect(x: 0, y: 0, width: word, height: DotLine.height))
+            dots.appearance = NSAppearance.host(dark: GhostRules.hostDark(field: ink.map { c in let s = c.usingColorSpace(.sRGB)!; return (Double(s.redComponent), Double(s.greenComponent), Double(s.blueComponent)) }))
+            let dark = dots.appearance.map { $0.name == .darkAqua }
+            for caret in [true, false] {
+                let chip = FixMarks.shared.previewChip(old: "Ana", word: wr, caret: caret, dark: dark)
+                try scene("yours-\(caret ? "caret" : "mouse")-\(gname)", ground: ground, ink: ink, typed: "Ask Anna", caretX: x0, panels: [chip],
+                          under: [(NSRect(x: wc.minX, y: wc.minY - 1 - DotLine.height, width: word, height: DotLine.height), dots)])
+            }
+            FixMarks.shared.hideChip()
+        }
+        g.previewField = nil
+        // a chip next to the new ghost: the action chip as it is today, the tip gone
+        g.unsure = 0; g.show("", action: ["id": "snippet", "chip": "⇥ ana@example.com"], at: CGRect(x: x0, y: y, width: 1, height: h))
+        try scene("chip-after-ghost", ground: .white, ink: .black, typed: "my mail is an", caretX: x0, panels: [g.panel])
+        g.hide()
+        print("caret previews: " + folder)
+    }
+}
+
+extension UIShots {
     /// Soft 2 step 7 (VSoft2Notch): the voice strip while the user speaks quietly, normally and loudly (the bottom edge
     /// at rest after a second of that level), the same under Reduce Motion's steps, the small record notch and the call
     /// offer, on a made-up screen top with a housing and on a display without one. Made-up text only.
@@ -753,8 +831,8 @@ extension UIShots {
         try field(folder + "/fixmark.png", typed: "I did not receive", caret: CGRect(x: word.maxX, y: word.minY, width: 1, height: 20), panel: fixed,
                   font: typedFont) { o in
             let c = Ghost.shared.cocoa(word)
-            let dots = Dots(frame: NSRect(x: 0, y: 0, width: c.width, height: 2))
-            if let d = bitmap(dots) { d.over(NSRect(x: c.minX - o.x, y: c.minY - o.y - 1, width: c.width, height: 2)) }
+            let dots = DotLine(frame: NSRect(x: 0, y: 0, width: c.width, height: DotLine.height))
+            if let d = bitmap(dots) { d.over(NSRect(x: c.minX - o.x, y: c.minY - o.y - 1 - DotLine.height, width: c.width, height: DotLine.height)) }
         }
         FixMarks.shared.hideChip()
     }

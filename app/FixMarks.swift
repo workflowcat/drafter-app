@@ -4,6 +4,8 @@
 // word back and keeps it (never fixed again in this field this run; on the keep list, data/autocorrect-keep.json, the
 // second time: app/TakeBackRules.swift). Backspace right after a fix still works too.
 // Native fields: the word is a UTF-16 range of the value. Chromium and Electron (Beeper, Claude, Chrome): text markers.
+// Soft 2 (step 8, S2Caret): the line is round grey dots (`.s2c-fixed`), the chip is the caret tip "yours: word" with
+// its tail down to the word, and ⇥'s key cap only while the caret is in the word (where ⇥ puts it back).
 import AppKit
 import ApplicationServices
 
@@ -17,7 +19,7 @@ final class FixMarks {
         var lead: String?                             // native field: the few characters just before it, to find it again
         var start: AXTextMarker?, end: AXTextMarker?  // web field: the word as text markers
         var rect: CGRect?                             // AX (top-left) screen coordinates
-        let line = Dots()
+        let line = DotLine()
         let panel: NSPanel
         init(el: AXUIElement, pid: pid_t, word: String, old: String, kind: String, wasUk: Bool) {
             AXUIElementSetMessagingTimeout(el, 0.15)
@@ -29,19 +31,19 @@ final class FixMarks {
 
     private(set) var marks: [Mark] = []
     private let chipPanel = FixMarks.overlay()
-    private let chipBox = Ground(), chipText = NSTextField(labelWithString: ""), chipMark = KindMark()
+    private let chipTip = CaretTip()
+    /// The tip's pill on screen (cocoa): what a click or the resting mouse counts as the chip, not its drop's room.
+    private var chipPill = NSRect.zero
     private var shown: Mark?, byCaret = false, leftAt: Date?, hover: (mark: Mark, since: Date)?
     private var timer: Timer?, tick = 0, refreshSeq = 0
 
     init() {
-        chipMark.kind = .fix
-        chipText.font = Native.text(13); chipText.textColor = Native.ink; chipText.lineBreakMode = .byClipping
-        let v = NSView(); chipPanel.contentView = v
-        v.addSubview(chipBox); chipBox.addSubview(chipMark); chipBox.addSubview(chipText)
+        chipTip.tailUp = false; chipTip.tailX = 20   // the tail down to the word's start
+        chipPanel.contentView = chipTip
     }
 
     static func overlay() -> NSPanel {
-        let p = NSPanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
+        let p = PassivePanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
         p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = false
         p.level = .popUpMenu; p.ignoresMouseEvents = true; p.hidesOnDeactivate = false
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
@@ -183,8 +185,11 @@ final class FixMarks {
     private func draw(_ m: Mark) {
         guard let r = m.rect, r.width > 2 else { m.panel.orderOut(nil); return }
         let c = Ghost.shared.cocoa(r)
-        m.panel.setFrame(NSRect(x: c.minX, y: c.minY - 1, width: c.width, height: 2), display: true)
-        m.line.needsDisplay = true
+        let look = NSAppearance.host(dark: Ghost.shared.hostDark(for: m.el))
+        if m.line.appearance != look { m.line.appearance = look; m.line.needsDisplay = true }
+        let f = NSRect(x: c.minX, y: c.minY - 1 - DotLine.height, width: c.width, height: DotLine.height)
+        if m.panel.frame.size != f.size { m.line.needsDisplay = true }
+        m.panel.setFrame(f, display: true)
         m.panel.orderFrontRegardless()
         note()
     }
@@ -216,7 +221,7 @@ final class FixMarks {
         }
         hover = nil
         if shown != nil, !byCaret {
-            if chipPanel.isVisible, chipPanel.frame.insetBy(dx: -4, dy: -4).contains(p) { leftAt = nil; return }
+            if chipPanel.isVisible, chipPill.insetBy(dx: -4, dy: -4).contains(p) { leftAt = nil; return }
             if leftAt == nil { leftAt = Date() } else if Date().timeIntervalSince(leftAt!) > 0.35 { hideChip() }
         }
     }
@@ -246,29 +251,30 @@ final class FixMarks {
 
     private func layoutChip(_ m: Mark) {
         guard let r = m.rect else { hideChip(); return }
+        let look = NSAppearance.host(dark: Ghost.shared.hostDark(for: m.el))
+        if chipTip.appearance != look { chipTip.appearance = look; chipTip.needsDisplay = true }
         chipPanel.setFrame(chipFrame(m.old, over: r), display: true)
         chipPanel.orderFrontRegardless()
         note()
     }
 
-    /// The user's own word in the chip, laid out; the chip's frame just above the word (AX rect, top-left).
+    /// The user's own word in the tip, laid out; the tip's frame just above the word (AX rect, top-left), its tail
+    /// down to the word's start. ⇥'s cap only while the caret is in the word: there ⇥ puts it back (since 1 November
+    /// a click works everywhere and Tab only there; the cap was gone then, the S2Caret board brings it back).
     private func chipFrame(_ old: String, over r: CGRect) -> NSRect {
         let c = Ghost.shared.cocoa(r)
-        chipText.stringValue = old
-        chipText.sizeToFit()
-        // no tab keycap (1 November 2026): Tab in the word still puts the user's word back
-        let h = max(30, chipText.frame.height + 12)
-        let w = 10 + 16 + 8 + chipText.frame.width + 12
-        chipBox.frame = NSRect(x: 0, y: 0, width: w, height: h)
-        chipMark.frame = NSRect(x: 10, y: ((h - 16) / 2).rounded(), width: 16, height: 16)
-        chipText.frame.origin = NSPoint(x: 34, y: ((h - chipText.frame.height) / 2).rounded())
-        chipBox.needsDisplay = true
-        return NSRect(x: c.minX - 34, y: c.maxY + 3, width: w, height: h)   // the user's word stands over the fixed one
+        chipTip.tip = .yours(old, key: byCaret)
+        let s = CaretTip.size(chipTip.tip), pill = CaretTip.pillSize(chipTip.tip)
+        let x = c.minX - 8 - CaretTip.roomSide, y = c.maxY + 7 - CaretTip.roomBottom
+        chipPill = NSRect(x: x + CaretTip.roomSide, y: y + CaretTip.roomBottom, width: pill.width, height: pill.height)
+        return NSRect(x: x, y: y, width: s.width, height: s.height)
     }
 
     /// Preview (`--ui-preview`): the chip over a made-up word, laid out and never put on the screen.
-    func previewChip(old: String, word: CGRect) -> NSPanel {
+    func previewChip(old: String, word: CGRect, caret: Bool = true, dark: Bool? = nil) -> NSPanel {
+        byCaret = caret; chipTip.appearance = NSAppearance.host(dark: dark); chipTip.needsDisplay = true
         chipPanel.setFrame(chipFrame(old, over: word), display: false)
+        byCaret = false
         return chipPanel
     }
 
@@ -278,7 +284,7 @@ final class FixMarks {
     func hitChip(_ p: CGPoint) -> Bool {
         guard shown != nil, chipPanel.isVisible else { return false }
         let h = NSScreen.screens.first?.frame.height ?? 0
-        return chipPanel.frame.insetBy(dx: -2, dy: -2).contains(NSPoint(x: p.x, y: h - p.y))
+        return chipPill.insetBy(dx: -2, dy: -2).contains(NSPoint(x: p.x, y: h - p.y))
     }
 
     // MARK: putting the user's word back
@@ -412,7 +418,7 @@ final class FixMarks {
         let h = NSScreen.screens.first?.frame.height ?? 0
         func ax(_ r: NSRect) -> [CGFloat] { [r.minX, h - r.maxY, r.width, r.height] }
         let j: [String: Any] = ["marks": marks.compactMap { $0.rect.map { [$0.minX, $0.minY, $0.width, $0.height] } },
-                                "chip": chipPanel.isVisible ? ax(chipPanel.frame) : NSNull(), "byCaret": byCaret]
+                                "chip": chipPanel.isVisible ? ax(chipPill) : NSNull(), "byCaret": byCaret]
         if let d = try? JSONSerialization.data(withJSONObject: j) { try? d.write(to: Home.data.appendingPathComponent("fixmarks.json")) }
     }
 
@@ -424,14 +430,5 @@ final class FixMarks {
                 e?.flags = []; e?.setIntegerValueField(.eventSourceUserData, value: Focus.mark); e?.post(tap: .cghidEventTap)
             }
         }
-    }
-}
-
-/// The underline: pixel dots in the fix colour (warn), two on, two off.
-final class Dots: NSView {
-    override func draw(_ r: NSRect) {
-        Native.warn.setFill()
-        var x: CGFloat = 0
-        while x < bounds.width { NSRect(x: x, y: 0, width: 2, height: 2).fill(); x += 4 }
     }
 }
