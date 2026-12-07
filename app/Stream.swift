@@ -200,10 +200,19 @@ struct StreamView: View {
                                         DayFoldLine(day: day, topics: m.dayTopics(dk, day.lines), st: st, dayKey: dk).id("fold:" + day.key)
                                     } else {
                                         Section {
-                                            ForEach(day.lines, id: \.id) { l in row(l, dated: false) }
+                                            if StreamBench.reference {   // the journal bench's baseline: main's drawing, chosen once per day
+                                                ForEach(day.lines, id: \.id) { l in rowMain(l) }
+                                            } else {
+                                                ForEach(day.lines, id: \.id) { l in row(l, dated: false) }
+                                            }
                                         } header: {
-                                            StreamDayHead(title: day.title, count: day.lines.count,
-                                                          fold: st.openedDays.contains(dk) ? { st.openedDays.remove(dk) } : nil)
+                                            if StreamBench.reference {   // the journal bench's baseline: main's drawing
+                                                StreamDayHeadMain(title: day.title, count: day.lines.count,
+                                                                  fold: st.openedDays.contains(dk) ? { st.openedDays.remove(dk) } : nil)
+                                            } else {
+                                                StreamDayHead(title: day.title, count: day.lines.count,
+                                                              fold: st.openedDays.contains(dk) ? { st.openedDays.remove(dk) } : nil)
+                                            }
                                         }
                                     }
                                 }
@@ -228,6 +237,14 @@ struct StreamView: View {
             let it = m.rows[l.item]
             StreamRow(it: it, open: m.open == it.id, chosen: m.chosen == it.id, picked: m.picked.count > 1 && m.picked.contains(it.id), dated: dated,
                       density: st.zoom.density, st: st).id(it.id)
+        }
+    }
+    /// A row as main drew it, for the journal bench's baseline only (`StreamBench.reference`).
+    @ViewBuilder func rowMain(_ l: JLine) -> some View {
+        if l.item >= 0, l.item < m.rows.count {
+            let it = m.rows[l.item]
+            StreamRowMain(r: StreamRow(it: it, open: m.open == it.id, chosen: m.chosen == it.id, picked: m.picked.count > 1 && m.picked.contains(it.id),
+                                       dated: false, density: st.zoom.density, st: st)).id(it.id)
         }
     }
 
@@ -422,8 +439,9 @@ struct StreamDayHead: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             // Soft 2: the day in the label type (uppercase, tracked), its count in a small well
-            Text(title).s2Type(.label).foregroundStyle(S2Ink.g2)
-            Text("\(count)").font(.system(size: 11, weight: .heavy, design: .rounded)).monospacedDigit().foregroundStyle(S2Ink.g1)
+            Text(title.uppercased()).font(JournalType.label).tracking(S2Type.label.tracking).foregroundStyle(S2Ink.g2)
+                .padding(.vertical, JournalType.labelPad)
+            Text("\(count)").font(JournalType.count).foregroundStyle(S2Ink.g1)
                 .padding(.horizontal, 6).background(Capsule(style: .continuous).fill(S2Ink.well))
             Spacer()
             if let fold {
@@ -457,21 +475,21 @@ struct StreamRow: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 mark.frame(width: 30, height: 20).scaleEffect(density == 0 && !open ? 0.8 : 1)
-                Text(open ? title : oneLine).font(.system(size: density == 0 && !open ? 13 : 14, weight: open || chosen ? .bold : .medium, design: .rounded)).foregroundStyle(S2Ink.ink)
+                Text(open ? title : oneLine).font(JournalType.row(density == 0 && !open ? 13 : 14, bold: open || chosen)).foregroundStyle(S2Ink.ink)
                     .lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 12)
                 if it.change != nil, !open { Image(systemName: "pencil").font(.system(size: 10)).foregroundStyle(S2Ink.g2).help("Changed by you; the original is kept") }
                 if it.pinned { Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(S2Ink.g2).help("Pinned") }
-                if let len = length { Text(len).font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(S2Ink.g2) }
+                if let len = length { Text(len).font(JournalType.num).foregroundStyle(S2Ink.g2) }
                 HStack(spacing: 4) {
                     if let i = AppIcons.icon(it.app) { Image(nsImage: i).resizable().frame(width: 14, height: 14) }
-                    Text(it.app).font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g2).lineLimit(1)
+                    Text(it.app).font(JournalType.small).foregroundStyle(S2Ink.g2).lineLimit(1)
                 }.frame(maxWidth: 120, alignment: .trailing)
-                Text(time).font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(S2Ink.g2).frame(width: dated ? 84 : 38, alignment: .trailing)
+                Text(time).font(JournalType.num).foregroundStyle(S2Ink.g2).frame(width: dated ? 84 : 38, alignment: .trailing)
             }
             .frame(height: rowHeight)
             if density == 2, !open, let more = detail {
-                Text(more).font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g1).lineLimit(2).lineSpacing(2)
+                Text(more).font(JournalType.small).foregroundStyle(S2Ink.g1).lineLimit(2).lineSpacing(2)
                     .padding(.leading, 40).padding(.trailing, 8).padding(.bottom, 8).padding(.top, -4)
             }
             if open { StreamOpen(it: it, st: st).padding(.leading, 40).padding(.bottom, 12).padding(.top, 2) }
@@ -485,7 +503,7 @@ struct StreamRow: View {
                     RoundedRectangle(cornerRadius: 14, style: .continuous).fill(S2Ink.c(.depth)).offset(y: 3)
                     RoundedRectangle(cornerRadius: 14, style: .continuous).fill(S2Ink.host)
                 }
-            } else {
+            } else if picked || chosen || hover {   // a plain row draws no ground at all
                 S2RowGround(on: picked || chosen, hover: hover, radius: 12)
             }
         }
@@ -567,18 +585,59 @@ struct StreamRow: View {
     }
 }
 
+/// The rounded fonts of the Journal's rows and day heads, made once (scroll round, 7 December 2026): the same faces
+/// as `.system(design: .rounded)` and the label type, without building and resolving them again on every row.
+enum JournalType {
+    static func rounded(_ size: CGFloat, _ w: NSFont.Weight, digits: Bool = false) -> Font {
+        let base = digits ? NSFont.monospacedDigitSystemFont(ofSize: size, weight: w) : NSFont.systemFont(ofSize: size, weight: w)
+        guard let d = base.fontDescriptor.withDesign(.rounded), let f = NSFont(descriptor: d, size: size) else { return Font(base) }
+        return Font(f)
+    }
+    static let title13 = rounded(13, .medium), title13b = rounded(13, .bold), title14 = rounded(14, .medium), title14b = rounded(14, .bold)
+    static func row(_ size: CGFloat, bold: Bool) -> Font { size == 13 ? (bold ? title13b : title13) : (bold ? title14b : title14) }
+    static let small = rounded(12, .medium), num = rounded(12, .semibold, digits: true), count = rounded(11, .heavy, digits: true)
+    static let label = Soft2.font(.label)
+    static let labelPad = max(0, S2Type.label.line - Soft2.naturalLine(.label)) / 2
+}
+
 /// A row's kind as a Soft 2 chip (24, the board's hues): voice, text, copied, a link on their kind chips; a call on the
-/// record colour; a file or anything else on the well. Shown only.
+/// record colour; a file or anything else on the well. Shown only. Drawn once per kind and theme into an
+/// image and kept (scroll round, 7 December 2026: a live chip per row made a scroll step about 15% slower than main's
+/// plain symbol; a kept image costs what main's symbol cost).
 struct JournalChip: View {
     let kind: String
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
+        Image(nsImage: Self.image(kind, dark: scheme == .dark))
+            .frame(width: S2Space.chipSmall, height: S2Space.chipSmall)
+            .accessibilityLabel(kind)
+    }
+    @MainActor private static var kept: [String: NSImage] = [:]
+    /// Drawn at 2x (sharp on every Mac screen; a 1x screen scales it down), so a row reads no screen scale of its own.
+    @MainActor static func image(_ kind: String, dark: Bool) -> NSImage {
+        let key = "\(kind)|\(dark)"
+        if let i = kept[key] { return i }
+        let r = ImageRenderer(content: JournalChipFace(kind: kind, dark: dark).environment(\.colorScheme, dark ? .dark : .light))
+        r.scale = 2
+        let i = r.nsImage ?? NSImage(size: NSSize(width: S2Space.chipSmall, height: S2Space.chipSmall))
+        kept[key] = i
+        return i
+    }
+}
+
+/// The chip itself, drawn into JournalChip's kept image (its colours from the palette of the theme asked for).
+struct JournalChipFace: View {
+    let kind: String
+    let dark: Bool
+    var body: some View {
+        let p = S2Palette(dark: dark)
         switch kind {
         case "spoken": S2Chip(.voice, small: true)
         case "typed": S2Chip(.text, small: true)
         case "copied": S2Chip(.clip, small: true)
         case "link": S2Chip(.link, small: true)
-        case "call": glyph("phone", S2Ink.onChip, S2Ink.rec)
-        default: glyph(Native.symbolName(JournalMeta.glyph(kind)), S2Ink.g1, S2Ink.well)
+        case "call": glyph("phone", p[.onChip], p[.rec])
+        default: glyph(Native.symbolName(JournalMeta.glyph(kind)), p[.g1], p[.well])
         }
     }
     private func glyph(_ symbol: String, _ fg: Color, _ bg: Color) -> some View {

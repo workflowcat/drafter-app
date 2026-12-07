@@ -242,8 +242,14 @@ screen by screen; until a screen moves over, it keeps the look above.
   the key hints in the rounded type, Time | Topics as a well with the chosen word on a paper face (`S2Segments`, no
   larger than main's segmented control, checked by `PREVIEW_ONLY=main`), the zoom words in Soft 2 colours. The row
   actions that copy, insert, pin, delete or forget (`RowMenu`, `ActionRow`, `EditorButtons`) keep main's code:
-  `tests/window_controls_vs_main.sh` compares them. `PREVIEW_ONLY=journalbench` times a keystroke in the field and a
-  scroll step on 2,003 made-up rows (neither slower than before). Left for step two: the Topics view, the zoom views
+  `tests/window_controls_vs_main.sh` compares them. `PREVIEW_ONLY=journalbench` times a scroll step on 2,003 made-up
+  rows, a keystroke in the field and a keystroke in an open row's editor. Scrolling runs in alternating passes in one
+  window, the rows and day heads drawn as main drew them (`StreamRowMain`, `StreamDayHeadMain`, bench only) and in
+  Soft 2; the preview fails when Soft 2's median is more than 5% over main's in the same run. To keep it there the kind
+  chips are drawn once per kind and theme into kept images (`JournalChip`), a plain row draws no ground, the
+  rows' and day heads' rounded fonts are made once (`JournalType`), and the label type's line height is measured once
+  per size (a live chip per row and the day heads' label made a step about
+  15% slower than main's on 7 December 2026). Left for step two: the Topics view, the zoom views
   (sessions, days, weeks), the open row's insides (its text, editor, player, transcript, tags, action buttons), the
   Combine card, Go to a day, the empty state, the ⌘K command options, the top bar's Record and level meter, and the
   native menus and buttons of the foot's notice and picked bar.

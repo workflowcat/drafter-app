@@ -7,17 +7,24 @@ import AppKit
 import SwiftUI
 
 enum Soft2 {
-    /// A token's colour in one appearance.
+    /// A token's colour in one appearance. Read from its CSS once and kept (scroll round, 7 December 2026: it was
+    /// parsed again on every draw of every row).
     static func color(_ t: S2Token, dark: Bool) -> Color {
+        let key = t.rawValue + (dark ? "|d" : "|l")
+        keptLock.lock(); defer { keptLock.unlock() }
+        if let c = colorKept[key] { return c }
         let c = t.rgba(dark: dark)
-        return Color(.sRGB, red: c.r, green: c.g, blue: c.b, opacity: c.a)
+        let v = Color(.sRGB, red: c.r, green: c.g, blue: c.b, opacity: c.a)
+        colorKept[key] = v
+        return v
     }
-    /// A token as an AppKit colour that follows the appearance it is drawn in.
+    private static let keptLock = NSLock()
+    nonisolated(unsafe) private static var colorKept: [String: Color] = [:]   // behind keptLock
+    /// A token as an AppKit colour that follows the appearance it is drawn in (both values read once).
     static func nsColor(_ t: S2Token) -> NSColor {
-        NSColor(name: NSColor.Name("soft2." + t.rawValue)) { ap in
-            let c = t.rgba(dark: ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
-            return NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: c.a)
-        }
+        let l = t.rgba(dark: false), d = t.rgba(dark: true)
+        let light = NSColor(srgbRed: l.r, green: l.g, blue: l.b, alpha: l.a), dark = NSColor(srgbRed: d.r, green: d.g, blue: d.b, alpha: d.a)
+        return NSColor(name: NSColor.Name("soft2." + t.rawValue)) { ap in ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light }
     }
     /// CSS weight to a system weight.
     static func weight(_ w: Int) -> NSFont.Weight {
@@ -37,10 +44,18 @@ enum Soft2 {
         return t.tabular ? f.monospacedDigit() : f
     }
     /// The font's own line height, to pad it out to the role's line height.
+    /// Kept per size, weight and design: it was measured on every draw of every label (scroll round, 7 December 2026:
+    /// the Journal's day heads made a scroll step slower than main's).
     static func naturalLine(_ t: S2Type) -> CGFloat {
+        let key = "\(t.size)|\(t.weight)|\(t.rounded)"
+        keptLock.lock(); defer { keptLock.unlock() }
+        if let v = lineKept[key] { return v }
         let f = nsFont(t)
-        return (f.ascender - f.descender + f.leading).rounded(.up)
+        let v = (f.ascender - f.descender + f.leading).rounded(.up)
+        lineKept[key] = v
+        return v
     }
+    nonisolated(unsafe) private static var lineKept: [String: CGFloat] = [:]   // behind keptLock
 }
 
 /// The tokens for the colour scheme a view is drawn in.
