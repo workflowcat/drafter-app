@@ -187,7 +187,7 @@ screen by screen; until a screen moves over, it keeps the look above.
 - Moved over: the main window's shell (board S2Journal's frame; `app/WindowRail.swift`, `app/WindowSoft2.swift`, numbers
   in `app/WindowLookRules.swift`). The same window as before (opens 1040x760, smallest 520x380, the system frame and
   shadow) on Soft 2 paper. A wide window shows the sidebar on `--host` (226 pt, 8 from the edges): the window's lights
-  moved inside it (`WindowLightsKeeper` places them again after every title-bar layout; full screen is AppKit's), the character (idle, calm, 24) and "Drafter", then Journal, Names, Links, Screen, Words, Snippets,
+  moved inside it (`WindowLightsPlacer` places them again after every title-bar layout; full screen is AppKit's), the character (idle, calm, 24) and "Drafter", then Journal, Names, Links, Screen, Words, Snippets,
   and Settings and Help at the foot, each with its key cap as on the board (none for Journal, Settings, Help); the page
   you are on on the flat selection pill. Below 714 pt it is main's icon rail in Soft 2 colours, so a page never gets
   less room than main gave it. Each place takes clicks over its whole drawn row at main's 42 high: page navigation is the one named exception to

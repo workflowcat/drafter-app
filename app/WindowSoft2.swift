@@ -119,7 +119,7 @@ struct S2PreviewLights: View {
 
 /// Keeps the real window's three lights where `WindowLookRules.lightFrames` says: inside the sidebar beside it, where
 /// AppKit put them in full screen and beside the compact rail. AppKit lays the title bar out again on its own (resize,
-/// key and main changes, full screen, title-bar changes), so the keeper watches for each and places them again. A
+/// key and main changes, full screen, title-bar changes), so the placer watches for each and places them again. A
 /// frame it did not set itself is AppKit's new choice: it is kept as the base the shift is taken from.
 ///
 /// AppKit calls relied on: `NSWindow.standardWindowButton(_:)`, the button's `superview` (the title-bar view) and its
@@ -127,13 +127,13 @@ struct S2PreviewLights: View {
 /// each button and the title-bar view, `NSWindow.styleMask.contains(.fullScreen)`, and the window notifications
 /// didResize, didBecomeKey, didResignKey, didBecomeMain, didResignMain, willEnterFullScreen, didEnterFullScreen,
 /// willExitFullScreen, didExitFullScreen.
-final class WindowLightsKeeper {
+final class WindowLightsPlacer {
     private weak var window: NSWindow?
     private var sidebar: () -> Bool
     private var watch: [NSObjectProtocol] = []
     /// AppKit's own frames (window top left), the base the shift is taken from.
     private(set) var mac: [CGRect] = []
-    /// What the keeper set last; a frame that differs came from AppKit.
+    /// What the placer set last; a frame that differs came from AppKit.
     private var placed: [CGRect] = []
     private var inFullScreen = false
     private static let kinds: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
@@ -178,7 +178,7 @@ final class WindowLightsKeeper {
         guard bs.count == 3, let bar = bs[0].superview else { return }
         let barH = bar.frame.height
         let now = bs.map { WindowLookRules.topLeft($0.frame, barH: barH) }
-        // a light the keeper did not put where it is was put there by AppKit: that one is AppKit's new choice
+        // a light the placer did not put where it is was put there by AppKit: that one is AppKit's new choice
         if mac.count != 3 { mac = now }
         else { for i in 0..<3 where placed.count != 3 || now[i] != placed[i] { mac[i] = now[i] } }
         let full = inFullScreen || w.styleMask.contains(.fullScreen)

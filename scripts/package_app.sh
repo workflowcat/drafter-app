@@ -18,7 +18,7 @@ Builds build/dist/Drafter.app and packs it as build/dist/Drafter-macos-arm64.zip
 
 Environment:
   DRAFTER_CODESIGN_IDENTITY   Developer ID Application identity (else build.codesign_identity in the local config;
-                              empty = ad-hoc, which only runs on the Mac that built it without a Gatekeeper prompt)
+                              empty = ad-hoc, which only runs on the Mac that built it without the macOS app-check prompt)
   DRAFTER_NOTARY_PROFILE      a notarytool keychain profile (xcrun notarytool store-credentials); when set the app is
                               notarized and stapled. Needs a Developer ID identity.
   DRAFTER_DATA                a data folder to bake into the app (else build.data_dir; empty = <home>/data)

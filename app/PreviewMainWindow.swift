@@ -97,28 +97,28 @@ enum MainWindowPreview {
         print("main window: the same NSWindow as main (opens 1040x760, smallest \(Int(JournalLayout.minWindow.w))x\(Int(JournalLayout.minWindow.h)), system frame and shadow); full sidebar from \(Int(WindowLookRules.fullColumn + WindowLookRules.pad + WindowLookRules.mainLeastPage)) pt wide")
     }
 
-    /// The keeper on a real titled window (never shown): the lights move into the sidebar, come back when AppKit moves
+    /// The placer on a real titled window (never shown): the lights move into the sidebar, come back when AppKit moves
     /// one (as a title-bar layout does), go back to AppKit's places beside the compact rail.
     static func lightsCheck() throws {
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 760), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden
         var side = true
-        let keeper = WindowLightsKeeper(w) { side }
+        let placer = WindowLightsPlacer(w) { side }
         func frames() -> [CGRect] {
             [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { k in
                 w.standardWindowButton(k).map { WindowLookRules.topLeft($0.frame, barH: $0.superview?.frame.height ?? 0) } }
         }
         let barH = w.standardWindowButton(.closeButton)?.superview?.frame.height ?? 0
-        let want = WindowLookRules.lightFrames(mac: keeper.mac, titlebarH: barH, sidebar: true, fullScreen: false)
+        let want = WindowLookRules.lightFrames(mac: placer.mac, titlebarH: barH, sidebar: true, fullScreen: false)
         var lines: [String] = [], bad: [String] = []
         func check(_ ok: Bool, _ what: String) { lines.append((ok ? "ok " : "FAIL ") + what); if !ok { bad.append(what) } }
         check(frames() == want && WindowLookRules.lightsFit(frames(), titlebarH: barH), "placed in the sidebar: \(frames().map { "\(Int($0.minX)),\(Int($0.minY))" })")
         // AppKit lays the title bar out again: a light back at its own place
-        if let b = w.standardWindowButton(.closeButton) { b.setFrameOrigin(WindowLookRules.appKit(keeper.mac[0], barH: barH).origin) }
+        if let b = w.standardWindowButton(.closeButton) { b.setFrameOrigin(WindowLookRules.appKit(placer.mac[0], barH: barH).origin) }
         RunLoop.current.run(until: Date().addingTimeInterval(0.15))
         check(frames() == want, "moved back by AppKit: placed again")
-        side = false; keeper.place()
-        check(frames() == keeper.mac, "compact rail: AppKit's places")
+        side = false; placer.place()
+        check(frames() == placer.mac, "compact rail: AppKit's places")
         side = true; w.setContentSize(NSSize(width: 900, height: 700))
         RunLoop.current.run(until: Date().addingTimeInterval(0.15))
         check(frames() == want, "after a resize: in the sidebar")

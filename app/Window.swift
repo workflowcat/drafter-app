@@ -32,7 +32,7 @@ final class AppWindow: NSObject, NSWindowDelegate {
                 w.setFrame(JournalLayout.restore(NSRectFromString(f), visible: v), display: false)
             }
             window = w
-            lights = WindowLightsKeeper(w) { [weak self] in self?.model.sidebar ?? true }
+            lights = WindowLightsPlacer(w) { [weak self] in self?.model.sidebar ?? true }
             // the journal's keys (StreamKeys.route): before the field or the editor sees them
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
                 guard let self, let w = self.window, e.window === w else { return e }
@@ -78,8 +78,8 @@ final class AppWindow: NSObject, NSWindowDelegate {
     var isVisible: Bool { window?.isVisible ?? false }
     func isOwnWindow(_ obj: Any?) -> Bool { guard let w = window, let o = obj as? NSWindow else { return false }; return o === w }
 
-    /// The lights inside the sidebar (Soft 2): WindowLightsKeeper places them again whenever AppKit lays them out.
-    private var lights: WindowLightsKeeper?
+    /// The lights inside the sidebar (Soft 2): WindowLightsPlacer places them again whenever AppKit lays them out.
+    private var lights: WindowLightsPlacer?
     func placeLights() { lights?.place() }
     func windowDidEndLiveResize(_ n: Notification) { keepFrame() }
     func windowDidMove(_ n: Notification) { keepFrame() }
