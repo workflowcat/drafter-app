@@ -212,6 +212,9 @@ enum SecureInput {
         if holder == nil {
             holder = name() ?? "an app"
             log("secure input: on, held by \(holder!)")
+            // keys no longer reach Drafter: nothing of the ghost, its tip or the fix marks stays over the field
+            if Ghost.shared.visible { Ghost.shared.hide("secure input") }
+            FixMarks.shared.clear()
             Menu.shared.refresh()
         }
         if !told, Date().timeIntervalSince(since!) > 20 { told = true; tell() }

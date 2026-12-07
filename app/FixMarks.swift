@@ -8,6 +8,7 @@
 // its tail down to the word, and ⇥'s key cap only while the caret is in the word (where ⇥ puts it back).
 import AppKit
 import ApplicationServices
+import Carbon
 
 final class FixMarks {
     static let shared = FixMarks()
@@ -32,8 +33,9 @@ final class FixMarks {
     private(set) var marks: [Mark] = []
     private let chipPanel = FixMarks.overlay()
     private let chipTip = CaretTip()
-    /// The tip's pill on screen (cocoa): what a click or the resting mouse counts as the chip, not its drop's room.
-    private var chipPill = NSRect.zero
+    /// The tip's pill on screen (cocoa): where the resting mouse keeps it up. `chipHit`: what a click counts as the
+    /// chip, never more than main's chip took and only the pill's solid part (GhostRules.yoursHit); nil: no click.
+    private var chipPill = NSRect.zero, chipHit: NSRect?
     private var shown: Mark?, byCaret = false, leftAt: Date?, hover: (mark: Mark, since: Date)?
     private var timer: Timer?, tick = 0, refreshSeq = 0
 
@@ -197,6 +199,7 @@ final class FixMarks {
     /// Check every mark again: field, app, words, place on screen.
     func refresh() {
         guard !marks.isEmpty else { return }
+        if IsSecureEventInputEnabled() { clear(); return }   // a password field took the keys: no marks over it
         let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
         let focused = Focus.focused()
         for m in marks {
@@ -265,9 +268,14 @@ final class FixMarks {
         let c = Ghost.shared.cocoa(r)
         chipTip.tip = .yours(old, key: byCaret)
         let s = CaretTip.size(chipTip.tip), pill = CaretTip.pillSize(chipTip.tip)
-        let x = c.minX - 8 - CaretTip.roomSide, y = c.maxY + 7 - CaretTip.roomBottom
-        chipPill = NSRect(x: x + CaretTip.roomSide, y: y + CaretTip.roomBottom, width: pill.width, height: pill.height)
-        return NSRect(x: x, y: y, width: s.width, height: s.height)
+        // over the word, its tail 12 pt into it; under the word on the top line; inside the screen's sides
+        let scr = Ghost.shared.screenRects(at: CGPoint(x: c.minX, y: c.midY))?.visible ?? CGRect(x: -1e6, y: -1e6, width: 2e6, height: 2e6)
+        let pl = GhostRules.place(anchor: Double(c.minX) + 12, line: c, pill: pill, left: 20, above: true, gapBelow: 12, screen: scr)
+        chipTip.tailUp = !pl.above; chipTip.tailX = CGFloat(pl.tailX)
+        chipPill = NSRect(x: CGFloat(pl.x), y: CGFloat(pl.y), width: pill.width, height: pill.height)
+        let mainW = ceil((old as NSString).size(withAttributes: [.font: Native.text(13)]).width) + 4   // main's label: the text and its cell's 4 pt
+        chipHit = GhostRules.yoursHit(word: c, pill: chipPill, mainTextWidth: Double(mainW))
+        return NSRect(x: chipPill.minX - CaretTip.roomSide, y: chipPill.minY - CaretTip.roomBottom, width: s.width, height: s.height)
     }
 
     /// Preview (`--ui-preview`): the chip over a made-up word, laid out and never put on the screen.
@@ -284,7 +292,7 @@ final class FixMarks {
     func hitChip(_ p: CGPoint) -> Bool {
         guard shown != nil, chipPanel.isVisible else { return false }
         let h = NSScreen.screens.first?.frame.height ?? 0
-        return chipPill.insetBy(dx: -2, dy: -2).contains(NSPoint(x: p.x, y: h - p.y))
+        return chipHit?.contains(NSPoint(x: p.x, y: h - p.y)) ?? false
     }
 
     // MARK: putting the user's word back
@@ -418,7 +426,7 @@ final class FixMarks {
         let h = NSScreen.screens.first?.frame.height ?? 0
         func ax(_ r: NSRect) -> [CGFloat] { [r.minX, h - r.maxY, r.width, r.height] }
         let j: [String: Any] = ["marks": marks.compactMap { $0.rect.map { [$0.minX, $0.minY, $0.width, $0.height] } },
-                                "chip": chipPanel.isVisible ? ax(chipPill) : NSNull(), "byCaret": byCaret]
+                                "chip": chipPanel.isVisible ? (chipHit.map { ax($0) } ?? NSNull()) : NSNull(), "byCaret": byCaret]
         if let d = try? JSONSerialization.data(withJSONObject: j) { try? d.write(to: Home.data.appendingPathComponent("fixmarks.json")) }
     }
 
