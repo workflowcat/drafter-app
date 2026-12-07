@@ -1,10 +1,11 @@
 // The grey text at the caret and the action chip under it. A non-activating panel: it never takes focus or clicks
 // (a click on the chip is caught on the event tap, Keys.handle and hitChip).
-// Soft 2 (step 8, the S2Caret board): the words tinted with a dotted line, one small tip under the caret naming today's
-// keys, a short glow on words just taken with ⇥, and a fix shown as a dotted line under the user's letters with the
-// word in the tip (app/CaretSoft2.swift). When a ghost is asked for, shown, taken or dropped is unchanged.
+// Soft 2 (step 8, the S2Caret board): the panel's geometry and movement are main's. Only its paint changed (the tint,
+// the dotted line under inline words). The tip under the caret and the glow on words just taken are separate
+// click-through panels the ghost owns (app/CaretSoft2.swift), placed when a ghost shows, never per typed letter.
 import AppKit
 import ScreenCaptureKit
+import Carbon
 
 final class Ghost {
     static let shared = Ghost()
@@ -31,52 +32,28 @@ final class Ghost {
     let mark = KindMark()
     private var fontCache: (AXUIElement, NSFont, NSColor?)?
 
-    /// Soft 2 parts of the plain ghost and the fix ghost (none on a chip, the mid-line card, the boxed words or the
-    /// next-message card): the tip, the glow, the fix's dotted line.
-    let tip = CaretTip()
-    let glow = TakenGlow(frame: .zero)
-    let typo = DotLine()
-    /// The Soft 2 inline layout is in use (the plain ghost or a fix; the tip itself may be off: GhostRules.tip).
-    private(set) var tipOn = false
-    /// The caret's x in the panel: the panel reaches left of it for the tip, the fix's letters, the words just taken.
-    private var lead: CGFloat = 0
-    /// The caret as last laid out (cocoa) and its line's height; typing moves it right with the panel.
-    private var lastCaret = CGRect.zero, lineH: CGFloat = 0
-    /// Words were just taken with ⇥ and the rest stays (the glow runs); `backUntil`: ⌫ takes them back until then
-    /// (KeyHooks' undo record, epoch seconds), the only time the tip names ⌫ back.
-    private(set) var justTook = false
-    private var backUntil: Double?
-    private var backLive: Bool { justTook && (backUntil.map { $0 > Date().timeIntervalSince1970 } ?? false) }
-    /// The glow on screen (cocoa) and the caret it was lit at: any other caret stops it.
-    private var glowAt: CGRect?, glowCaret: CGPoint?
-    /// A fix whose tip does not fit on the caret's screen: its word is drawn at the caret as before Soft 2.
-    private(set) var fixInline = false
-    /// The caret's screen (frame and visible frame), kept while the caret stays on it; previews set their own.
-    private var screenCache: (frame: CGRect, visible: CGRect)?
-    var previewScreen: CGRect?
-    /// What the inline layout was last made from; the realign after a typed letter asks again with the same, and gets
-    /// the frame typing already gave (nothing measured or placed). `freeMove`: the tip was not slid or flipped by a
-    /// screen edge, so typing may carry it along.
-    private struct LayoutKey: Equatable {
-        let text: String, replace: String, back: Bool, took: Bool, glow: CGRect?, caret: CGRect, lh: CGFloat, dark: Bool?, lw: CGFloat, every: Bool?
-    }
-    private var layoutKey: LayoutKey?, freeMove = false
-    private func layoutKeyNow(_ c: CGRect, _ lh: CGFloat) -> LayoutKey {
-        LayoutKey(text: text, replace: replace, back: backLive, took: justTook, glow: glowAt, caret: c, lh: lh, dark: hostDark,
-                  lw: label.frame.width, every: previewEveryGhost)
-    }
-    /// Previews only: the other side of GhostRules.takeTipEveryGhost, to render both.
-    var previewEveryGhost: Bool?
-    private func tipFor(ghost: String, fix: Bool, back: Bool) -> GhostRules.Tip? {
-        GhostRules.tip(ghost: ghost, fix: fix, back: back, everyGhost: previewEveryGhost ?? GhostRules.takeTipEveryGhost)
-    }
-    /// The ground under the field, from its text colour (GhostRules.hostDark); nil = not known, the Mac's own look.
+    /// Soft 2: the tip naming today's keys and the glow on words just taken, each in its own panel that never takes the
+    /// mouse, never becomes key or main. Both lie outside the ghost's panel, which moves as on main.
+    let tipPanel = FixMarks.overlay(), tip = CaretTip()
+    let glowPanel = FixMarks.overlay(), glow = TakenGlow(frame: .zero)
+    /// The caret (cocoa) and field the tip was placed for: the start of the words on show. Typing does not move it;
+    /// another line, a caret left of it, another field, new words or a new tip text place it again.
+    private var tipAt: CGRect?, tipEl: AXUIElement?, tipStale = false
+    /// ⌫ back is named only while KeyHooks' undo record can still run (KeyHooks.backLive); `backCheck` for previews.
+    private(set) var back = false
+    var backCheck: () -> Bool = { KeyHooks.backLive() }
+    /// A ⇥ took words and the rest stayed: the glow waits for the caret the field reports (Keys.accept's place) on the
+    /// same line. `lastCaret`: the caret at the last show, the line a take is on. `glowCaret`: where a glow is lit.
+    private var pendingGlow: (lead: CGFloat, width: CGFloat, line: CGFloat)?, lastCaret = CGRect.zero, lastH: CGFloat = 0
+    private var glowCaret: CGPoint?
+    /// The ground under the field from its text colour (GhostRules.hostDark); nil = not known, the Mac's own look.
     private(set) var hostDark: Bool?
-    /// Previews only (`--ui-preview`, no field): the made-up field's text colour.
-    var previewField: NSColor?
+    private var tintCache: (field: NSColor?, tint: NSColor)?
+    /// Previews only: the made-up field's text colour, the screen, and the other side of GhostRules.takeTipEveryGhost.
+    var previewField: NSColor?, previewScreen: CGRect?, previewEveryGhost: Bool?
 
     init() {
-        panel = PassivePanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
+        panel = NSPanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
         panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false
         panel.level = .popUpMenu; panel.ignoresMouseEvents = true; panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
@@ -84,80 +61,29 @@ final class Ghost {
         label.lineBreakMode = .byClipping
         chip.lineBreakMode = .byTruncatingTail
         chipBox.addSubview(mark); chipBox.addSubview(chip)
-        v.addSubview(midBox); v.addSubview(glow); v.addSubview(label); v.addSubview(chipBox); v.addSubview(typo); v.addSubview(tip)
-        midBox.isHidden = true; tip.isHidden = true; typo.isHidden = true; glow.isHidden = true
-        typo.token = .main
+        v.addSubview(midBox); v.addSubview(label); v.addSubview(chipBox)
+        midBox.isHidden = true
+        tipPanel.contentView = tip; glowPanel.contentView = glow
+        // another screen layout or another app: the tip goes, and is placed again on the next show
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.screenCache = nil
+            self?.quietParts()
         }
-    }
-
-    /// The tip, the glow and the fix line away (a chip, a card, the boxed or mid-line words, or nothing); the words
-    /// shown again (a fix hid them).
-    private func quietParts() {
-        if tipOn || !typo.isHidden { tip.isHidden = true; typo.isHidden = true }
-        stopGlow()
-        label.isHidden = false
-        tipOn = false; justTook = false; backUntil = nil; lead = 0; layoutKey = nil
-    }
-
-    private func stopGlow() { if !glow.isHidden { glow.stop() }; glowAt = nil; glowCaret = nil }
-
-    /// The screen holding `p` (cocoa): its frame and visible frame. One lookup per screen, not per key.
-    func screenRects(at p: CGPoint) -> (frame: CGRect, visible: CGRect)? {
-        if let r = previewScreen { return (r, r) }
-        if let s = screenCache, s.frame.contains(p) { return s }
-        guard let s = NSScreen.screens.first(where: { $0.frame.contains(p) }) ?? NSScreen.main else { return nil }
-        screenCache = (s.frame, s.visibleFrame)
-        return screenCache
-    }
-
-    /// KeyHooks.tabDone: the ⇥ just taken can be taken back with ⌫ until `until` (epoch seconds); the tip says so
-    /// until then, and no longer (one check when it runs out, nothing per key).
-    func backReady(until: Double) {
-        guard justTook, visible else { return }
-        backUntil = until
-        refreshTip()
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, until - Date().timeIntervalSince1970) + 0.05) { [weak self] in
-            guard let self, self.backUntil == until else { return }
-            self.backUntil = nil; self.refreshTip()
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.quietParts()
         }
-    }
-
-    /// The tip's words for the ghost as it is now; laid out again only when they change.
-    private func refreshTip() {
-        guard tipOn, visible else { return }
-        let t = tipFor(ghost: text, fix: !replace.isEmpty && !fixInline, back: backLive)
-        guard t != tip.tip || tip.isHidden != (t == nil) else { return }
-        if !layoutInline(lastCaret, lh: lineH, display: true) { quietParts(); placePlain(lastCaret, lh: lineH, display: true) }
-    }
-
-    /// The ground under a field Drafter read the colour of, from the cache only (no Accessibility call): FixMarks' lines.
-    func hostDark(for el: AXUIElement) -> Bool? {
-        guard let c = fontCache, CFEqual(c.0, el) else { return nil }
-        return GhostRules.hostDark(field: Ghost.rgb(c.2))
-    }
-
-    /// A text colour from AX as sRGB, nil when there is none or it is see-through (GhostRules.fieldColour).
-    static func rgb(_ c: NSColor?) -> (Double, Double, Double)? {
-        guard let s = c?.usingColorSpace(.sRGB) else { return nil }
-        return GhostRules.fieldColour(Double(s.redComponent), Double(s.greenComponent), Double(s.blueComponent), alpha: Double(s.alphaComponent))
-    }
-
-    /// The panel's width for the words as laid out now.
-    private var fitWidth: CGFloat {
-        tipOn ? max(lead + label.frame.width + 4, tip.isHidden ? 0 : tip.frame.maxX, glow.isHidden ? 0 : glow.frame.maxX)
-              : label.frame.width + (mid ? 2 * Ghost.midPad : 4)
     }
 
     /// The field's font and text colour at the caret (read once per field), else a size from the caret's height.
     /// No colour from AX (Chromium, Dia): GhostRules.ghostColour's mid grey, the same on light and dark pages.
     private func fieldFont(_ height: CGFloat) -> (NSFont, NSColor) {
         func tint(_ c: NSColor?) -> NSColor {
+            if let t = tintCache, t.field === c { return t.tint }   // the same field's colour: worked out once
             let rgb = Ghost.rgb(c)
-            self.hostDark = GhostRules.hostDark(field: rgb)
+            hostDark = GhostRules.hostDark(field: rgb)
             let g = GhostRules.ghostColour(field: rgb)
-            return NSColor(srgbRed: g.0, green: g.1, blue: g.2, alpha: g.3)
+            let t = NSColor(srgbRed: g.0, green: g.1, blue: g.2, alpha: g.3)
+            tintCache = (c, t)
+            return t
         }
         var web = false
         if let s = Keys.shared.spot {
@@ -166,6 +92,24 @@ final class Ghost {
             web = Focus.isWeb(s.app)
         }
         return (.systemFont(ofSize: GhostRules.fallbackSize(caretHeight: Double(height), web: web)), tint(previewField))
+    }
+
+    /// A text colour from AX as sRGB, nil when there is none or it is see-through (GhostRules.fieldColour).
+    static func rgb(_ c: NSColor?) -> (Double, Double, Double)? {
+        guard let s = c?.usingColorSpace(.sRGB) else { return nil }
+        return GhostRules.fieldColour(Double(s.redComponent), Double(s.greenComponent), Double(s.blueComponent), alpha: Double(s.alphaComponent))
+    }
+
+    /// The ground under a field Drafter read the colour of, from the cache only (no Accessibility call): FixMarks.
+    func hostDark(for el: AXUIElement) -> Bool? {
+        guard let c = fontCache, CFEqual(c.0, el) else { return nil }
+        return GhostRules.hostDark(field: Ghost.rgb(c.2))
+    }
+
+    /// The visible frame of the screen holding `p` (cocoa); previews give their own.
+    func visibleFrame(at p: CGPoint) -> CGRect? {
+        if let r = previewScreen { return r }
+        return (NSScreen.screens.first(where: { $0.frame.contains(p) }) ?? NSScreen.main)?.visibleFrame
     }
 
     /// A click (event tap location, top-left based) on the action chip: keys round three runs an outside action only
@@ -213,11 +157,13 @@ final class Ghost {
     }
 
     func show(_ suggestion: String, action: [String: Any]?, at caret: CGRect, replace: String = "", mid: Bool = false, why: String = "replaced") {
+        // secure input: nothing is drawn over the field (a late answer, realign or ⇥ placing comes to nothing)
+        if IsSecureEventInputEnabled() { if panel.isVisible || tipPanel.isVisible { hide("secure input") }; return }
+        let newWords = suggestion != text || replace != self.replace
         // the same words drawn again at the caret (realign) keep their counts; anything else is a new ghost
         if suggestion != text || action != nil || !replace.isEmpty {
             if plainVisible { gone(why, new: action == nil && replace.isEmpty ? suggestion.count : nil) }
             shownLen = suggestion.count; typedIn = 0
-            justTook = false; backUntil = nil; fixInline = false; stopGlow()
         }
         plain()
         self.mid = mid && action == nil && replace.isEmpty && !suggestion.isEmpty
@@ -236,7 +182,6 @@ final class Ghost {
         paint(suggestion)
         label.sizeToFit()
         let lh = max(c.height, label.frame.height)
-        lastCaret = c; lineH = lh
         var w: CGFloat = suggestion.isEmpty ? 0 : label.frame.width
         // a chip: a flat row under the caret - kind square, then the offer
         var chipH: CGFloat = 0, chipW: CGFloat = 0
@@ -270,96 +215,99 @@ final class Ghost {
             chipBox.isHidden = false; chipBox.needsDisplay = true; mark.needsDisplay = true
             w = max(w, chipW)
         } else { chipBox.isHidden = true }
-        if self.mid { quietParts(); placeMid(c, lh: lh); appear(); return }
-        if boxed { quietParts(); fitBoxed(at: c); appear(); return }
-        if action == nil, layoutInline(c, lh: lh) { appear(); return }
-        quietParts()
-        if fixInline { label.sizeToFit(); w = label.frame.width }   // a fix with no room for its tip: "→ word" at the caret
-        placePlain(c, lh: lh, chipH: chipH, width: w, display: false)
-        appear()
-    }
-
-    /// The words (and an action chip under them) from the caret, as before Soft 2.
-    private func placePlain(_ c: CGRect, lh: CGFloat, chipH: CGFloat = 0, width w: CGFloat? = nil, display: Bool) {
+        if self.mid || boxed || action != nil || suggestion.isEmpty { quietParts() }
+        if self.mid { placeMid(c, lh: lh); appear(); return }
+        if boxed { fitBoxed(at: c); appear(); return }
         let gap: CGFloat = chipH > 0 ? 6 : 0
-        let frame = NSRect(x: c.maxX, y: c.minY - chipH - gap, width: (w ?? label.frame.width) + 4, height: lh + chipH + gap)
-        panel.setFrame(frame, display: display)
+        let frame = NSRect(x: c.maxX, y: c.minY - chipH - gap, width: w + 4, height: lh + chipH + gap)
+        panel.setFrame(frame, display: false)
         // baseline: the grey text sits on the caret's line, centred in its height like the text it continues
         label.frame = NSRect(x: 0, y: chipH + gap + (lh - label.frame.height) / 2, width: label.frame.width, height: label.frame.height)
+        appear()
+        if action == nil, !suggestion.isEmpty { caretParts(c, lh: lh, newWords: newWords) }
     }
 
-    /// Soft 2 inline (S2Caret): the words on the caret's line from the caret; the tip under the caret (over it when
-    /// the screen has no room below, slid inside the screen's sides, its tail at the caret: GhostRules.place); a
-    /// fix's dotted line under the user's letters; the glow on words just taken. Laid out in screen points, then the
-    /// panel is their union cut to the caret's screen, so it never spills onto another display. All of it is
-    /// click-through. False: nothing for this layout (no tip and no glow; or a fix whose tip does not fit, which then
-    /// shows "→ word" at the caret: `fixInline`).
-    @discardableResult
-    private func layoutInline(_ c: CGRect, lh: CGFloat, display: Bool = false) -> Bool {
-        let fix = !replace.isEmpty
-        lastCaret = c; lineH = lh
-        let k = layoutKeyNow(c, lh)
-        if tipOn, k == layoutKey { return true }   // the realign after a typed letter: already there
-        layoutKey = nil
-        let t = tipFor(ghost: text, fix: fix, back: backLive)
-        guard t != nil || justTook || glowAt != nil else { return false }
-        let x0 = c.maxX
-        let scr = screenRects(at: CGPoint(x: x0, y: c.midY))
-        // the fix: the user's letters before the caret (and the space typed after them, for a fix at a word's end)
-        var typoLead: CGFloat = 0, typoW: CGFloat = 0
-        if fix, let f = label.font {
-            let a: [NSAttributedString.Key: Any] = [.font: f]
-            var word = replace
-            while word.last == " " || word.last == "\u{A0}" { word.removeLast() }
-            typoLead = ceil((replace as NSString).size(withAttributes: a).width)
-            typoW = ceil((word as NSString).size(withAttributes: a).width)
-        }
-        var tipRect: CGRect?
-        if let t {
-            let ps = CaretTip.pillSize(t)
-            let pl = GhostRules.place(anchor: Double(x0), line: CGRect(x: x0, y: c.minY, width: 1, height: lh), pill: ps,
-                                      left: Double(fix ? typoLead + 3 : 20), above: false, gapBelow: fix ? 12 : GhostRules.tipGap,
-                                      screen: scr?.visible ?? CGRect(x: -1e6, y: -1e6, width: 2e6, height: 2e6))
-            freeMove = !pl.above && pl.x == Double(x0) - Double(fix ? typoLead + 3 : 20)
-            if fix, !pl.fits {   // its word would not be all on screen: drawn at the caret instead, as before Soft 2
-                if !fixInline { fixInline = true; paint(text); label.sizeToFit() }
-                return false
-            }
-            tip.tailUp = !pl.above; tip.tailX = CGFloat(pl.tailX)
-            let ts = CaretTip.size(t)
-            tipRect = CGRect(x: CGFloat(pl.x) - CaretTip.roomSide, y: CGFloat(pl.y) - CaretTip.roomBottom, width: ts.width, height: ts.height)
-        }
-        if fix, fixInline { fixInline = false; paint(text); label.sizeToFit() }
-        // the glow stays only where it was lit (the caret it was lit at); a caret anywhere else stops it
-        if let g = glowCaret, abs(g.x - x0) > 1 || abs(g.y - c.minY) > 1 { stopGlow() }
+    // MARK: Soft 2: the tip and the glow (their own panels; nothing here runs per typed letter)
+
+    /// After the plain ghost or a fix is drawn at `c`. A realign after a typed letter (same words, same line, the caret
+    /// right of where the tip was placed, same field) does nothing here but compare.
+    private func caretParts(_ c: CGRect, lh: CGFloat, newWords: Bool) {
+        lastCaret = c; lastH = lh
+        if let p = pendingGlow {   // Keys.accept's place: the caret the field reports after the ⇥'s insert
+            pendingGlow = nil
+            if abs(p.line - c.minY) <= 1 { lightGlow(c, lh: lh, p) }
+        } else if let g = glowCaret, abs(g.x - c.maxX) > 1 || abs(g.y - c.minY) > 1 { stopGlow() }
+        let el = Keys.shared.spot?.el
+        let moved: Bool = tipAt.map { abs($0.minY - c.minY) > 1 || c.maxX < $0.maxX - 1 } ?? true
+        let otherField: Bool
+        switch (el, tipEl) { case (nil, nil): otherField = false; case let (x?, y?): otherField = !CFEqual(x, y); default: otherField = true }
+        guard newWords || moved || otherField || tipStale else { return }
+        if newWords { back = false }
+        tipEl = el
+        placeTip(c, lh: lh)
+    }
+
+    /// The tip under the caret by GhostRules.place on the screen holding the caret: flipped above with no room below,
+    /// slid inside the screen's sides, not shown when it cannot fit.
+    private func placeTip(_ c: CGRect, lh: CGFloat) {
+        tipAt = c; tipStale = false
+        guard !IsSecureEventInputEnabled(), let t = GhostRules.tip(ghost: text, fix: !replace.isEmpty, back: back,
+                                                                    everyGhost: previewEveryGhost ?? GhostRules.takeTipEveryGhost),
+              let scr = visibleFrame(at: CGPoint(x: c.minX, y: c.midY)) else { hideTip(); return }
+        let ps = CaretTip.pillSize(t)
+        let pl = GhostRules.place(anchor: Double(c.maxX), line: CGRect(x: c.maxX, y: c.minY, width: 1, height: lh), pill: ps,
+                                  left: 20, above: false, screen: scr)
+        guard pl.fits else { hideTip(); return }
         let look = NSAppearance.host(dark: hostDark)
-        if tip.appearance != look {
-            tip.appearance = look; typo.appearance = look; glow.appearance = look
-            tip.needsDisplay = true; typo.needsDisplay = true; glow.needsDisplay = true
+        if tip.appearance != look { tip.appearance = look; tip.needsDisplay = true }
+        tip.tip = t; tip.tailUp = !pl.above; tip.tailX = CGFloat(pl.tailX)
+        let s = CaretTip.size(t)
+        tipPanel.setFrame(NSRect(x: CGFloat(pl.x) - CaretTip.roomSide, y: CGFloat(pl.y) - CaretTip.roomBottom, width: s.width, height: s.height), display: true)
+        tipPanel.orderFrontRegardless()
+    }
+
+    private func hideTip() { if tipPanel.isVisible { tipPanel.orderOut(nil) } }
+
+    /// The glow over the words just taken, ending at the caret the field reported. Its place is kept under Reduce
+    /// Motion too; only the fade is left out there.
+    private func lightGlow(_ c: CGRect, lh: CGFloat, _ p: (lead: CGFloat, width: CGFloat, line: CGFloat)) {
+        glowCaret = CGPoint(x: c.maxX, y: c.minY)
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, !IsSecureEventInputEnabled() else { return }
+        let r = NSRect(x: c.maxX - p.lead, y: c.minY - 2, width: p.width, height: lh + 2)
+        let look = NSAppearance.host(dark: hostDark)
+        if glow.appearance != look { glow.appearance = look; glow.needsDisplay = true }
+        glowPanel.setFrame(r, display: false)
+        glow.flash(NSRect(origin: .zero, size: r.size))
+        glowPanel.orderFrontRegardless()
+        DispatchQueue.main.asyncAfter(deadline: .now() + TakenGlow.hold + TakenGlow.fade + 0.05) { [weak self] in
+            guard let self, self.glowCaret == CGPoint(x: c.maxX, y: c.minY) else { return }
+            self.glowPanel.orderOut(nil)
         }
-        tip.tip = t
-        let lw: CGFloat = fix ? 0 : label.frame.width
-        let labelR = CGRect(x: x0, y: c.minY + (lh - label.frame.height) / 2, width: lw, height: label.frame.height)
-        let typoR = CGRect(x: x0 - typoLead, y: c.minY - 1 - DotLine.height, width: typoW, height: DotLine.height)
-        var all = CGRect(x: x0, y: c.minY, width: lw + 4, height: lh)
-        if let r = tipRect { all = all.union(r) }
-        if fix { all = all.union(typoR) }
-        if let g = glowAt { all = all.union(g) }
-        if let f = scr?.frame, previewScreen == nil { let cut = all.intersection(f); if !cut.isNull, cut.width > 0, cut.height > 0 { all = cut } }
-        // no rounding: typing moves the panel by fractional widths, and the realign after it must land on the same
-        // frame, so the window server is not asked to move it again
-        let o = all.origin
-        lead = x0 - o.x
-        if let r = tipRect { tip.frame = r.offsetBy(dx: -o.x, dy: -o.y) }
-        label.frame = labelR.offsetBy(dx: -o.x, dy: -o.y)
-        label.isHidden = fix
-        if fix { typo.frame = typoR.offsetBy(dx: -o.x, dy: -o.y); typo.isHidden = typoW < 2; typo.needsDisplay = true } else { typo.isHidden = true }
-        if let g = glowAt { glow.frame = g.offsetBy(dx: -o.x, dy: -o.y) }
-        tip.isHidden = t == nil; tipOn = true
-        if tipRect == nil { freeMove = true }
-        panel.setFrame(all, display: display)
-        layoutKey = k
-        return true
+    }
+
+    private func stopGlow() {
+        pendingGlow = nil; glowCaret = nil
+        if glowPanel.isVisible { glow.stop(); glowPanel.orderOut(nil) }
+    }
+
+    /// The tip and the glow away (a chip, a card, the boxed or mid-line words, a hide, another app or screen layout).
+    private func quietParts() {
+        hideTip(); stopGlow()
+        tipAt = nil; tipEl = nil; tipStale = false; back = false
+    }
+
+    /// KeyHooks: its ⇥ undo record changed, a key came, or its time ran out. The tip names ⌫ back only while
+    /// KeyHooks.backLive; when that ends the tip is drawn again where it is.
+    func undoChanged() {
+        let live = visible && action == nil && replace.isEmpty && !mid && !boxed && !isDraft && backCheck()
+        guard live != back else { return }
+        back = live
+        if live {   // its end: one check when the time runs out
+            DispatchQueue.main.asyncAfter(deadline: .now() + KeyRules.tabBackSeconds + 0.05) { [weak self] in self?.undoChanged() }
+            tipStale = true   // drawn with ⌫ back at the caret Keys.accept's place reads
+        } else if let a = tipAt, tipPanel.isVisible || tipStale {
+            placeTip(a, lh: lastH)
+        }
     }
 
     /// The grey words as a chip: the action chip's ground and row, a mark, then the words; its top under `c` (a chip
@@ -421,6 +369,8 @@ final class Ghost {
     var shownOption: [String: String]? { isDraft && index < options.count ? options[index] : nil }
 
     func showDraft(_ opts: [[String: String]], field: CGRect?, caret: CGRect) {
+        if IsSecureEventInputEnabled() { return }
+        quietParts()
         gone("draft")   // a next-message card in the place of grey words
         options = opts; index = 0; expanded = false; draftField = field; draftCaret = caret
         layoutDraft()
@@ -450,7 +400,6 @@ final class Ghost {
             panel.contentView?.addSubview(cardKey)
             panel.contentView?.addSubview(cardMark)
         }
-        quietParts(); label.isHidden = false
         card.isHidden = false; head.isHidden = false; cardMark.isHidden = false; chipBox.isHidden = true
         card.needsDisplay = true
         // head: the kind's mark, the gist, "1/3 ←→" in quiet mono; one keycap on the right says what ↓/↑ do
@@ -501,9 +450,9 @@ final class Ghost {
         altHint = h
         paint(text)
         if boxed { fitBoxed(); return }
-        label.sizeToFit(); if tipOn { label.frame.origin.x = lead }
+        label.sizeToFit()
         var f = panel.frame
-        f.size.width = fitWidth
+        f.size.width = label.frame.width + (mid ? 2 * Ghost.midPad : 4)
         panel.setFrame(f, display: true)
         if mid { midBox.frame.size.width = f.size.width; midBox.needsDisplay = true }
     }
@@ -513,11 +462,9 @@ final class Ghost {
         let font = label.font ?? .systemFont(ofSize: 13)
         let cut = t.index(t.endIndex, offsetBy: -min(unsure, t.count))
         let m = NSMutableAttributedString()
-        // a fix: no words at the caret; the word as it should be is in the tip, a dotted line under the user's letters.
-        // No room for the tip on this screen: a coral arrow and the word at the caret, as before Soft 2
-        if !replace.isEmpty, !fixInline { label.attributedStringValue = m; return }
+        // a fix: a coral arrow, then the whole word as it should be
         if !replace.isEmpty { m.append(NSAttributedString(string: " → ", attributes: [.font: font, .foregroundColor: Native.warn])) }
-        // Soft 2: the inline words keep a dotted line in their own tint (`.s2c-ghost`); none on a card
+        // Soft 2: the inline words keep a dotted line in their own tint (`.s2c-ghost`); none on a card or a fix
         var line: [NSAttributedString.Key: Any] = [:]
         if !mid, !boxed, replace.isEmpty {
             line = [.underlineStyle: NSUnderlineStyle.thick.rawValue | NSUnderlineStyle.patternDot.rawValue,
@@ -541,53 +488,42 @@ final class Ghost {
         unsure = max(0, min(tail, text.count))
         paint(text)
         if boxed { fitBoxed(); return }
-        label.sizeToFit(); if tipOn { label.frame.origin.x = lead }
-        if tipOn, tipFor(ghost: text, fix: false, back: backLive) != tip.tip { refreshTip(); return }   // one word became more: ⇧⇥ all
+        label.sizeToFit()
         var f = panel.frame
-        f.size.width = max(f.size.width, fitWidth)
+        f.size.width = max(f.size.width, label.frame.width + (mid ? 2 * Ghost.midPad : 4))
         panel.setFrame(f, display: true)
         if mid { midBox.frame.size.width = f.size.width; midBox.needsDisplay = true }
+        if let a = tipAt, !mid { placeTip(a, lh: lastH) }   // more words: the tip may name ⇧⇥ now (once per extend)
     }
 
     /// Typing the same letters as the ghost keeps it and only drops what was typed.
     /// Letters that only differ as apostrophes, quotes or a no-break space match (GhostRules.typedInto).
+    /// `taken`: ⇥ took these words (Keys.accept): the glow waits for the caret the field reports. The look only.
     func consume(_ typed: String, taken: Bool = false) -> Bool {
         guard !text.isEmpty, action == nil, !isDraft, replace.isEmpty, let n = GhostRules.typedInto(ghost: text, typed: typed) else { return false }
+        if taken { tookWords(typed) } else if glowCaret != nil || pendingGlow != nil || back { stopGlow(); undoChanged() }
         typedIn += n
         if text.count == n { hide("typed all"); return true }   // typed it all: nothing left to show
         text.removeFirst(n)
         unsure = min(unsure, text.count); altHint = ""   // the other ideas were for the spot before these letters
         paint(text)
         if boxed { fitBoxed(); return true }   // a chip stays put while the user types into it
-        label.sizeToFit(); if tipOn { label.frame.origin.x = lead }
+        label.sizeToFit()
         var f = panel.frame
         // move right by the width of what was typed
         let typedW = (typed as NSString).size(withAttributes: [.font: label.font as Any]).width
-        lastCaret.origin.x += typedW
-        if !mid, taken || (tipOn && (justTook || glowAt != nil)) { took(typed, taken: taken); return true }
-        // the tip's words change only when the words left go from several to one (⇧⇥ all goes)
-        if tipOn, tipFor(ghost: text, fix: false, back: false) != tip.tip { refreshTip(); return true }
-        f.origin.x += typedW
-        f.size.width = fitWidth
+        f.origin.x += typedW; f.size.width = label.frame.width + (mid ? 2 * Ghost.midPad : 4)
         panel.setFrame(f, display: true)
-        if tipOn { layoutKey = freeMove ? layoutKeyNow(lastCaret, lineH) : nil }
         if mid { midBox.frame.size.width = f.size.width; midBox.needsDisplay = true }
         return true
     }
 
-    /// ⇥ took `piece` and the rest stays (taken): the words just taken glow once (never under Reduce Motion) and the
-    /// tip says ⌫ back once KeyHooks has the undo (backReady). A letter typed after that (not taken): the glow stops
-    /// and ⌫ back goes. Only on these two keys, never per letter typed.
-    private func took(_ piece: String, taken: Bool) {
-        justTook = taken; backUntil = nil
+    /// Where the glow will go: the words just taken, measured in the field's font, ending at the caret.
+    private func tookWords(_ piece: String) {
         stopGlow()
-        if taken, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-           let span = GhostRules.glowSpan(piece: piece, width: { [font = label.font] in Double(($0 as NSString).size(withAttributes: [.font: font as Any]).width) }) {
-            glowAt = CGRect(x: lastCaret.maxX - CGFloat(span.lead), y: lastCaret.minY - 2, width: CGFloat(span.width), height: lineH + 2)
-            glowCaret = CGPoint(x: lastCaret.maxX, y: lastCaret.minY)
-        }
-        if !layoutInline(lastCaret, lh: lineH, display: true) { quietParts(); placePlain(lastCaret, lh: lineH, display: true); return }
-        if let g = glowAt { glow.flash(g.offsetBy(dx: -panel.frame.minX, dy: -panel.frame.minY)) }
+        guard !mid, !boxed, let span = GhostRules.glowSpan(piece: piece, width: { [font = label.font] in
+            Double(($0 as NSString).size(withAttributes: [.font: font as Any]).width) }) else { return }
+        pendingGlow = (CGFloat(span.lead), CGFloat(span.width), lastCaret.minY)
     }
 
     func hide(_ why: String = "other") {
@@ -597,7 +533,7 @@ final class Ghost {
         gone(why)
         if !replace.isEmpty { Fixer.hidden() }   // a fix offer went: taken, typed over or expired (log)
         text = ""; action = nil; replace = ""; unsure = 0; altHint = ""; mid = false; boxed = false; midBox.isHidden = true; plain()
-        quietParts(); label.isHidden = false
+        quietParts()
         panel.orderOut(nil)
     }
 

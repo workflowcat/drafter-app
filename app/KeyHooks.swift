@@ -6,7 +6,7 @@ import Carbon
 
 enum KeyHooks {
     /// What the last Tab put in, its field and app (set on the main queue once the insert went out).
-    static var tabUndo: (rule: TabUndo, el: AXUIElement, pid: pid_t)?
+    static var tabUndo: (rule: TabUndo, el: AXUIElement, pid: pid_t)? { didSet { Ghost.shared.undoChanged() } }   // the look only: ⌫ back in the tip
     static var esc = EscPause()
 
     /// Keys.accept after a Tab or ⇧Tab put `piece` in (`rev` = editRevision at that key; nil = not from a Tab key).
@@ -15,7 +15,17 @@ enum KeyHooks {
         guard let rev, Drafter.shared.settings.tabBack,
               let u = KeyRules.tabUndo(piece: piece, given: given, full: full, rev: rev, at: Date().timeIntervalSince1970) else { return }
         tabUndo = (u, s.el, s.app.processIdentifier)
-        Ghost.shared.backReady(until: u.at + KeyRules.tabBackSeconds)   // the look only: the tip says ⌫ back while it can
+    }
+
+    /// The record could still run now: there is one, no key came since its ⇥ (KeyRules.tabBack wants the very next
+    /// key), its time is not up, the switch is on, and its app and field are the ones in front. Ghost's tip names ⌫
+    /// back only while this holds; asked when the record changes, on the next key and when the time runs out.
+    static func backLive() -> Bool {
+        guard let t = tabUndo, Drafter.shared.settings.tabBack, Keys.shared.editRevision == t.rule.rev,
+              Date().timeIntervalSince1970 - t.rule.at < KeyRules.tabBackSeconds,
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == t.pid,
+              let el = Keys.shared.spot?.el, CFEqual(el, t.el) else { return false }
+        return true
     }
 
     /// On the tap, for a Backspace with no modifiers: true = it took the Tab back and the key is swallowed. The field

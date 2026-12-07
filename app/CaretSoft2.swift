@@ -1,6 +1,6 @@
 // Soft 2 step 8 (the S2Caret board): the small tip at the caret, the glow on words just taken, the dotted line under a
-// word. Drawn parts only: the panels they sit in (Ghost, FixMarks) never take clicks or focus, and nothing here runs a
-// timer. The tip and the line are drawn when what they say changes, never per keystroke; the glow is one Core Animation
+// word. Drawn parts only: the panels they sit in (owned by Ghost and FixMarks) never take clicks or focus, and nothing
+// here runs a timer. The tip and the line are drawn when what they say changes, never per keystroke; the glow is one Core Animation
 // fade that runs off the main thread. Tokens: app/Soft2Rules.swift (soft2-cursor.css `.s2c-tip`, `.s2c-taken`,
 // `.s2c-off`, `.s2c-fixed`); which keys a tip names: GhostRules.tip.
 import AppKit

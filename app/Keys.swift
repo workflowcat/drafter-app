@@ -192,7 +192,7 @@ final class Keys {
         if type == .leftMouseUp { if swallowUp { swallowUp = false; return nil }; return pass }
         if type == .scrollWheel { if !FixMarks.shared.marks.isEmpty { FixMarks.shared.moved(scroll: true) }; EditMarks.shared.scrolled(); return pass }
         inputRevision += 1
-        if type != .flagsChanged { editRevision += 1 }
+        if type != .flagsChanged { editRevision += 1; if Ghost.shared.back { DispatchQueue.main.async { Ghost.shared.undoChanged() } } }   // the look only: a key spends ⌫ back
         if !(type == .flagsChanged && event.getIntegerValueField(.keyboardEventKeycode) == 54) { commandTaps.other() }   // Right ⌘ twice: nothing between
         if type == .leftMouseDown || type == .rightMouseDown { CommandCard.shared.click(event.location); keysFloor = keyRevision + 1; recentKeys = [] }
         let typed = type == .keyDown ? Keys.keyText(event) : ""
