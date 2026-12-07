@@ -408,6 +408,16 @@ struct S2RowGround: View {
     }
 }
 
+/// A pane's face on its depth ledge, drawn behind a card (the Journal's open row and its Combine card): no outline,
+/// no room, no clicks.
+struct S2PaneGround: View {
+    var radius: CGFloat = 14
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        ZStack { shape.fill(S2Ink.depth).offset(y: 3); shape.fill(S2Ink.host) }
+    }
+}
+
 /// A text field drawn as a Soft 2 well, inside the frame its caller gives it (main's sizes stay with the caller).
 struct S2WellBox: View {
     var focused = false
@@ -431,7 +441,7 @@ enum S2Ink {
     static let ink = c(.ink), g1 = c(.g1), g2 = c(.g2), disc = c(.disc), line = c(.line), line2 = c(.line2)
     static let well = c(.well), paper = c(.paper), host = c(.host), host2 = c(.host2)
     static let main = c(.main), onMain = c(.onMain), solid = c(.solid), onSolid = c(.onSolid)
-    static let selT = c(.selT), selS = c(.selS), ok = c(.ok), cScreen = c(.cScreen), onChip = c(.onChip), rec = c(.rec)
+    static let selT = c(.selT), selS = c(.selS), ok = c(.ok), cScreen = c(.cScreen), onChip = c(.onChip), rec = c(.rec), depth = c(.depth)
 }
 
 /// A pane's section head on a Soft 2 page: main's PageSectionHead (glyph and 13 semibold title, no clicks) in the

@@ -508,21 +508,20 @@ struct CommandOptions: View {
                 ForEach(Array(m.options.enumerated()), id: \.offset) { i, o in
                     Button { m.run(o) } label: {
                         HStack(spacing: 10) {
-                            Text("\(i + 1)").font(NativeFont.mono(12)).foregroundStyle(UIInk.faint)
-                            Text(o["chip"] as? String ?? "").font(NativeFont.text(15)).lineLimit(1)
+                            Text("\(i + 1)").font(NativeFont.mono(12)).foregroundStyle(S2Ink.g2)
+                            Text(o["chip"] as? String ?? "").font(.system(size: 15, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.ink).lineLimit(1)
                             Spacer()
                         }.padding(.horizontal, 16).padding(.vertical, 10).contentShape(Rectangle())
                     }.buttonStyle(.plain)
-                    if i < m.options.count - 1 { Rectangle().fill(UIInk.line).frame(height: 1) }
+                    if i < m.options.count - 1 { Rectangle().fill(S2Ink.line).frame(height: 1) }
                 }
                 HStack {
-                    StatusText(live: m.live, font: NativeFont.mono(11), color: UIInk.faint)
+                    StatusText(live: m.live, font: NativeFont.mono(11), color: S2Ink.g2)
                     Spacer()
-                    Button("Close") { m.options = [] }.buttonStyle(.plain).font(NativeFont.text(12)).foregroundStyle(UIInk.muted)
-                }.padding(.horizontal, 16).padding(.vertical, 8).background(UIInk.soft)
+                    Button("Close") { m.options = [] }.buttonStyle(.plain).font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g1)
+                }.padding(.horizontal, 16).padding(.vertical, 8).background(S2Ink.well)
             }
-            .background(.regularMaterial).clipShape(RoundedRectangle(cornerRadius: 10))
-            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(UIInk.line, lineWidth: 0.5) }
+            .background(S2Ink.host).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))   // Soft 2: the pane's face, no outline
             .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
         }
     }

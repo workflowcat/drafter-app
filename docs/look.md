@@ -245,15 +245,28 @@ screen by screen; until a screen moves over, it keeps the look above.
   `tests/window_controls_vs_main.sh` compares them. `PREVIEW_ONLY=journalbench` times a scroll step on 2,003 made-up
   rows, a keystroke in the field and a keystroke in an open row's editor. Scrolling runs in alternating passes in one
   window, the rows and day heads drawn as main drew them (`StreamRowMain`, `StreamDayHeadMain`, bench only) and in
-  Soft 2; the preview fails when Soft 2's median is more than 5% over main's in the same run. To keep it there the kind
+  Soft 2, three passes each (five when the first six are more than 5% apart); the preview fails when Soft 2 is more than
+  5% over main's, the median of each Soft 2 pass against the main pass beside it. To keep it there the kind
   chips are drawn once per kind and theme into kept images (`JournalChip`), a plain row draws no ground, the
   rows' and day heads' rounded fonts are made once (`JournalType`), and the label type's line height is measured once
   per size (Soft 2 colours too: kept per token and theme in `S2Kept`, tested in tests/soft2_rules.swift;
   `PREVIEW_ONLY=main` draws every token light, dark, light, dark and fails on a wrong value) (a live chip per row and the day heads' label made a step about
-  15% slower than main's on 7 December 2026). Left for step two: the Topics view, the zoom views
-  (sessions, days, weeks), the open row's insides (its text, editor, player, transcript, tags, action buttons), the
-  Combine card, Go to a day, the empty state, the ⌘K command options, the top bar's Record and level meter, and the
-  native menus and buttons of the foot's notice and picked bar.
+  15% slower than main's on 7 December 2026).
+- Moved over, step two of two: the rest of the Journal (`app/Stream.swift`, `app/StreamTopicViews.swift`,
+  `app/StreamZoomViews.swift`, `CommandOptions` in `app/Window.swift`). Topics and the zoom lines (sessions, days,
+  weeks) in the rounded type, a hovered line on the well, the chosen line on the selection pill, the week's bars in the
+  Soft 2 greys. The open row: its text and the voice and transcript lines in Soft 2 ink (the line playing and the
+  searched words on the selection tint, no blue), the editor a well that turns to the paper face on a small ledge
+  while typing (no blue ring), tags on well pills in main's frame, a found thing on a well, its chosen action on the
+  selection pill, the picture without an outline. The Combine card on the pane's face on its ledge (`S2PaneGround`,
+  shared with the open row); Go to a day and the ⌘K options on the pane's face without an outline, the chosen result
+  on the selection pill, esc as a key cap; the empty state in the rounded type; Record's dot, title and time and the
+  level meter in Soft 2 colours. Standard macOS buttons, menus, the slider and the link buttons stay the system's.
+  The row actions keep main's code for size and place: `RowMenu`, `ActionRow`, `EditorButtons`, a transcript line
+  (`TurnLine`: its Save and Cancel, main's fonts) and the Combine card (main's fonts) are compared by
+  `tests/window_controls_vs_main.sh`. No action was added or moved: the open text row still shows Insert as the main
+  button with Copy beside it (the board's rule is Copy main, Insert beside it; left for the owner). Not built: the
+  native menus and buttons of the foot's notice and picked bar are unchanged system controls.
 - Idle cost (7 December 2026): the character is calm inside working surfaces and moves only on Welcome and empty
   states. The sidebar's and the recording window's characters are one still drawing (`S2Character.still`, no timer);
   a moving one ticks at most 15 times a second and only while its window is shown, uncovered and key

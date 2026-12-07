@@ -48,7 +48,7 @@ struct StreamCards: View {
                                 } header: { StreamDayHead(title: gr.title, count: gr.cards.reduce(0) { $0 + $1.ids.count }) }
                             }
                         }
-                        if cards.isEmpty { Text("Nothing here").font(NativeFont.text(13)).foregroundStyle(UIInk.faint).padding(.top, 40).frame(maxWidth: .infinity) }
+                        if cards.isEmpty { Text("Nothing here").font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g2).padding(.top, 40).frame(maxWidth: .infinity) }
                     }
                     .frame(width: w).padding(.bottom, 40)
                     .frame(maxWidth: .infinity)
@@ -71,26 +71,26 @@ struct ZoomLine: View {
         HStack(spacing: 12) {
             switch level {
             case .weeks:
-                Text(StreamZoomRules.weekTitle(c, now: m.now)).font(NativeFont.text(14, .medium)).foregroundStyle(UIInk.ink)
+                Text(StreamZoomRules.weekTitle(c, now: m.now)).font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(S2Ink.ink)
                     .frame(width: 140, alignment: .leading)
                 WeekBars(perDay: c.perDay, peak: peak)
                 Spacer(minLength: 8)
             case .days:
                 Text(StreamRules.dayTitle(Date(timeIntervalSince1970: c.end), now: Date(timeIntervalSince1970: m.now)))
-                    .font(NativeFont.text(14, .medium)).foregroundStyle(UIInk.ink).lineLimit(1).frame(width: 190, alignment: .leading)
-                Text(c.lines.first ?? "").font(NativeFont.text(13)).foregroundStyle(UIInk.muted).lineLimit(1).truncationMode(.tail)
+                    .font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(S2Ink.ink).lineLimit(1).frame(width: 190, alignment: .leading)
+                Text(c.lines.first ?? "").font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g1).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 8)
                 icons
             default:
-                Text(StreamZoomRules.span(c)).font(NativeFont.num(12)).foregroundStyle(UIInk.muted).frame(width: 96, alignment: .leading)
-                Text(c.lines.first ?? "").font(NativeFont.text(14)).foregroundStyle(UIInk.ink).lineLimit(1).truncationMode(.tail)
+                Text(StreamZoomRules.span(c)).font(.system(size: 12, weight: .medium, design: .rounded)).monospacedDigit().foregroundStyle(S2Ink.g1).frame(width: 96, alignment: .leading)
+                Text(c.lines.first ?? "").font(.system(size: 14, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.ink).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 8)
                 icons
             }
-            Text("\(c.ids.count)").font(NativeFont.num(12)).foregroundStyle(UIInk.faint).frame(width: 34, alignment: .trailing)
+            Text("\(c.ids.count)").font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(S2Ink.g2).frame(width: 34, alignment: .trailing)
         }
         .padding(.horizontal, 12).frame(height: 38)
-        .background(RoundedRectangle(cornerRadius: 8).fill(chosen ? UIInk.pick : hover ? UIInk.hover : .clear))
+        .background(S2RowGround(on: chosen, hover: hover, radius: 12))   // Soft 2: the chosen line on the selection pill, a hovered one on the well
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture { m.zoomInto(c) }
@@ -117,7 +117,7 @@ struct WeekBars: View {
         HStack(alignment: .bottom, spacing: 5) {
             ForEach(Array(perDay.enumerated()), id: \.offset) { _, n in
                 RoundedRectangle(cornerRadius: 1.5)
-                    .fill(n == 0 ? UIInk.line : UIInk.muted.opacity(0.55))
+                    .fill(n == 0 ? S2Ink.line : S2Ink.g2)
                     .frame(width: 9, height: n == 0 ? 2 : max(4, 18 * (CGFloat(n) / CGFloat(peak)).squareRoot()))   // root scale: one busy day leaves the rest readable
             }
         }

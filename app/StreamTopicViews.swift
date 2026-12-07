@@ -62,7 +62,7 @@ struct StreamTopics: View {
                                   latest: m.row(id: t.loose[0])?.at ?? 0, earliest: m.row(id: t.loose.last!)?.at ?? 0, st: st, quiet: true)
                     }
                     if t.topics.isEmpty && t.loose.isEmpty {
-                        Text("Nothing here").font(NativeFont.text(13)).foregroundStyle(UIInk.faint).padding(.top, 40).frame(maxWidth: .infinity)
+                        Text("Nothing here").font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g2).padding(.top, 40).frame(maxWidth: .infinity)
                     }
                 }
                 .frame(width: w).padding(.top, 6).padding(.bottom, 40)
@@ -103,15 +103,15 @@ struct TopicLine: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(UIInk.faint).frame(width: 12)
-                Text(title).font(NativeFont.text(14, quiet ? .regular : .medium)).foregroundStyle(quiet ? UIInk.muted : UIInk.ink).lineLimit(1)
-                Text(sub).font(NativeFont.text(12)).foregroundStyle(UIInk.faint).lineLimit(1)
+                Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(S2Ink.g2).frame(width: 12)
+                Text(title).font(.system(size: 14, weight: quiet ? .medium : .bold, design: .rounded)).foregroundStyle(quiet ? S2Ink.g1 : S2Ink.ink).lineLimit(1)
+                Text(sub).font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g2).lineLimit(1)
                 Spacer(minLength: 8)
-                Text(when).font(NativeFont.text(12)).foregroundStyle(UIInk.faint).lineLimit(1)
-                Text("\(ids.count)").font(NativeFont.num(12)).foregroundStyle(UIInk.faint).frame(width: 34, alignment: .trailing)
+                Text(when).font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g2).lineLimit(1)
+                Text("\(ids.count)").font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(S2Ink.g2).frame(width: 34, alignment: .trailing)
             }
             .padding(.horizontal, 12).frame(height: 38)
-            .background(RoundedRectangle(cornerRadius: 8).fill(hover ? UIInk.hover : .clear))
+            .background(S2RowGround(hover: hover, radius: 12))   // Soft 2: a hovered topic on the well
             .contentShape(Rectangle())
             .onHover { hover = $0 }
             .onTapGesture { if open { st.openTopics.remove(key) } else { st.openTopics.insert(key) } }

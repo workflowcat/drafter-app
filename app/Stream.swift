@@ -86,15 +86,15 @@ struct RecordControl: View {
     var body: some View {
         if let r = m.recordingNow {
             HStack(spacing: 8) {
-                Circle().fill(r.paused ? UIInk.faint : UIInk.coral).frame(width: 8, height: 8)
-                Text(r.title).font(NativeFont.text(12, .medium)).lineLimit(1).frame(maxWidth: 140, alignment: .leading)
+                Circle().fill(r.paused ? S2Ink.g2 : S2Ink.rec).frame(width: 8, height: 8)
+                Text(r.title).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(S2Ink.ink).lineLimit(1).frame(maxWidth: 140, alignment: .leading)
                 Text(PlayerRules.clock(Double(m.preview ? r.seconds : max(r.seconds, clock.seconds))))
-                    .font(NativeFont.num(12)).foregroundStyle(UIInk.muted).frame(minWidth: 36, alignment: .leading)
+                    .font(.system(size: 12, weight: .medium, design: .rounded)).monospacedDigit().foregroundStyle(S2Ink.g1).frame(minWidth: 36, alignment: .leading)
                 LevelMeter(call: r.call, paused: r.paused)
                 Button(r.paused ? "Resume" : "Pause") { m.togglePauseRecording() }
                     .help(r.paused ? "Go on recording" : "Pause: nothing is recorded until Resume")
                 Button(stopArmed || live.stopArmed ? "Click to stop" : "Stop") { stop() }
-                    .tint(UIInk.coral)
+                    .tint(S2Ink.rec)
                     .help("Stop and keep the recording (a second click within 3 s, so a stray click never ends a call)")
                 if let d = m.docs.first(where: \.live) {
                     Button("Open") { m.openDoc(d) }.help("The recording's page, with its live transcript")
@@ -147,8 +147,8 @@ struct LevelMeter: View {
     func bar(_ v: CGFloat) -> some View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
-                Capsule().fill(UIInk.soft)
-                Capsule().fill(UIInk.ok).frame(width: max(3, g.size.width * min(1, max(0, v))))
+                Capsule().fill(S2Ink.well)
+                Capsule().fill(S2Ink.ok).frame(width: max(3, g.size.width * min(1, max(0, v))))
             }
         }.frame(height: 4)
     }
@@ -504,10 +504,7 @@ struct StreamRow: View {
         // (never an outline); the open row on the pane's face on a ledge. Drawn behind: no room, no clicks.
         .background {
             if open {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous).fill(S2Ink.c(.depth)).offset(y: 3)
-                    RoundedRectangle(cornerRadius: 14, style: .continuous).fill(S2Ink.host)
-                }
+                S2PaneGround(radius: 14)
             } else if picked || chosen || hover {   // a plain row draws no ground at all
                 S2RowGround(on: picked || chosen, hover: hover, radius: 12)
             }
@@ -600,6 +597,8 @@ enum JournalType {
     }
     static let title13 = rounded(13, .medium), title13b = rounded(13, .bold), title14 = rounded(14, .medium), title14b = rounded(14, .bold)
     static func row(_ size: CGFloat, bold: Bool) -> Font { size == 13 ? (bold ? title13b : title13) : (bold ? title14b : title14) }
+    /// The open row's editor: made once (editor keystroke, step two).
+    static let editor = rounded(14, .regular)
     static let small = rounded(12, .medium), num = rounded(12, .semibold, digits: true), count = rounded(11, .heavy, digits: true)
     static let label = Soft2.font(.label)
     static let labelPad = max(0, S2Type.label.line - Soft2.naturalLine(.label)) / 2
@@ -686,13 +685,13 @@ struct StreamOpen: View {
                     PlayerView(it: it, st: st)
                     VoiceLines(it: it, st: st)
                 } else if it.entry?.clip != .image || !it.current.isEmpty {
-                    Text(marked(m.showOriginal ? it.text : it.current)).font(NativeFont.text(14)).lineSpacing(3).textSelection(.enabled)
+                    Text(marked(m.showOriginal ? it.text : it.current)).font(.system(size: 14, design: .rounded)).foregroundStyle(S2Ink.ink).lineSpacing(3).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if m.foundFocusId == it.id, let f = m.focusedThing(it) { FoundThing(it: it, f: f) }
                 if it.change != nil, m.editing != it.id {
                     Text(m.showOriginal ? "The original, as it was kept" : "Changed by you · the original is kept (⌥⌘O shows it)")
-                        .font(NativeFont.text(11)).foregroundStyle(UIInk.faint)
+                        .font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g2)
                 }
             }
             if m.editing != it.id { TagChips(it: it) ; ActionRow(it: it) }
@@ -708,7 +707,7 @@ extension StreamOpen {
         guard !q.isEmpty else { return a }
         for r in JournalSearch.ranges(q, in: s) {
             guard let rr = Range(r, in: s), let lo = AttributedString.Index(rr.lowerBound, within: a), let hi = AttributedString.Index(rr.upperBound, within: a) else { continue }
-            a[lo..<hi].backgroundColor = UIInk.selected.opacity(0.3)
+            a[lo..<hi].backgroundColor = S2Ink.selT   // Soft 2: the searched words on the selection tint
         }
         return a
     }
@@ -722,21 +721,21 @@ struct FoundThing: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Glyph(JournalMeta.foundGlyph(f.kind.rawValue), size: 12).foregroundStyle(UIInk.muted)
-                Text(FoundRules.one(f.display.isEmpty ? f.words : f.display, 48)).font(NativeFont.text(12, .medium))
+                Glyph(JournalMeta.foundGlyph(f.kind.rawValue), size: 12).foregroundStyle(S2Ink.g1)
+                Text(FoundRules.one(f.display.isEmpty ? f.words : f.display, 48)).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(S2Ink.ink)
                 Spacer()
-                if !m.foundFocus.menu { Text("↵ what to do · esc").font(NativeFont.text(11)).foregroundStyle(UIInk.faint) }
+                if !m.foundFocus.menu { Text("↵ what to do · esc").font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g2) }
             }
             if m.foundFocus.menu {
                 let acts = m.thingActions(it, f)
                 ForEach(Array(acts.enumerated()), id: \.offset) { i, a in
                     HStack(spacing: 8) {
-                        Text(a.key).font(NativeFont.mono(11)).foregroundStyle(UIInk.muted).frame(width: 24, alignment: .leading)
-                        Text(a.name).font(NativeFont.text(13)).foregroundStyle(a.built ? UIInk.ink : UIInk.faint)
+                        Text(a.key).font(NativeFont.mono(11)).foregroundStyle(S2Ink.g1).frame(width: 24, alignment: .leading)
+                        Text(a.name).font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(a.built ? S2Ink.ink : S2Ink.g2)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 8).frame(height: 24)
-                    .background { if i == m.foundFocus.row { RoundedRectangle(cornerRadius: 6).fill(UIInk.soft) } }
+                    .background { if i == m.foundFocus.row { S2RowGround(on: true, radius: 6) } }   // Soft 2: the chosen action on the selection pill
                     .contentShape(Rectangle())
                     .onTapGesture { if a.built { m.foundFocus.menu = false; m.runThing(a, f, it) } }
                     .help(a.built ? a.name : a.name + " · not ready yet")
@@ -744,7 +743,7 @@ struct FoundThing: View {
             }
         }
         .padding(8)
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(UIInk.rule, lineWidth: 0.5) }
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(S2Ink.well))   // Soft 2: a well, no outline
         .accessibilityLabel("What to do with " + f.kind.rawValue)
     }
 }
@@ -761,10 +760,9 @@ struct TextEditorBox: View {
     }
     var body: some View {
         TextEditor(text: $text)
-            .font(NativeFont.text(14)).scrollContentBackground(.hidden)
+            .font(JournalType.editor).foregroundStyle(S2Ink.ink).scrollContentBackground(.hidden)
             .padding(6).frame(height: height)
-            .background(RoundedRectangle(cornerRadius: 6).fill(UIInk.paper))
-            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(focused ? UIInk.blue.opacity(0.6) : UIInk.line, lineWidth: focused ? 1 : 0.5) }
+            .background(S2WellBox(focused: focused, radius: 8))   // Soft 2: a well, the paper face on a small ledge while typing; no blue ring
             .focused($focused)
             .onAppear { DispatchQueue.main.async { focused = true } }
             .accessibilityLabel("Edit the text")
@@ -781,7 +779,7 @@ struct EditorButtons: View {
             Button { m.cancelEdit() } label: { KeyedLabel(word: "Cancel", key: "esc") }.buttonStyle(.bordered)
             Spacer()
             Text(m.editing == "new" ? "A new draft; the picked items stay as they are" : "The original is kept; ⌘Z undoes the save")
-                .font(NativeFont.text(11)).foregroundStyle(UIInk.faint)
+                .font(NativeFont.text(11)).foregroundStyle(S2Ink.g2)
         }
         .controlSize(.regular)
     }
@@ -797,11 +795,11 @@ struct TagChips: View {
             HStack(spacing: 6) {
                 ForEach(tags, id: \.self) { t in
                     Button { m.openTag(t, item: it) } label: {
-                        Label(t.name, systemImage: Native.symbolName(t.glyph)).font(NativeFont.text(12))
+                        Label(t.name, systemImage: Native.symbolName(t.glyph)).font(.system(size: 12, weight: .medium, design: .rounded))
                     }
-                    .buttonStyle(.plain).foregroundStyle(UIInk.muted)
+                    .buttonStyle(.plain).foregroundStyle(S2Ink.g1)
                     .padding(.horizontal, 8).frame(height: 22)
-                    .background(Capsule().fill(UIInk.soft))
+                    .background(Capsule().fill(S2Ink.well))   // Soft 2: main's frame on a well pill
                     .help("Everything related to \(t.name) · right-click to hide or pin")
                     .contextMenu {
                         Button("Everything related to \(t.name)") { m.openTag(t, item: it) }
@@ -875,12 +873,12 @@ struct PlayerView: View {
             .buttonStyle(.borderedProminent).labelStyle(.titleAndIcon)
             .help(s.playing ? "Pause (space)" : "Play (space)")
             Button { m.skip(it, by: -10) } label: { Image(systemName: "gobackward.10") }.buttonStyle(.bordered).help("Back 10 s")
-            Text(PlayerRules.clock(at)).font(NativeFont.num(12)).foregroundStyle(UIInk.muted).frame(minWidth: 38, alignment: .trailing)
+            Text(PlayerRules.clock(at)).font(.system(size: 12, weight: .medium, design: .rounded)).monospacedDigit().foregroundStyle(S2Ink.g1).frame(minWidth: 38, alignment: .trailing)
             Slider(value: Binding(get: { at }, set: { dragAt = $0 }), in: 0...max(s.total, 0.1)) { editing in
                 if !editing, let t = dragAt { m.seek(it, to: t); dragAt = nil }
             }
             .controlSize(.small).accessibilityLabel("Position")
-            Text(PlayerRules.clock(s.total)).font(NativeFont.num(12)).foregroundStyle(UIInk.faint).frame(minWidth: 38, alignment: .leading)
+            Text(PlayerRules.clock(s.total)).font(.system(size: 12, weight: .medium, design: .rounded)).monospacedDigit().foregroundStyle(S2Ink.g2).frame(minWidth: 38, alignment: .leading)
             Button { m.skip(it, by: 10) } label: { Image(systemName: "goforward.10") }.buttonStyle(.bordered).help("Forward 10 s")
             Button(PlayerRules.speedLabel(m.playbackRate)) { m.nextSpeed() }.buttonStyle(.bordered).help("Speed: 1×, 1.5×, 2×")
                 .frame(minWidth: 44)
@@ -901,11 +899,11 @@ struct VoiceLines: View {
         let now = (s.playing || s.at > 0) ? PlayerRules.line(at: s.at, starts: starts.map { Optional($0) }) : nil
         VStack(alignment: .leading, spacing: 2) {
             ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
-                Text(l).font(NativeFont.text(14)).lineSpacing(2)
+                Text(l).font(.system(size: 14, design: .rounded)).foregroundStyle(S2Ink.ink).lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(now == i ? UIInk.blue.opacity(0.14) : .clear))
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(now == i ? S2Ink.selT : .clear))   // Soft 2: the line playing on the selection tint, no blue
                     .contentShape(Rectangle())
                     .onTapGesture { m.choose(it.id); m.seek(it, to: starts[i]); if !m.playState(it).playing { m.startPlayer(it, from: starts[i]) } }
                     .help("Play from here")
@@ -923,18 +921,18 @@ struct RecordingBody: View {
     @ObservedObject var st: StreamState
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if !d.people.isEmpty { Text(d.people.joined(separator: " · ")).font(NativeFont.text(12)).foregroundStyle(UIInk.muted) }
+            if !d.people.isEmpty { Text(d.people.joined(separator: " · ")).font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g1) }
             if m.editing == it.id {
                 TextField("Title", text: $st.docTitle).textFieldStyle(.roundedBorder).font(NativeFont.text(14, .medium))
-                Text("Points, one per line").font(NativeFont.text(11)).foregroundStyle(UIInk.faint)
+                Text("Points, one per line").font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g2)
                 TextEditorBox(text: $st.docPoints, minHeight: 110)
                 EditorButtons()
             } else if !d.points.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(d.points.enumerated()), id: \.offset) { _, p in
-                        HStack(alignment: .firstTextBaseline, spacing: 6) { Text("•").foregroundStyle(UIInk.faint); Text(p).fixedSize(horizontal: false, vertical: true) }
+                        HStack(alignment: .firstTextBaseline, spacing: 6) { Text("•").foregroundStyle(S2Ink.g2); Text(p).foregroundStyle(S2Ink.ink).fixedSize(horizontal: false, vertical: true) }
                     }
-                }.font(NativeFont.text(14))
+                }.font(.system(size: 14, design: .rounded))
             }
             if d.hasAudio { PlayerView(it: it, st: st) }
             if !d.turns.isEmpty, m.editing != it.id { TranscriptLines(it: it, d: d, st: st) }
@@ -980,7 +978,7 @@ struct TurnLine: View {
                         ForEach(m.suggestions(d), id: \.self) { p in Button(p) { m.setSpeaker(d, t.who, p); m.loadDocs() } }
                     }
                 } label: {
-                    Text(d.speakers[t.who] ?? t.who).font(NativeFont.text(12, .medium)).foregroundStyle(UIInk.muted)
+                    Text(d.speakers[t.who] ?? t.who).font(NativeFont.text(12, .medium)).foregroundStyle(S2Ink.g1)
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 70, alignment: .leading)
                 .help("Who said it: pick the person")
@@ -997,13 +995,14 @@ struct TurnLine: View {
                     .contentShape(Rectangle())
                     .onTapGesture { m.choose(it.id); let at = t.start ?? 0; m.startPlayer(it, from: at) }
                     .help(t.start == nil ? "This line has no time" : "Play from here")
-                if let s = t.start { Text(PlayerRules.clock(s)).font(NativeFont.num(11)).foregroundStyle(UIInk.faint) }
+                if let s = t.start { Text(PlayerRules.clock(s)).font(NativeFont.num(11)).foregroundStyle(S2Ink.g2) }
                 Button { st.lineEdit = .init(doc: it.id, index: i, text: t.text); m.nav.region = .editor } label: { Image(systemName: "pencil") }
                     .buttonStyle(.borderless).opacity(hover || now ? 1 : 0).help("Edit this line")
             }
         }
         .padding(.horizontal, 6).padding(.vertical, 3)
-        .background(RoundedRectangle(cornerRadius: 4).fill(now ? UIInk.blue.opacity(0.14) : .clear))
+        // Soft 2: the line playing on the selection tint
+        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(now ? S2Ink.selT : .clear))
         .onHover { hover = $0 }
     }
 }
@@ -1017,7 +1016,7 @@ struct CombineCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Image(systemName: "square.stack.3d.up").foregroundStyle(UIInk.muted)
+                Image(systemName: "square.stack.3d.up").foregroundStyle(S2Ink.g1)
                 Text("Combined draft · \(m.combineSources.count) items, oldest first").font(NativeFont.text(13, .semibold))
                 Spacer()
             }
@@ -1025,8 +1024,8 @@ struct CombineCard: View {
             EditorButtons(save: "Save as draft")
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 10).fill(UIInk.card))
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(UIInk.line, lineWidth: 0.5) }
+        // Soft 2: the pane's face on its ledge, no outline
+        .background(S2PaneGround(radius: 14))
     }
 }
 
@@ -1038,36 +1037,35 @@ struct GoToPalette: View {
         let list = m.paletteResults
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Image(systemName: "calendar").foregroundStyle(UIInk.muted)
+                Image(systemName: "calendar").foregroundStyle(S2Ink.g1)
                 TextField("Go to", text: Binding(get: { m.palette ?? "" }, set: { if m.palette != nil, m.palette != $0 { m.palette = $0; m.paletteIndex = 0 } }),
-                          prompt: Text("Last Tuesday · 12 March · calls · a name · an app").foregroundColor(UIInk.faint))
-                    .textFieldStyle(.plain).font(NativeFont.text(15)).focused($focused)
+                          prompt: Text("Last Tuesday · 12 March · calls · a name · an app").foregroundColor(S2Ink.g2))
+                    .textFieldStyle(.plain).font(.system(size: 15, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.ink).focused($focused)
                     .onSubmit { m.paletteGo() }
-                KeyChip("esc")
+                S2KeyCap("esc")
             }
             .padding(.horizontal, 14).frame(height: 44)
-            Divider()
+            S2Ink.line.frame(height: 1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(list.prefix(12).enumerated()), id: \.offset) { i, c in
                         Button { m.paletteGo(c) } label: {
                             HStack(spacing: 10) {
-                                Image(systemName: Native.symbolName(c.glyph)).foregroundStyle(UIInk.muted).frame(width: 18)
-                                Text(c.title).lineLimit(1)
+                                Image(systemName: Native.symbolName(c.glyph)).foregroundStyle(S2Ink.g1).frame(width: 18)
+                                Text(c.title).font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.ink).lineLimit(1)
                                 Spacer()
-                                Text(c.kind).font(NativeFont.text(11)).foregroundStyle(UIInk.faint)
+                                Text(c.kind).font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g2)
                             }
                             .padding(.horizontal, 14).frame(height: 30).contentShape(Rectangle())
-                            .background(i == m.paletteIndex ? UIInk.pick : .clear)
+                            .background(S2RowGround(on: i == m.paletteIndex, radius: 8).padding(.horizontal, 6))   // Soft 2: the chosen result on the selection pill
                         }.buttonStyle(.plain)
                     }
-                    if list.isEmpty { Text("Nothing to go to").foregroundStyle(UIInk.faint).padding(14) }
+                    if list.isEmpty { Text("Nothing to go to").font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g2).padding(14) }
                 }
             }.frame(height: CGFloat(max(1, min(12, list.count))) * 30)
         }
         .frame(width: 460)
-        .background(.regularMaterial).clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(UIInk.line, lineWidth: 0.5) }
+        .background(S2Ink.host).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))   // Soft 2: the pane's face, no outline
         .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
         .onAppear { DispatchQueue.main.async { focused = true } }
     }
@@ -1077,9 +1075,9 @@ struct StreamEmpty: View {
     let query: StreamRules.Query
     var body: some View {
         VStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").font(.system(size: 22)).foregroundStyle(UIInk.faint)
-            Text(query.isEmpty ? "Nothing kept yet" : "Nothing matches").font(NativeFont.text(14, .medium)).foregroundStyle(UIInk.muted)
-            Text("Words, @someone, links, calls, screens, in:app, today").font(NativeFont.text(12)).foregroundStyle(UIInk.faint)
+            Image(systemName: "magnifyingglass").font(.system(size: 22)).foregroundStyle(S2Ink.g2)
+            Text(query.isEmpty ? "Nothing kept yet" : "Nothing matches").font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(S2Ink.ink)
+            Text("Words, @someone, links, calls, screens, in:app, today").font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g1)
         }
         .frame(maxWidth: .infinity).padding(.top, 80)
     }
@@ -1094,10 +1092,10 @@ struct LargePicture: View {
             if let p = img {
                 Image(nsImage: p).resizable().aspectRatio(contentMode: .fit).frame(maxWidth: .infinity, maxHeight: 280, alignment: .leading)
             } else {
-                UIInk.well.frame(maxWidth: .infinity).frame(height: 160)
+                S2Ink.well.frame(maxWidth: .infinity).frame(height: 160)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 6)).overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(UIInk.line, lineWidth: 0.5) }
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))   // Soft 2: no outline
         .task(id: it.id) { img = await StreamRow.picture(it, large: true) }
     }
 }
