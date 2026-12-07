@@ -451,3 +451,35 @@ struct S2SectionHead: View {
         .accessibilityAddTraits(.isHeader)
     }
 }
+
+/// A two-or-more-way switch (Journal's Time | Topics): main's small segmented control as Soft 2: the words on a well
+/// capsule, the one on as a paper face on its small ledge (no outline). Each segment no larger than main's (measured by
+/// PREVIEW_ONLY=main against the native control with the same words).
+struct S2Segments: View {
+    let words: [String]
+    let on: Int
+    let pick: (Int) -> Void
+    static let h: CGFloat = 18
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(words.enumerated()), id: \.offset) { i, w in
+                Button { pick(i) } label: {
+                    Text(w).font(NativeFont.text(11, .medium)).foregroundStyle(i == on ? S2Ink.ink : S2Ink.g1)
+                        .padding(.horizontal, 9).frame(height: Self.h)
+                        .background {
+                            if i == on {
+                                Capsule(style: .continuous).fill(S2Ink.c(.depth)).offset(y: 1)
+                                Capsule(style: .continuous).fill(S2Ink.paper)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(i == on ? .isSelected : [])
+            }
+        }
+        .padding(1)
+        .background(Capsule(style: .continuous).fill(S2Ink.well))
+        .fixedSize()
+    }
+}

@@ -257,24 +257,21 @@ struct StreamFoot: View {
     var body: some View {
         HStack(spacing: 10) {
             if m.picked.count > 1, m.editing != "new" {
-                Text("\(m.picked.count) picked").font(NativeFont.text(12, .medium))
+                Text("\(m.picked.count) picked").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(S2Ink.ink)
                 Spacer()
                 Button { m.combine() } label: { KeyedLabel(word: "Combine", key: "⌘⇧E") }.buttonStyle(.borderedProminent)
                 Button { m.picked = []; m.status = "" } label: { KeyedLabel(word: "Clear", key: "esc") }.buttonStyle(.bordered)
             } else if let n = st.notice {
-                Image(systemName: "checkmark.circle").foregroundStyle(UIInk.muted)
-                Text(n.text).font(NativeFont.text(12)).lineLimit(1)
+                Image(systemName: "checkmark.circle").foregroundStyle(S2Ink.c(.ok))
+                Text(n.text).font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.ink).lineLimit(1)
                 Spacer()
                 if n.undo { Button { m.undoFromNotice() } label: { KeyedLabel(word: "Undo", key: "⌘Z") }.buttonStyle(.bordered) }
             } else {
                 Text(st.zoom.summary ? "↑↓ move · ↵ or click zoom in · ⌘− ⌘+ zoom · ⌘0 rows" : StreamKeys.hints(m.navState()))
-                    .font(NativeFont.text(11)).foregroundStyle(UIInk.faint).lineLimit(1)
+                    .font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(S2Ink.g2).lineLimit(1)
                 Spacer()
-                SwiftUI.Picker("", selection: Binding(get: { st.byTopic }, set: { st.byTopic = $0 })) {
-                    Text("Time").tag(false); Text("Topics").tag(true)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize().controlSize(.small)
-                .help("By time, or grouped by topic (what the rows share: people, projects, words)")
+                S2Segments(words: ["Time", "Topics"], on: st.byTopic ? 1 : 0) { st.byTopic = $0 == 1 }
+                    .help("By time, or grouped by topic (what the rows share: people, projects, words)")
                 ZoomControl(st: st)
             }
         }
@@ -306,27 +303,27 @@ struct StreamField: View {
     var body: some View {
         HStack(spacing: 10) {
             if m.commandMode {
-                Image(systemName: "paperplane").font(.system(size: 15)).foregroundStyle(UIInk.muted).frame(width: 22)
+                Image(systemName: "paperplane").font(.system(size: 15, weight: .semibold)).foregroundStyle(S2Ink.g1).frame(width: 22)
             } else {
                 ScopeMenu(q: q, query: query)
             }
             TextField(m.commandMode ? "Ask Drafter" : "Search", text: m.commandMode ? $m.command : Binding(get: { q.text }, set: { m.query = $0 }),
                       prompt: Text(m.commandMode ? "Book 30 min tomorrow · find a free slot · ;snippet" : "Search everything you typed, said and copied")
-                        .foregroundColor(UIInk.faint))
-                .textFieldStyle(.plain).font(NativeFont.text(17)).focused($focused)
+                        .foregroundColor(S2Ink.g2))
+                .textFieldStyle(.plain).font(.system(size: 17, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.ink).focused($focused)
                 .accessibilityLabel(m.commandMode ? "Command" : "Search the journal")
             if m.thinking { ProgressView().controlSize(.small) }
             else if !q.text.isEmpty, !m.commandMode {
-                Text("\(total)").font(NativeFont.num(12)).foregroundStyle(UIInk.faint)
-                Button { m.query = ""; m.focusField += 1 } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(UIInk.faint) }
+                Text("\(total)").font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(S2Ink.g2)
+                Button { m.query = ""; m.focusField += 1 } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(S2Ink.g2) }
                     .buttonStyle(.plain).help("Clear (esc)")
             } else {
-                KeyChip(m.commandMode ? "esc" : "⌘K").help(m.commandMode ? "Back to search (esc)" : "Ask Drafter to do something (⌘K)")
+                S2KeyCap(m.commandMode ? "esc" : "⌘K").help(m.commandMode ? "Back to search (esc)" : "Ask Drafter to do something (⌘K)")
             }
         }
         .padding(.horizontal, 14).frame(height: 46)
-        .glassCard(radius: 14)   // Rebuild B: the field is glass
-        .overlay { if focused && m.nav.region == .search { RoundedRectangle(cornerRadius: 14).strokeBorder(UIInk.blue.opacity(0.5), lineWidth: 1) } }
+        // Soft 2: a well; while typing in it the paper face on a small ledge drawn under it (no outline, no ring, no room)
+        .background(S2WellBox(focused: focused && m.nav.region == .search, radius: 14))
         .onChange(of: m.focusField, initial: true) { _, _ in focused = true }
         .onTapGesture { m.nav.region = .search }
     }
@@ -357,7 +354,7 @@ struct ScopeMenu: View {
         } label: {
             Image(systemName: Native.symbolName(query.who.isEmpty ? cur.glyph : "user"))
         }
-        .menuStyle(.borderlessButton).fixedSize().foregroundStyle(UIInk.muted)
+        .menuStyle(.borderlessButton).fixedSize().foregroundStyle(S2Ink.g1)
         .help("Scope: what the stream shows (⌘1-9)")
     }
 }
@@ -370,27 +367,28 @@ struct StreamUnderField: View {
     var body: some View {
         HStack(spacing: 6) {
             if let dym = m.searchDidYouMean {
-                Text("Did you mean").foregroundStyle(UIInk.faint)
+                Text("Did you mean").foregroundStyle(S2Ink.g2)
                 Button(dym.query) { m.query = dym.query; m.flushSearch() }.buttonStyle(.link).help(dym.why)
                 Spacer()
             } else if query.isEmpty {
-                Text("Try").foregroundStyle(UIInk.faint)
+                Text("Try").foregroundStyle(S2Ink.g2)
                 ForEach(StreamRules.hints, id: \.self) { h in
                     Button(h) { m.query = h + " "; m.flushSearch(); m.focusField += 1 }
-                        .buttonStyle(.plain).foregroundStyle(UIInk.muted)
+                        .buttonStyle(.plain).foregroundStyle(S2Ink.g1)
                         .padding(.horizontal, 7).frame(height: 20)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(UIInk.soft))
+                        .background(Capsule(style: .continuous).fill(S2Ink.well))   // Soft 2: a well pill, main's frame and words
                 }
                 Spacer()
             } else if let line = StreamRules.scopeLine(query) {
                 if let w = query.who.first, let full = fullName(w) {
-                    Image(systemName: "person.crop.circle").foregroundStyle(UIInk.muted)
-                    Text(full).font(NativeFont.text(12, .medium)).foregroundStyle(UIInk.ink)
-                    if query.kind != nil || query.app != nil || query.day != nil { Text(line).foregroundStyle(UIInk.muted) }
+                    // the name this line already showed, as an entity pill: shown only, no click of its own
+                    S2EntityPill(name: full.name, kind: full.project ? .project : .person, size: .small)
+                        .allowsHitTesting(false).accessibilityRemoveTraits(.isButton)
+                    if query.kind != nil || query.app != nil || query.day != nil { Text(line).foregroundStyle(S2Ink.g1) }
                 } else {
-                    Text(line).foregroundStyle(UIInk.muted)
+                    Text(line).foregroundStyle(S2Ink.g1)
                 }
-                Text("· \(total)").foregroundStyle(UIInk.faint)
+                Text("· \(total)").foregroundStyle(S2Ink.g2)
                 Spacer()
                 if let w = query.who.first {
                     Button("Open in Names") { NamesStore.shared.query = w; m.show(.names) }.buttonStyle(.link)
@@ -400,17 +398,17 @@ struct StreamUnderField: View {
                     Button("Live screen inspector") { m.show(.screen) }.buttonStyle(.link)
                 }
             } else {
-                Text(m.stream.ranked ? "Best first · \(total)" : "\(total)").foregroundStyle(UIInk.faint)
+                Text(m.stream.ranked ? "Best first · \(total)" : "\(total)").foregroundStyle(S2Ink.g2)
                 Spacer()
             }
         }
         .font(NativeFont.text(12)).padding(.horizontal, 4).frame(height: 20)
     }
-    /// The whole name behind "@mila": the first tag in the rows with a word starting so.
-    func fullName(_ w: String) -> String? {
+    /// The whole name behind "@mila": the first tag in the rows with a word starting so, and whether it is a project.
+    func fullName(_ w: String) -> (name: String, project: Bool)? {
         for r in m.rows.prefix(3000) {
             for t in r.tags where ["person", "chat", "project"].contains(t.kind) {
-                if t.name.lowercased().split(separator: " ").contains(where: { $0.hasPrefix(w) }) { return t.name }
+                if t.name.lowercased().split(separator: " ").contains(where: { $0.hasPrefix(w) }) { return (t.name, t.kind == "project") }
             }
         }
         return nil
@@ -423,16 +421,18 @@ struct StreamDayHead: View {
     var fold: (() -> Void)? = nil      // a past day the user opened: fold it back into its summary line
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(title).font(NativeFont.text(12, .semibold)).foregroundStyle(UIInk.muted)
-            Text("\(count)").font(NativeFont.num(11)).foregroundStyle(UIInk.faint)
+            // Soft 2: the day in the label type (uppercase, tracked), its count in a small well
+            Text(title).s2Type(.label).foregroundStyle(S2Ink.g2)
+            Text("\(count)").font(.system(size: 11, weight: .heavy, design: .rounded)).monospacedDigit().foregroundStyle(S2Ink.g1)
+                .padding(.horizontal, 6).background(Capsule(style: .continuous).fill(S2Ink.well))
             Spacer()
             if let fold {
                 Button(action: fold) { Image(systemName: "chevron.up").font(.system(size: 10, weight: .semibold)) }
-                    .buttonStyle(.borderless).foregroundStyle(UIInk.faint).help("Fold this day into its summary")
+                    .buttonStyle(.borderless).foregroundStyle(S2Ink.g2).help("Fold this day into its summary")
             }
         }
         .padding(.horizontal, 12).padding(.top, 18).padding(.bottom, 6)
-        .background(UIInk.paper)
+        .background(S2Ink.paper)
     }
 }
 
@@ -457,35 +457,37 @@ struct StreamRow: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 mark.frame(width: 30, height: 20).scaleEffect(density == 0 && !open ? 0.8 : 1)
-                Text(open ? title : oneLine).font(NativeFont.text(density == 0 && !open ? 13 : 14, open ? .semibold : .regular)).foregroundStyle(UIInk.ink)
+                Text(open ? title : oneLine).font(.system(size: density == 0 && !open ? 13 : 14, weight: open || chosen ? .bold : .medium, design: .rounded)).foregroundStyle(S2Ink.ink)
                     .lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 12)
-                if it.change != nil, !open { Image(systemName: "pencil").font(.system(size: 10)).foregroundStyle(UIInk.faint).help("Changed by you; the original is kept") }
-                if it.pinned { Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(UIInk.faint).help("Pinned") }
-                if let len = length { Text(len).font(NativeFont.num(12)).foregroundStyle(UIInk.faint) }
+                if it.change != nil, !open { Image(systemName: "pencil").font(.system(size: 10)).foregroundStyle(S2Ink.g2).help("Changed by you; the original is kept") }
+                if it.pinned { Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(S2Ink.g2).help("Pinned") }
+                if let len = length { Text(len).font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(S2Ink.g2) }
                 HStack(spacing: 4) {
                     if let i = AppIcons.icon(it.app) { Image(nsImage: i).resizable().frame(width: 14, height: 14) }
-                    Text(it.app).font(NativeFont.text(12)).foregroundStyle(UIInk.faint).lineLimit(1)
+                    Text(it.app).font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g2).lineLimit(1)
                 }.frame(maxWidth: 120, alignment: .trailing)
-                Text(time).font(NativeFont.num(12)).foregroundStyle(UIInk.faint).frame(width: dated ? 84 : 38, alignment: .trailing)
+                Text(time).font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(S2Ink.g2).frame(width: dated ? 84 : 38, alignment: .trailing)
             }
             .frame(height: rowHeight)
             if density == 2, !open, let more = detail {
-                Text(more).font(NativeFont.text(12)).foregroundStyle(UIInk.muted).lineLimit(2).lineSpacing(2)
+                Text(more).font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g1).lineLimit(2).lineSpacing(2)
                     .padding(.leading, 40).padding(.trailing, 8).padding(.bottom, 8).padding(.top, -4)
             }
             if open { StreamOpen(it: it, st: st).padding(.leading, 40).padding(.bottom, 12).padding(.top, 2) }
         }
         .padding(.horizontal, 10)
-        // Rebuild B: the open line lifts out of the stream as a white card with the float shadow
+        // Soft 2: the chosen and the picked rows on the tinted selection pill with its ledge, a hovered row on the well
+        // (never an outline); the open row on the pane's face on a ledge. Drawn behind: no room, no clicks.
         .background {
-            RoundedRectangle(cornerRadius: open ? 12 : 8)
-                .fill(open ? Color(nsColor: Native.lift) : picked ? UIInk.blue.opacity(0.10) : chosen ? UIInk.pick : hover ? UIInk.hover : .clear)
-                .shadow(color: .black.opacity(open ? (Native.dark ? 0.4 : 0.10) : 0), radius: 14, y: 5)
-        }
-        .overlay {
-            if open { RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: Native.glassEdge), lineWidth: 0.5) }
-            else if picked { RoundedRectangle(cornerRadius: 8).strokeBorder(UIInk.blue.opacity(0.5), lineWidth: 1) }
+            if open {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous).fill(S2Ink.c(.depth)).offset(y: 3)
+                    RoundedRectangle(cornerRadius: 14, style: .continuous).fill(S2Ink.host)
+                }
+            } else {
+                S2RowGround(on: picked || chosen, hover: hover, radius: 12)
+            }
         }
         .padding(.vertical, open ? 6 : 0)
         .contentShape(Rectangle())
@@ -509,15 +511,13 @@ struct StreamRow: View {
     @ViewBuilder var mark: some View {
         if StreamRow.hasPicture(it) {
             Group {
-                if let p = thumb { Image(nsImage: p).resizable().aspectRatio(contentMode: .fill) } else { UIInk.well }
+                if let p = thumb { Image(nsImage: p).resizable().aspectRatio(contentMode: .fill) } else { S2Ink.well }
             }
             .frame(width: 30, height: 20)
-            .clipShape(RoundedRectangle(cornerRadius: 3))
-            .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(UIInk.line, lineWidth: 0.5) }
+            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
             .task(id: it.id) { thumb = await StreamRow.picture(it) }
         } else {
-            Image(systemName: Native.symbolName(JournalMeta.glyph(it.kindId))).font(.system(size: 13))
-                .foregroundStyle(Color(nsColor: Native.series(JournalMeta.series(it.kindId))))
+            JournalChip(kind: it.kindId)
         }
     }
     static func hasPicture(_ it: TapeItem) -> Bool {
@@ -564,6 +564,26 @@ struct StreamRow: View {
         let s = it.doc?.secs ?? it.entry?.secs ?? 0
         guard s >= 1 else { return nil }
         return PlayerRules.clock(s.rounded())
+    }
+}
+
+/// A row's kind as a Soft 2 chip (24, the board's hues): voice, text, copied, a link on their kind chips; a call on the
+/// record colour; a file or anything else on the well. Shown only.
+struct JournalChip: View {
+    let kind: String
+    var body: some View {
+        switch kind {
+        case "spoken": S2Chip(.voice, small: true)
+        case "typed": S2Chip(.text, small: true)
+        case "copied": S2Chip(.clip, small: true)
+        case "link": S2Chip(.link, small: true)
+        case "call": glyph("phone", S2Ink.onChip, S2Ink.rec)
+        default: glyph(Native.symbolName(JournalMeta.glyph(kind)), S2Ink.g1, S2Ink.well)
+        }
+    }
+    private func glyph(_ symbol: String, _ fg: Color, _ bg: Color) -> some View {
+        Image(systemName: symbol).font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(fg)
+            .frame(width: S2Space.chipSmall, height: S2Space.chipSmall).background(Circle().fill(bg))
     }
 }
 

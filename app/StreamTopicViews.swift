@@ -24,18 +24,18 @@ struct DayFoldLine: View {
     }
     var body: some View {
         HStack(spacing: 12) {
-            Text(day.title).font(NativeFont.text(13, .medium)).foregroundStyle(UIInk.ink).lineLimit(1).frame(width: 180, alignment: .leading)
+            Text(day.title).font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(S2Ink.ink).lineLimit(1).frame(width: 180, alignment: .leading)
             Text(StreamGroupRules.dayLine(topics: topics, first: first, count: day.lines.count))
-                .font(NativeFont.text(13)).foregroundStyle(UIInk.muted).lineLimit(1).truncationMode(.tail)
+                .font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g1).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 8)
             HStack(spacing: 4) {
                 ForEach(apps, id: \.self) { a in if let i = AppIcons.icon(a) { Image(nsImage: i).resizable().frame(width: 14, height: 14).help(a) } }
             }
-            Text("\(day.lines.count)").font(NativeFont.num(12)).foregroundStyle(UIInk.faint).frame(width: 30, alignment: .trailing)
-            Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(UIInk.faint)
+            Text("\(day.lines.count)").font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(S2Ink.g2).frame(width: 30, alignment: .trailing)
+            Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(S2Ink.g2)
         }
         .padding(.horizontal, 12).frame(height: 36)
-        .background(RoundedRectangle(cornerRadius: 8).fill(hover ? UIInk.hover : .clear))
+        .background(S2RowGround(hover: hover, radius: 12))   // Soft 2: a hovered day on the well
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture { st.openedDays.insert(dayKey) }

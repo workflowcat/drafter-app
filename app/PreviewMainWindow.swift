@@ -188,6 +188,19 @@ enum MainWindowPreview {
             compare("\(ph) field", size(S2PageField(placeholder: ph, text: b, mono: true).frame(width: 300)), size(PageField(placeholder: ph, text: b, mono: true).frame(width: 300)))
         }
         compare("Save pill", size(S2PagePill(title: "Save", glyph: "check", primary: true) {}), size(PagePillButton(title: "Save", glyph: "check", primary: true) {}))
+        // the Journal (Soft 2 Journal step one): Time | Topics against main's small segmented control with the same words;
+        // each Try chip (main's frame and words on a well pill) against main's chip
+        var topic = false
+        let tb = Binding(get: { topic }, set: { topic = $0 })
+        let native = size(SwiftUI.Picker("", selection: tb) { Text("Time").tag(false); Text("Topics").tag(true) }
+            .pickerStyle(.segmented).labelsHidden().fixedSize().controlSize(.small))
+        for on in [0, 1] { compare("Time | Topics (\(on == 0 ? "Time" : "Topics") on)", size(S2Segments(words: ["Time", "Topics"], on: on) { _ in }), native) }
+        for h in StreamRules.hints {
+            compare("Try \(h)", size(Button(h) {}.buttonStyle(.plain).foregroundStyle(S2Ink.g1).padding(.horizontal, 7).frame(height: 20)
+                                        .background(Capsule(style: .continuous).fill(S2Ink.well)).font(NativeFont.text(12))),
+                    size(Button(h) {}.buttonStyle(.plain).foregroundStyle(UIInk.muted).padding(.horizontal, 7).frame(height: 20)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(UIInk.soft)).font(NativeFont.text(12))))
+        }
         print("main targets: " + seen.joined(separator: "; "))
         print("main targets: \(seen.count) checked against main, \(bigger.isEmpty ? "none larger" : "LARGER: \(bigger)")\(excepted.isEmpty ? "" : "; named exception, \(excepted.count): " + Set(excepted.map { $0.components(separatedBy: ": ").dropFirst().joined() }).joined())")
         if !bigger.isEmpty { throw NSError(domain: "Preview", code: 6, userInfo: [NSLocalizedDescriptionKey: "main window controls larger than main's: \(bigger)"]) }

@@ -1,8 +1,9 @@
 #!/bin/zsh
 # The pages moved over to Soft 2 that hold controls changing settings or stored data keep main's exact click sizes and
 # places for them: Words (Dictionary: a word's Learn, Ignore, Edit, Remove, the Add form, Undo), Links & Files (every
-# row action), Screen (Resume, Refresh, Show, Copy, the privacy buttons) and Settings (every switch, picker, slider,
-# field and button, Connect a model included). The code that sizes and places them is main's: this compares those
+# row action), Screen (Resume, Refresh, Show, Copy, the privacy buttons), Settings (every switch, picker, slider,
+# field and button, Connect a model included) and the Journal's row actions (copy, insert, pin, delete, forget: the
+# right-click menu, the open row's buttons, Save and Cancel). The code that sizes and places them is main's: this compares those
 # views here and on origin/main after setting aside what only paints: colours (UIInk.x, Native colours, the Soft 2
 # palette and S2Ink), drawn backgrounds (.background, shapes only on these pages: no room, no clicks), outlines
 # (.overlay with a strokeBorder), comments, and the Soft 2 parts that keep main's frame (S2PagePill = PagePillButton,
@@ -94,6 +95,7 @@ pages=(
   "app/TopicTidyView.swift *"
   "app/EntityWorkspaceView.swift *"
   "app/Recordings.swift DocView DetailsSheet PersonSheet"
+  "app/Stream.swift RowMenu ActionRow EditorButtons"
 )
 : > $tmp/main.txt; : > $tmp/here.txt
 for spec in $pages; do
@@ -104,7 +106,7 @@ for spec in $pages; do
   { echo "== $f"; norm $root/$f "$@" } >> $tmp/here.txt
 done
 if diff -u $tmp/main.txt $tmp/here.txt > $tmp/diff.txt; then
-  echo "window controls vs $ref: same, $(wc -l < $tmp/main.txt | tr -d ' ') lines (Words, Links, Screen, Settings, Names, the Tidy sheets, the workspace, a recording)"
+  echo "window controls vs $ref: same, $(wc -l < $tmp/main.txt | tr -d ' ') lines (Words, Links, Screen, Settings, Names, the Tidy sheets, the workspace, a recording, the Journal's row actions)"
 else
   echo "window controls vs $ref: DIFFERENT"; cat $tmp/diff.txt; exit 1
 fi

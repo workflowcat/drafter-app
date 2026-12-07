@@ -16,12 +16,12 @@ struct ZoomControl: View {
                 ForEach(StreamZoomRules.Level.allCases, id: \.rawValue) { l in
                     Button { m.zoom(by: l.rawValue - st.zoom.rawValue) } label: { Text(l.name) + Text(l == st.zoom ? "  ✓" : "") }
                 }
-            } label: { Text(st.zoom.name).font(NativeFont.text(12, .medium)).foregroundStyle(UIInk.muted) }
+            } label: { Text(st.zoom.name).font(NativeFont.text(12, .medium)).foregroundStyle(S2Ink.g1) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("How close to look (⌘0: rows)")
             Button { m.zoom(by: 1) } label: { Image(systemName: "plus.magnifyingglass") }
                 .buttonStyle(.borderless).disabled(st.zoom == .detailed).help("Zoom in: rows, then more of each row (⌘+)")
         }
-        .foregroundStyle(UIInk.muted)
+        .foregroundStyle(S2Ink.g1)
     }
 }
 
