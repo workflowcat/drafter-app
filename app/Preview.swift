@@ -423,9 +423,9 @@ extension UIShots {
                 v.notch = notch; v.bar = bar; v.time = "12:48"; v.swellStep = step; v.paused = paused; v.warn = warn
                 try scene(v, name + "-" + screen, screen: s1, notch: notch)
             }
-            let s2 = NSRect(x: 0, y: 0, width: 720, height: 170)
+            let s2 = NSRect(x: 0, y: 0, width: 720, height: 230)
             let o = NotchOfferView(frame: NotchPlace.offer(screen: s2, notch: notch, bar: bar))
-            o.notch = notch; o.bar = notch > 0 ? bar : NotchPlace.offerTop
+            o.notch = notch; o.bar = NotchPlace.offerBand(bar: bar, notch: notch)
             o.question = "Record this call?"; o.detail = "Ana Example, project review, starts in 1 min"
             try scene(o, "offer-" + screen, screen: s2, notch: notch)
             o.previewKey = KeyRules.callOfferKey(voice: true)

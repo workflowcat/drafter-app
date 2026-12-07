@@ -740,47 +740,35 @@ struct RecordTranscript: View {
 
 // MARK: the notch
 
-/// Where the small notch sits (pure): beside the camera housing with a wing each side for the dot and the time, all
-/// inside the menu-bar band, and the room under it for its soft edge (Soft 2, VSoft2Notch: the shape only widens);
-/// without a housing a small capsule in the middle of the menu bar.
-enum NotchPlace {
-    static let wing: CGFloat = 72
-    /// The record notch's edge under the band: corners of 12, swelling to 18 with the room (S2Swell.small…).
-    static let edgeRoom: CGFloat = 20
-    /// The call offer (VSoft2Notch): 480 wide; under the top row a row for the question and the button, then a calm
-    /// flat edge with corners of 26.
-    static let offerWidth: CGFloat = 480, offerRow: CGFloat = 62, offerTop: CGFloat = 40, offerEdge: CGFloat = 28
-    /// The record offer: the housing's band plus its row and edge under it (on a screen without a housing, a top row of
-    /// its own just under the menu bar), centred.
-    static func offer(screen: NSRect, notch: CGFloat, bar: CGFloat) -> NSRect {
-        let w = max(offerWidth, notch + 2 * 140)
-        if notch > 0 { let h = bar + offerRow + offerEdge; return NSRect(x: screen.midX - w / 2, y: screen.maxY - h, width: w, height: h) }
-        let h = offerTop + offerRow + offerEdge
-        return NSRect(x: screen.midX - w / 2, y: screen.maxY - bar - 4 - h, width: w, height: h)
-    }
-    static func frame(screen: NSRect, notch: CGFloat, bar: CGFloat) -> NSRect {
-        if notch > 0 {
-            let w = notch + 2 * wing
-            return NSRect(x: screen.midX - w / 2, y: screen.maxY - bar - edgeRoom, width: w, height: bar + edgeRoom)
-        }
-        let h = min(22, max(16, bar - 2)), w: CGFloat = 86
-        return NSRect(x: screen.midX - w / 2, y: screen.maxY - bar + (bar - h) / 2, width: w, height: h)
-    }
-}
-
 final class RecordNotch {
     static let shared = RecordNotch()
     private var panel: NSPanel?
     let view = NotchView()
+    /// Clicks: the drawing panel never takes the mouse (its painted edge and the offer's body pass clicks to the app
+    /// under them); these clear panels take them only over the notch's band, or the offer's Record and Esc.
+    private let bandHit = NotchHit(), recordHit = NotchHit(), closeHit = NotchHit()
+    private var hitScreen = CGRect.zero, hitNotch: CGFloat = 0, hitBar: CGFloat = 0
 
     private func make() -> NSPanel {
-        let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = false
+        let p = PassivePanel.make(mouse: false)
         p.identifier = OwnChrome.strip
-        p.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 2)
-        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         p.contentView = view
         return p
+    }
+    /// Puts the click areas where the panel shows what takes a click now (none while it is hidden).
+    private func syncHits() {
+        guard let p = panel, p.isVisible else { bandHit.hide(); recordHit.hide(); closeHit.hide(); return }
+        if offering {
+            bandHit.hide()
+            let r = offerView.controlRects()
+            recordHit.show(NotchPlace.onScreen(r.record.insetBy(dx: -4, dy: -4), panel: p.frame)) { Offer.accept() }
+            closeHit.show(NotchPlace.onScreen(r.close.insetBy(dx: -4, dy: -4), panel: p.frame)) { Offer.dismiss("click") }
+        } else {
+            recordHit.hide(); closeHit.hide()
+            bandHit.show(NotchPlace.hit(screen: hitScreen, notch: hitNotch, bar: hitBar)) { [weak self] in
+                if self?.view.progress != nil { AppWindow.shared.show() } else { RecordWindow.shared.open(activate: true) }
+            }
+        }
     }
 
     func show() {
@@ -788,9 +776,9 @@ final class RecordNotch {
         offering = false; panel?.contentView = view
         view.progress = nil; spin?.invalidate(); spin = nil   // a recording takes the notch from a file's progress
         place(); update()
-        panel?.orderFrontRegardless()
+        panel?.orderFrontRegardless(); syncHits()
     }
-    func hide() { offering = false; panel?.orderOut(nil) }
+    func hide() { offering = false; panel?.orderOut(nil); syncHits() }
 
     // MARK: the record offer from the notch (17 November 2026: a call start offers to record at once, small)
 
@@ -807,14 +795,14 @@ final class RecordNotch {
         panel?.contentView = offerView
         guard let s = NSScreen.main ?? NSScreen.screens.first else { return }
         let (notch, bar) = RecordNotch.housing(s)
-        offerView.notch = notch; offerView.bar = notch > 0 ? bar : NotchPlace.offerTop
+        offerView.notch = notch; offerView.bar = NotchPlace.offerBand(bar: bar, notch: notch)
         let f = NotchPlace.offer(screen: s.frame, notch: notch, bar: bar)
         panel?.setFrame(f, display: true)
         offerView.frame = NSRect(origin: .zero, size: f.size)
         offerView.needsDisplay = true
         let key = KeyRules.callOfferKey(voice: Drafter.shared.settings.voice)   // keys round three: never Tab
         offerView.setAccessibilityLabel(question + ". " + detail + ". Record" + (key.isEmpty ? "" : ", shift right option") + ". Dismiss, escape.")
-        panel?.orderFrontRegardless()
+        panel?.orderFrontRegardless(); syncHits()
         NSAccessibility.post(element: offerView, notification: .announcementRequested,
                              userInfo: [.announcement: question, .priority: NSAccessibilityPriorityLevel.high.rawValue])
         offerGen += 1; let g = offerGen
@@ -824,7 +812,7 @@ final class RecordNotch {
     func endOffer() {
         guard offering else { return }
         offering = false
-        if RecordLive.shared.active { show() } else { panel?.orderOut(nil) }
+        if RecordLive.shared.active { show() } else { panel?.orderOut(nil); syncHits() }
     }
 
     // MARK: a file being transcribed (FileTranscribe): a ring with the percent while it converts, a turning arc while
@@ -838,7 +826,7 @@ final class RecordNotch {
         view.progress = f ?? -1; view.toolTip = tip
         view.time = f.map { String(format: "%.0f%%", $0 * 100) } ?? "…"
         view.setAccessibilityLabel(tip)
-        if panel?.contentView !== view || panel?.isVisible != true { panel?.contentView = view; place(); panel?.orderFrontRegardless() }
+        if panel?.contentView !== view || panel?.isVisible != true { panel?.contentView = view; place(); panel?.orderFrontRegardless(); syncHits() }
         if f == nil, spin == nil {
             spin = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
                 guard let v = self?.view, v.progress != nil else { return }
@@ -851,7 +839,7 @@ final class RecordNotch {
         spin?.invalidate(); spin = nil
         guard view.progress != nil else { return }
         view.progress = nil
-        if RecordLive.shared.active { update() } else if !offering { panel?.orderOut(nil) }
+        if RecordLive.shared.active { update() } else if !offering { panel?.orderOut(nil); syncHits() }
     }
 
     static func housing(_ s: NSScreen) -> (notch: CGFloat, bar: CGFloat) {
@@ -868,6 +856,7 @@ final class RecordNotch {
             notch = max(120, s.frame.width - l.width - r.width); bar = s.safeAreaInsets.top
         }
         view.notch = notch; view.bar = max(bar, 22)
+        hitScreen = s.frame; hitNotch = notch; hitBar = max(bar, 22)
         let f = NotchPlace.frame(screen: s.frame, notch: notch, bar: max(bar, 22))
         panel?.setFrame(f, display: true)
         view.frame = NSRect(origin: .zero, size: f.size)
@@ -894,9 +883,7 @@ final class NotchView: NSView {
     var progress: Double?      // a file being transcribed: 0...1 converting, -1 reading (turning arc)
     var turn: CGFloat = 0
     var swellStep = 0          // the room's level as a still step (S2Swell.step), from update() once a second
-    override var isFlipped: Bool { true }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with e: NSEvent) { if progress != nil { AppWindow.shared.show() } else { RecordWindow.shared.open(activate: true) } }
+    override var isFlipped: Bool { true }   // clicks come through RecordNotch's band hit panel, not this view's panel
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
     override func accessibilityPerformPress() -> Bool { RecordWindow.shared.open(activate: true); return true }
@@ -908,8 +895,9 @@ final class NotchView: NSView {
         if notch > 0 {   // flat top, straight sides, the soft edge under the band
             let band = min(bar, b.height), edge = S2Swell.smallCorner
             let depth = progress == nil ? S2Swell.depth(S2Swell.steps[swellStep], corner: edge, loud: S2Swell.smallLoud) : edge
-            let p = CGMutablePath(); p.addRect(CGRect(x: 0, y: 0, width: b.width, height: band))
-            p.addPath(S2Swell.path(width: b.width, depth: depth, corner: edge, top: band))
+            // 1 pt in from the sides, so the dark edge's outer half is not cut by the panel
+            let p = CGMutablePath(); p.addRect(CGRect(x: 1, y: 0, width: b.width - 2, height: band))
+            p.addPath(S2Swell.path(width: b.width - 2, depth: depth, corner: edge, top: band), transform: CGAffineTransform(translationX: 1, y: 0))
             path = p
         } else {
             path = CGPath(roundedRect: b.insetBy(dx: 1, dy: 1), cornerWidth: (b.height - 2) / 2, cornerHeight: (b.height - 2) / 2, transform: nil)
@@ -950,43 +938,42 @@ final class NotchOfferView: NSView {
     var question = "", detail = ""
     var ends = Date()
     var previewKey: String?    // previews: the key as it shows with voice on (made-up settings have it off)
-    private var recordRect = NSRect.zero, closeRect = NSRect.zero
-    override var isFlipped: Bool { true }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var isFlipped: Bool { true }   // clicks come through RecordNotch's hit panels over Record and Esc only
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .group }
-    override func mouseDown(with e: NSEvent) {
-        let p = convert(e.locationInWindow, from: nil)
-        if recordRect.insetBy(dx: -4, dy: -4).contains(p) { Offer.accept() }
-        else if closeRect.insetBy(dx: -4, dy: -4).contains(p) { Offer.dismiss("click") }
+    private var key: String { previewKey ?? KeyRules.callOfferKey(voice: Drafter.shared.settings.voice) }   // keys round three: Tab never records
+    private var rowMid: CGFloat { bar + 8 + (NotchPlace.offerRow - 12) / 2 }
+    /// The Record button and the Esc cap, in this view (y down): drawn there and clicked there.
+    func controlRects() -> (record: NSRect, close: NSRect) {
+        let b = bounds, escW = S2Draw.capWidth("Esc", .notch), h: CGFloat = 40
+        let close = NSRect(x: b.maxX - 17 - escW, y: bar / 2 - 15, width: escW, height: 30)
+        let capW = key.isEmpty ? 0 : S2Draw.capWidth(key, .onMain) + 10
+        let bw = S2Space.mainPad.leading + S2Draw.width("Record", .buttonMain) + capW + S2Space.mainPad.trailing + (key.isEmpty ? 8 : 0)
+        return (NSRect(x: b.maxX - 17 - bw, y: (rowMid - h / 2 - 2).rounded(), width: bw, height: h), close)
     }
 
     override func draw(_ r: NSRect) {
         let b = bounds, top = bar, edge: CGFloat = 26
         guard let cg = NSGraphicsContext.current?.cgContext else { return }
         let body = b.height - NotchPlace.offerEdge
-        let p = CGMutablePath()
-        if notch > 0 { p.addRect(CGRect(x: 0, y: 0, width: b.width, height: body)) }
-        else { p.addPath(CGPath(roundedRect: CGRect(x: 0, y: 0, width: b.width, height: body + edge), cornerWidth: edge, cornerHeight: edge, transform: nil)) }
-        p.addPath(S2Swell.path(width: b.width, depth: edge, corner: edge, top: body))   // calm: flat
+        // 1 pt in from the sides (and the top of a floating one), so the dark edge's outer half is not cut by the panel
+        let p = CGMutablePath(), w = b.width - 2
+        if notch > 0 { p.addRect(CGRect(x: 1, y: 0, width: w, height: body)) }
+        else { p.addPath(CGPath(roundedRect: CGRect(x: 1, y: 1, width: w, height: body + edge - 1), cornerWidth: edge, cornerHeight: edge, transform: nil)) }
+        p.addPath(S2Swell.path(width: w, depth: edge, corner: edge, top: body), transform: CGAffineTransform(translationX: 1, y: 0))   // calm: flat
         S2Notch.fill(cg, p)
         let on = S2Draw.c(.onNotch), on2 = S2Draw.c(.onNotch2)
         // the top row: the call chip and "Call"; the Esc cap right
         let mid = top / 2
-        let chip = NSRect(x: 18, y: mid - 12, width: 24, height: 24)
+        let chip = NSRect(x: 19, y: mid - 12, width: 24, height: 24)
         S2Draw.c(.notchClip).setFill(); NSBezierPath(ovalIn: chip).fill()
         TapeDraw.glyph("phone", chip.insetBy(dx: 5.5, dy: 5.5), color: S2Draw.c(.notchClipGlyph))
         S2Draw.line("Call", .wingSmall, on, x: chip.maxX + 8, mid: mid)
-        let escW = S2Draw.capWidth("Esc", .notch)
-        closeRect = NSRect(x: b.maxX - 16 - escW, y: mid - 15, width: escW, height: 30)
+        let (recordRect, closeRect) = controlRects()
         S2Draw.keyCap("Esc", x: closeRect.minX, mid: mid, .notch)
         // the row: the main button right (its ledge on the notch is the darker #5e1a0d), the question and who left
-        let rowMid = top + 8 + (NotchPlace.offerRow - 12) / 2
-        let key = previewKey ?? KeyRules.callOfferKey(voice: Drafter.shared.settings.voice)   // keys round three: Tab never records
-        let word = "Record", h: CGFloat = 40
+        let key = self.key, word = "Record", h = recordRect.height
         let capW = key.isEmpty ? 0 : S2Draw.capWidth(key, .onMain) + 10
-        let bw = S2Space.mainPad.leading + S2Draw.width(word, .buttonMain) + capW + S2Space.mainPad.trailing + (key.isEmpty ? 8 : 0)
-        recordRect = NSRect(x: b.maxX - 16 - bw, y: (rowMid - h / 2 - 2).rounded(), width: bw, height: h)
         S2Draw.ledged(recordRect, radius: h / 2, face: S2Draw.c(.main), ledge: 4, ledgeColor: S2Draw.c(.notchMainLedge))
         S2Draw.line(word, .buttonMain, S2Draw.c(.onMain), x: recordRect.minX + S2Space.mainPad.leading, mid: recordRect.midY)
         if !key.isEmpty { S2Draw.keyCap(key, x: recordRect.maxX - S2Space.mainPad.trailing - capW + 10, mid: recordRect.midY, .onMain) }
@@ -1062,14 +1049,14 @@ enum RecordPreview {
             try UIShots.save(scene, folder + "/" + name + "-" + tag + ".png")
         }
         for (name, notch) in [("offer", CGFloat(200)), ("offer-none", 0)] {
-            let screen = NSRect(x: 0, y: 0, width: 620, height: 110), bar: CGFloat = 32
+            let screen = NSRect(x: 0, y: 0, width: 620, height: 190), bar: CGFloat = 32
             let scene = NSView(frame: screen); scene.wantsLayer = true
             scene.layer?.backgroundColor = (dark ? NSColor(white: 0.12, alpha: 1) : NSColor(white: 0.92, alpha: 1)).cgColor
             let menu = NSView(frame: NSRect(x: 0, y: screen.maxY - bar, width: screen.width, height: bar)); menu.wantsLayer = true
             menu.layer?.backgroundColor = (dark ? NSColor(white: 0.2, alpha: 1) : NSColor(white: 0.85, alpha: 1)).cgColor
             scene.addSubview(menu)
             let v = NotchOfferView(frame: NotchPlace.offer(screen: screen, notch: notch, bar: bar))
-            v.notch = notch; v.bar = notch > 0 ? bar : NotchPlace.offerTop; v.question = "Record «Weekly sync»?"; v.detail = "Microsoft Teams · with Mila Synthetic, Sava"
+            v.notch = notch; v.bar = NotchPlace.offerBand(bar: bar, notch: notch); v.question = "Record «Weekly sync»?"; v.detail = "Microsoft Teams · with Mila Synthetic, Sava"
             scene.addSubview(v)
             try UIShots.save(scene, folder + "/" + name + "-" + tag + ".png")
         }
