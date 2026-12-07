@@ -72,6 +72,7 @@ enum VoiceFlowRules {
     static let armedFor = 45.0                // an armed draft disarms after this long without a key
     static let finishingFor = 20.0            // a note still finishing after this long is given up (the app says why)
     static let keptFor = 4.0, shownFor = 2.0
+    static let insertedFor = 1.2              // "In the field" is a glance: the words are already where he looks
     static let saidFloor = 0.4                // seconds of audio before a segment's words count (a breath is not text)
 
     /// One event. Returns the next flow, whether the key is swallowed (only for ret, esc, typed), and what to do.
@@ -97,7 +98,7 @@ enum VoiceFlowRules {
             return nil
         case (.inserted, .inserted(false)):
             return go(.copied)                                             // the check found it on the clipboard
-        case (.kept, .tick) where now - f.at >= keptFor, (.inserted, .tick) where now - f.at >= shownFor,
+        case (.kept, .tick) where now - f.at >= keptFor, (.inserted, .tick) where now - f.at >= insertedFor,
              (.copied, .tick) where now - f.at >= shownFor, (.dropped, .tick) where now - f.at >= shownFor:
             return f.queue > 0 ? go(f.state) : go(.idle, false, .hide)
         case (.kept, .ret), (.inserted, .ret), (.copied, .ret), (.dropped, .ret), (.kept, .esc), (.inserted, .esc), (.copied, .esc), (.dropped, .esc):

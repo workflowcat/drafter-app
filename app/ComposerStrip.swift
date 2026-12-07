@@ -456,7 +456,7 @@ final class ComposerStrip: StripFace {
         takePhase(.inserted, "In the field", text: "")
         if !previewing { view.drawIn() }
         announce("In the field")
-        hide(after: VoiceFlowRules.shownFor)
+        hide(after: VoiceFlowRules.insertedFor)
     }
 
     /// The text is on the clipboard (no field took it): the state line and why, under it. The one receipt that opens

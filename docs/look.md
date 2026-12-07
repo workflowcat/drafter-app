@@ -129,7 +129,7 @@ screen by screen; until a screen moves over, it keeps the look above.
   Notes") sits at the line's right when it fits. Sizes on a 14-inch screen: speaking, finishing, In the field 277 by
   21-36 pt under the menu bar; on the clipboard 42; in the journal up to 74; a draft up to 124 (main's largest);
   without a housing 300 wide. The width is set at once and only the height slides (0.18 s), the drawing centred on
-  the panel; the close is a 0.14 s fade rising 8 pt into the housing (at once under Reduce Motion). The edge:
+  the panel; "In the field" stays 1.2 s, the journal 4 s, the clipboard 3.5 s; the close is a 0.14 s fade rising 8 pt into the housing (at once under Reduce Motion). The edge:
   `S2Swell.speech` spreads the meter's speech range (0.35-0.85) over the whole travel, 3 pt at rest to 18 at the
   loudest, a narrower bump under the centre, a 30 ms attack, drawn at up to 30 frames a second and not at all while
   flat; the character's size follows the voice (1-1.12) and its eye still looks around. A recording, the offers and

@@ -37,6 +37,12 @@ struct VoiceFlowTest {
         check(f.state == .armed("Made-up note for the strip.") && a.last == .arm("Made-up note for the strip."), "stop then final arms the draft")
         (f, a, s) = run([(.ret, 10), (.inserted(true), 11), (.tick, 11), (.tick, 12.5)], from: f)
         check(s[0] && a[0] == .insert("Made-up note for the strip.") && f.state == .idle && a.last == .hide, "Return inserts the draft, then In the field, then gone")
+        // In the field stays 1.2 s; on the clipboard and dropped keep 2 s, in the journal 4 s
+        let shown = VoiceFlow(state: .inserted, at: 100)
+        check(VoiceFlowRules.insertedFor == 1.2 && VoiceFlowRules.shownFor == 2.0 && VoiceFlowRules.keptFor == 4.0, "receipt times: 1.2, 2, 4")
+        check(VoiceFlowRules.step(shown, .tick, mode: .enter, now: 101.1).map { $0.0.state } ?? .inserted == .inserted, "In the field still shows at 1.1 s")
+        check(VoiceFlowRules.step(shown, .tick, mode: .enter, now: 101.2)?.0.state == .idle, "In the field is gone at 1.2 s")
+        check(VoiceFlowRules.step(VoiceFlow(state: .copied, at: 100), .tick, mode: .enter, now: 101.5).map { $0.0.state } ?? .copied == .copied, "on the clipboard is not cut to 1.2 s")
         (f, _, s) = run([(.start, 0), (.words(true), 1), (.stop, 2), (.final("w"), 2.1), (.ret, 3), (.ret, 3.2)])
         check(s[4] && !s[5], "the Return after an insert is his at once (the check never holds it)")
         (f, _, _) = run([(.start, 0), (.words(true), 1), (.stop, 1), (.final("Note"), 1.2), (.ret, 2), (.inserted(false), 2.2)])
