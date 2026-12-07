@@ -2,7 +2,7 @@
 // have Drafter read it and rewrite it… so that you can quickly copy stuff where it needs to go"). ⌃⌥V (setting
 // `quickKey`; ⌃⌥Space and ⌘Space are reserved) opens a small panel on the caret's screen, centred in the upper third,
 // over any app. It lists what the user copied, typed (TypedList: one row per message) and said (voice takes), newest first,
-// pins on top. The panel never becomes key: the app the user is in stays in front with its caret, and the event tap hands
+// newest first. The panel never becomes key: the app the user is in stays in front with its caret, and the event tap hands
 // the panel its keys while it is open (Keys.handle calls `tap`).
 //
 // Keys: type to narrow (ranked by match, freshness and what the user put in before: QuickRules.score, data/quick-stats.json)
@@ -30,11 +30,10 @@ final class Quick {
     var fit = QuickRules.panelFit(visibleW: 1e5, visibleH: 1e5)
 
     // rows
-    private(set) var items: [QuickItem] = []      // merged: pins, then newest first
+    private(set) var items: [QuickItem] = []      // merged: newest first
     private(set) var shown: [Int] = []            // indices into items after the query and the kind
     private var raw: [QuickItem] = []             // from the files
     private var drafts: [String: [String]] = [:]  // typed row text -> the drafts folded into it (removed with it)
-    private var pins: [QuickPin] = []
     private(set) var uses = QuickUses()           // data/quick-stats.json: when the user put which item in (ids and times)
     private var stamps: [String] = []
     private let search = QuickSearch()            // the search core over the items (QuickSearch.swift)
@@ -306,16 +305,14 @@ final class Quick {
 
     // MARK: rows
 
-    /// At start: pins and rows, off the main thread.
+    /// At start: the rows, off the main thread. Pins (data/quick-pins.json) are not read since Pin was cut (step 17).
     func warm() {
         DispatchQueue.global(qos: .utility).async {
-            let p = Self.loadPins()
             let u = (try? Data(contentsOf: Self.statsFile)).flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }.map(QuickUses.init) ?? QuickUses()
-            DispatchQueue.main.async { self.pins = p; self.uses = u; self.refresh() }
+            DispatchQueue.main.async { self.uses = u; self.refresh() }
         }
     }
 
-    private static let pinsFile = Home.data.appendingPathComponent("quick-pins.json")
     private static let statsFile = Home.data.appendingPathComponent("quick-stats.json")
     /// The user put `it` in: counted for the ranking (item and app ids, times; never the text).
     func used(_ it: QuickItem) {
@@ -326,17 +323,6 @@ final class Quick {
             if let d = try? JSONSerialization.data(withJSONObject: j) { try? d.write(to: Self.statsFile, options: .atomic) }
         }
     }
-    private static func loadPins() -> [QuickPin] {
-        guard let d = try? Data(contentsOf: pinsFile), let a = (try? JSONSerialization.jsonObject(with: d)) as? [[String: Any]] else { return [] }
-        return a.compactMap(QuickPin.init)
-    }
-    private func savePins() {
-        let rows = pins.map(\.json)
-        DispatchQueue.global(qos: .utility).async {
-            if let d = try? JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted]) { try? d.write(to: Self.pinsFile, options: .atomic) }
-        }
-    }
-
     /// Reads the history files again when one changed (size, time); the panel keeps showing the rows it has meanwhile.
     func refresh() {
         if let k = search.takeKeyStats() { log(String(format: "quick: keys %d, p50 %.1f ms, max %.1f ms (filter, since the last open)", k.n, k.p50, k.max)) }
@@ -396,11 +382,11 @@ final class Quick {
     }
 
     /// Made-up rows (previews and the speed check): never the user's.
-    func load(_ rows: [QuickItem], pins: [QuickPin] = []) { raw = rows; self.pins = pins; stamps = ["preview"]; rebuild() }
+    func load(_ rows: [QuickItem]) { raw = rows; stamps = ["preview"]; rebuild() }
 
     private func rebuild() {
         let keep = current
-        items = QuickRules.merge(raw, pins: pins)
+        items = QuickRules.merge(raw)
         // the index for these rows, off the main thread (previews: at once); a query typed meanwhile gets its order then
         search.inline = stamps == ["preview"]
         search.rebuild(items, uses: uses, now: Date().timeIntervalSince1970) { [weak self] in
@@ -668,15 +654,6 @@ final class Quick {
         Pill.shared.flash("Copied · ⌘V to paste")
         log("quick: copied \(it.kind.rawValue), \(text.count) chars")
     }
-
-    /// The window's ⌘P on a row (Window.swift): the same pins as the panel's.
-    func isPinned(_ kind: QuickKind, _ text: String) -> Bool { pins.contains { $0.kind == kind && $0.text == text } }
-    func togglePin(_ kind: QuickKind, _ text: String, app: String, at: Double) {
-        if isPinned(kind, text) { pins.removeAll { $0.kind == kind && $0.text == text } }
-        else { pins.insert(QuickPin(kind: kind, text: text, app: app, at: at), at: 0) }
-        if stamps != ["preview"] { savePins() }
-        rebuild()
-    }
 }
 
 // MARK: the quick form (picker round, 15 November 2026)
@@ -901,7 +878,7 @@ extension Quick {
         }
         func reset() { look = .full; query = ""; kind = nil; sel = 0; top = 0; mode = .list; notice = ""; formIx = 0; formsFor = nil }
         let rows = Self.sampleRows(1000, now: now)
-        load(rows, pins: [QuickPin(kind: .copied, text: "Room 4.12, second floor, the door on the left", app: "Mail", at: now - 50 * 60)])
+        load(rows)
         isOpen = true
         // speed: what the key does before the panel shows (state, filter, one full draw), with 1,000 rows in memory
         var opens: [Double] = []
@@ -929,13 +906,13 @@ extension Quick {
                      QuickItem(kind: .copied, text: "def area(r):\n    return 3.14 * r * r", app: "Terminal", at: now - 400, shape: .code, note: "Python")]
         load(apart); reset(); refilter(); try shot("apart")
         sel = 2; try shot("apart-code")
-        load(rows, pins: [QuickPin(kind: .copied, text: "Room 4.12, second floor, the door on the left", app: "Mail", at: now - 50 * 60)])
+        load(rows)
         fit = QuickRules.panelFit(visibleW: 800, visibleH: 560); reset(); refilter(); sel = 3; try shot("small-800x560")
         print("quick small screen 800x560: card \(Int(QuickView.cardSize(self).width)) x \(Int(QuickView.cardSize(self).height)), \(fit.rows) rows, \(view.drawnRows) drawn")
         fit = QuickRules.panelFit(visibleW: 1e5, visibleH: 1e5)
         try kindsPreview(now: now, shot: shot, reset: reset)
         try Capture.preview(folder, dark: dark)
-        load(rows, pins: [QuickPin(kind: .copied, text: "Room 4.12, second floor, the door on the left", app: "Mail", at: now - 50 * 60)])
+        load(rows)
         // the quick form (⌘⇧V held): just opened, the third chosen, then turned full by typing "r"
         reset(); look = .quick; refilter(); try shot("switch-open")
         sel = 2; try shot("switch-third")

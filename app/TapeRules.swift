@@ -42,7 +42,6 @@ struct TapeFacet: Equatable {
     var app: String = ""
     var at: Double = 0
     var tags: [TapeTag] = []
-    var pinned = false
 }
 
 enum TapeRules {
@@ -262,12 +261,11 @@ enum TapeRules {
     // MARK: the sidebar
 
     enum Filter: Hashable {
-        case all, pinned, kind(String), tag(TapeTag), app(String)
+        case all, kind(String), tag(TapeTag), app(String)   // pinned cut (owner, 7 December 2026, step 17)
         case when(String)     // a chunk of time: picking it moves the list there, it filters nothing
         func matches(_ f: TapeFacet) -> Bool {
             switch self {
             case .all, .when: return true
-            case .pinned: return f.pinned
             case .kind(let k):
                 switch k {
                 case "picture": return f.kind == "copied" && f.clip == "image"
@@ -323,10 +321,9 @@ enum TapeRules {
         ("call", "Recordings", "Recording", "phone")]
     static let groups = ["Kinds", "Apps", "Related to"]
     static let clipSubtypes: Set<String> = ["picture", "link", "file"]
-    /// All, Pinned, then kinds in display order, even when a group is folded.
+    /// All, then kinds in display order, even when a group is folded. 2 was Pinned: free since Pin was cut (step 17).
     static func shortcut(_ f: Filter) -> Int? {
         if f == .all { return 1 }
-        if f == .pinned { return 2 }
         return kindList.firstIndex { .kind($0.id) == f }.map { $0 + 3 }
     }
     /// A kind's name for one row ("Voice note"); a picture, link or file clip by what it is.
@@ -336,24 +333,21 @@ enum TapeRules {
         return kindList.first { $0.id == kind }?.one ?? kind
     }
 
-    /// Every sidebar entry with its count over `facets` (the rows the search left): All, Pinned, the kinds, the top
+    /// Every sidebar entry with its count over `facets` (the rows the search left): All, the kinds, the top
     /// tags (not apps), the top apps. Kinds with no rows stay (a known place); tags and apps only with rows.
     /// Related to comes after Apps (the user, 17 November 2026: the automatic tags quieter and lower): pinned tags first,
     /// then the tags `TagRules.related` lets through, at most `relatedTop`.
     static func sidebar(_ facets: [TapeFacet], top: Int = 8, relatedTop: Int = 5, prefs: TagRules.Prefs = TagRules.Prefs(),
                         appGlyph: (String) -> String = { _ in "list" }) -> [Entry] {
         var kindN: [String: Int] = [:], tagN: [TapeTag: Int] = [:], tagLast: [TapeTag: Double] = [:], appN: [String: Int] = [:]
-        var pinned = 0
         for f in facets {
             kindN[f.kind, default: 0] += 1
             if f.kind == "copied" { kindN[f.clip == "image" ? "picture" : f.clip, default: 0] += 1 }
-            if f.pinned { pinned += 1 }
             for t in f.tags where t.kind != "app" { tagN[t, default: 0] += 1; tagLast[t] = max(tagLast[t] ?? 0, f.at) }
             if !f.app.isEmpty { appN[f.app, default: 0] += 1 }
         }
         var out: [Entry] = [
-            Entry(filter: .all, title: "All", glyph: "list", count: facets.count, group: "", tip: "Everything in the journal"),
-            Entry(filter: .pinned, title: "Pinned", glyph: "pin", count: pinned, group: "", tip: "Pinned items, also on top of the Quick panel")]
+            Entry(filter: .all, title: "All", glyph: "list", count: facets.count, group: "", tip: "Everything in the journal")]
         for k in kindList {
             out.append(Entry(filter: .kind(k.id), title: k.title, glyph: k.glyph, count: kindN[k.id] ?? 0, group: "Kinds", tip: kindTip(k.id), depth: clipSubtypes.contains(k.id) ? 1 : 0))
         }
@@ -385,7 +379,6 @@ enum TapeRules {
     static func words(_ f: Filter) -> String {
         switch f {
         case .all, .when: return "everything"
-        case .pinned: return "pinned"
         case .kind(let k): return (kindList.first { $0.id == k }?.title ?? k).lowercased()
         case .tag(let t): return "related to \(t.name)"
         case .app(let a): return "from \(a)"

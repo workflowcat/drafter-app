@@ -26,16 +26,16 @@ import Foundation
         check(StreamRules.parse("in:monzo").app == "monzo", "in: an app that starts like a weekday")
         check(StreamRules.parse("in:\"last week\"").app == nil, "in: a quoted time")
         let now = Date(timeIntervalSince1970: 1_800_000_000).timeIntervalSince1970
-        let f = StreamRules.Facts(kindId: "link", pinned: false, app: "Slack", tags: ["Mila Synthetic"], at: now - 60, hay: "station map")
+        let f = StreamRules.Facts(kindId: "link", app: "Slack", tags: ["Mila Synthetic"], at: now - 60, hay: "station map")
         check(StreamRules.matches(f, StreamRules.parse("@mil links station in:sla"), now: now), "match")
         check(!StreamRules.matches(f, StreamRules.parse("@ana"), now: now), "other person")
         check(!StreamRules.matches(f, StreamRules.parse("calls"), now: now), "other kind")
         check(StreamRules.matches(f, StreamRules.parse("clips"), now: now), "clips holds links")
         // screens: a capture kept as a shot is a screen whatever its row kind; it is not a plain clip
-        let shot = StreamRules.Facts(kindId: "copied", pinned: false, app: "Safari", tags: [], at: now, hay: "", shot: true)
+        let shot = StreamRules.Facts(kindId: "copied", app: "Safari", tags: [], at: now, hay: "", shot: true)
         check(StreamRules.inScope(shot, StreamRules.parse("screens"), now: now), "a shot is a screen")
         check(!StreamRules.inScope(shot, StreamRules.parse("clips"), now: now), "a shot is not a clip")
-        let pic = StreamRules.Facts(kindId: "picture", pinned: false, app: "Preview", tags: [], at: now, hay: "")
+        let pic = StreamRules.Facts(kindId: "picture", app: "Preview", tags: [], at: now, hay: "")
         check(StreamRules.inScope(pic, StreamRules.parse("screens"), now: now), "a picture clip is a screen")
         // today / yesterday by the calendar day
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
@@ -45,6 +45,11 @@ import Foundation
         check(StreamRules.setting(kindToken: "calls", in: "links station") == "calls station", "scope swap")
         check(StreamRules.setting(kindToken: "", in: "links station") == "station", "scope cleared")
         check(StreamRules.scopeToken(digit: 1) == "" && StreamRules.scopeToken(digit: 5) == "calls" && StreamRules.scopeToken(digit: 10) == nil, "⌘digit scopes")
+        // Pin cut (owner, 7 December 2026, step 17): no Pinned scope, ⌘2 stays free, every other digit keeps its scope
+        check(StreamRules.scopeToken(digit: 2) == nil && StreamRules.scopeToken(digit: 3) == "drafts" && StreamRules.scopeToken(digit: 9) == "files", "⌘2 free, ⌘3-9 as before")
+        check(!StreamRules.scopes.contains { $0.token == "pinned" } && StreamRules.parse("pinned").kind == nil, "no Pinned scope or scope word")
+        check(StreamRules.scopes.allSatisfy { StreamRules.scopeDigit($0.token) != 2 && StreamRules.scopeDigit($0.token) != nil }, "every scope has its old digit, none on ⌘2")
+        for o in [StreamKeys.Open.text, .other] { var h = StreamKeys.State(); h.region = .list; h.open = o; check(!StreamKeys.hints(h).contains("⌘P"), "no ⌘P pin in the hint") }
     }
 
     static func keys() {

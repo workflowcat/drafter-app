@@ -105,7 +105,7 @@ struct TapeRuleChecks {
     static func facets() -> [TapeFacet] {
         let mila = TapeTag(name: "Mila Synthetic", kind: "person"), site = TapeTag(name: "example.org", kind: "site")
         return [TapeFacet(kind: "typed", app: "Telegram", at: 100_000, tags: [mila, TapeTag(name: "Telegram", kind: "app")]),
-                TapeFacet(kind: "copied", clip: "link", app: "Safari", at: 99_000, tags: [site], pinned: true),
+                TapeFacet(kind: "copied", clip: "link", app: "Safari", at: 99_000, tags: [site]),
                 TapeFacet(kind: "spoken", app: "Notes", at: 98_000, tags: [mila]),
                 TapeFacet(kind: "copied", clip: "image", app: "Preview", at: 10_000),
                 TapeFacet(kind: "call", app: "Zoom", at: 9_000, tags: [mila]),
@@ -168,25 +168,24 @@ struct TapeRuleChecks {
     static func sidebar() {
         let f = facets()
         let e = TapeRules.sidebar(f)
-        check(e.map(\.title).prefix(9) == ["All", "Pinned", "Clips", "Pictures", "Links", "Files", "Drafts", "Voice notes", "Recordings"], "fixed entries first, named")
-        check(e[0].count == 6 && e[1].count == 1 && e[2].count == 3 && e[6].count == 1 && e[7].count == 1 && e[8].count == 1, "counts")
-        check(e[3...5].allSatisfy { $0.depth == 1 } && e[6...8].allSatisfy { $0.depth == 0 }, "clip subsets sit under Clips")
+        check(e.map(\.title).prefix(8) == ["All", "Clips", "Pictures", "Links", "Files", "Drafts", "Voice notes", "Recordings"], "fixed entries first, named (no Pinned since step 17)")
+        check(e[0].count == 6 && e[1].count == 3 && e[5].count == 1 && e[6].count == 1 && e[7].count == 1, "counts")
+        check(e[2...4].allSatisfy { $0.depth == 1 } && e[5...7].allSatisfy { $0.depth == 0 }, "clip subsets sit under Clips")
         check(!e.contains { $0.group == "When" } && TapeRules.groups == ["Kinds", "Apps", "Related to"], "dates never enter the sidebar")
         let empty = TapeRules.sidebar([])
-        check(Array(empty.prefix(9).map(\.filter)) == Array(e.prefix(9).map(\.filter)), "empty kinds keep fixed positions")
-        check(e.prefix(9).map { TapeRules.shortcut($0.filter) } == Array(1...9).map(Optional.some), "stable shortcuts in visual order")
+        check(Array(empty.prefix(8).map(\.filter)) == Array(e.prefix(8).map(\.filter)), "empty kinds keep fixed positions")
+        check(e.prefix(8).map { TapeRules.shortcut($0.filter) } == ([1] + Array(3...9)).map(Optional.some), "stable shortcuts in visual order, 2 free since Pin was cut")
         check(TapeRules.shortcut(.app("Example")) == nil && TapeRules.shortcut(.when("c:today")) == nil, "dynamic rows cannot claim sidebar shortcuts")
         let rel = e.filter { $0.group == "Related to" }
         check(rel.map(\.title) == ["Mila Synthetic", "example.org"] && rel[0].count == 3, "tags by count, apps left out: \(rel.map(\.title))")
         check(e.filter { $0.group == "Apps" }.count == 6, "apps")
         check(e.firstIndex { $0.group == "Apps" }! < e.firstIndex { $0.group == "Related to" }!, "Related to under Apps")
         check(e.allSatisfy { !$0.tip.isEmpty }, "every entry has a tooltip")
-        check(TapeRules.visible(e, folded: ["Apps", "Related to"]).count == 9, "folded groups are skipped")
+        check(TapeRules.visible(e, folded: ["Apps", "Related to"]).count == 8, "folded groups are skipped")
         check(f.filter(TapeRules.Filter.kind("picture").matches).count == 1, "pictures")
         check(f.filter(TapeRules.Filter.kind("copied").matches).count == 3, "copied holds every copy")
         check(f.filter(TapeRules.Filter.tag(TapeTag(name: "mila synthetic", kind: "person")).matches).count == 3, "a tag, any case")
         check(f.filter(TapeRules.Filter.app("Zoom").matches).count == 1, "an app")
-        check(f.filter(TapeRules.Filter.pinned.matches).count == 1, "pinned")
         check(TapeRules.words(.tag(TapeTag(name: "Lantern", kind: "project"))) == "related to Lantern", "filter in words")
     }
 

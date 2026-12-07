@@ -206,7 +206,6 @@ enum UIShots {
         docs[1].started = Date(timeIntervalSince1970: now - 86400 + 3600); docs[1].secs = 4 * 60 + 10
         docs[2].started = Date(timeIntervalSince1970: now - 3 * 86400)
         model.docs = docs
-        model.previewPins = ["t:t6"]
         model.journalStore.change("v:v3", to: "Idea: show the grey text only after half a second of pause, never on every letter.", original: model.takes.first { $0.id == "v3" }?.text ?? "")
         model.rebuildTape()
         let host = NSHostingView(rootView: WindowView(titlebar: true).environmentObject(model).environment(\.colorScheme, dark ? .dark : .light))

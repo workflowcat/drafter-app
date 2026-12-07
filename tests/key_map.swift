@@ -123,5 +123,7 @@ struct KeyMapChecks {
         check(!KeyMap.all.contains { $0.help.lowercased().contains("rework") }, "Rework: no Help line names it")
         check(KeyMap.entry("rework")?.help == "on a marked name in AI apps: attach its context", "⌥⇥ is only the name's context now")
         check(KeyMap.all.filter { KeyMap.norm($0.keys) == KeyMap.norm("⌥⇥") }.map(\.id) == ["rework"], "⌥⇥: no new key on it")
+        check(!KeyMap.all.contains { $0.help.lowercased().contains("pin ") || $0.help.lowercased().contains("unpin") }, "Pin: no Help line names it")
+        check(!KeyMap.all.contains { [.window, .picker].contains($0.surface) && KeyMap.norm($0.keys) == KeyMap.norm("⌘P") }, "⌘P stays free in the window and the picker")
     }
 }

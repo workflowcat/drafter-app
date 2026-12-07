@@ -45,7 +45,7 @@ struct TapeItem: Identifiable, Equatable {
             && a.also == b.also && a.to == b.to && a.shot == b.shot
     }
     var facet: TapeFacet {
-        TapeFacet(kind: kind.word, clip: entry?.clip.rawValue ?? "text", app: app, at: at, tags: tags, pinned: pinned)
+        TapeFacet(kind: kind.word, clip: entry?.clip.rawValue ?? "text", app: app, at: at, tags: tags)
     }
     /// The one chip a row shows: the first tag that says more than the app column does.
     var chip: TapeTag? { tags.first { $0.kind != "app" && TagPrefs.shared.shows($0) } }   // main thread (TagPrefs)
@@ -122,9 +122,7 @@ enum TapeBuild {
         }
         for o in own {   // the user's drafts from Combine
             let e = Entry(id: o.id, when: Date(timeIntervalSince1970: o.at), app: "Journal", text: o.text, audio: "")
-            var it = TapeItem(id: "j:" + o.id, kind: .typed, at: o.at, app: "Journal", line: TapeItem.flat(o.text), entry: e)
-            it.pinned = o.pinned
-            out.append(it)
+            out.append(TapeItem(id: "j:" + o.id, kind: .typed, at: o.at, app: "Journal", line: TapeItem.flat(o.text), entry: e))   // its stored pin is not read (Pin cut, step 17)
         }
         out.sort { $0.at > $1.at }
         return out

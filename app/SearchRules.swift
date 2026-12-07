@@ -692,14 +692,13 @@ enum SearchQueryRules {
         "before": "before", "до": "before",
         "after": "after", "після": "after",
         "has": "has", "має": "has",
-        "is": "is", "є": "is",
+        // "is:" held only is:pinned: gone with Pin (owner, 7 December 2026, step 17)
         "mentions": "mentions", "mention": "mentions", "згадує": "mentions", "згадка": "mentions", "про": "mentions",
     ]
     static let hasWords: [String: SearchHas] = [
         "link": .link, "links": .link, "url": .link, "посилання": .link, "лінк": .link,
         "picture": .picture, "image": .picture, "pic": .picture, "photo": .picture, "картинка": .picture, "фото": .picture,
         "change": .change, "changed": .change, "edit": .change, "зміна": .change, "змінене": .change,
-        "pin": .pin, "pinned": .pin, "закріплене": .pin,
         "date": .date, "dates": .date, "day": .date, "дата": .date, "дати": .date, "день": .date,
         "money": .money, "amount": .money, "sum": .money, "price": .money, "гроші": .money, "сума": .money, "ціна": .money,
         "phone": .phone, "number": .phone, "телефон": .phone, "номер": .phone,
@@ -947,9 +946,6 @@ enum SearchQueryRules {
         case "mentions":
             guard let t = interval(v, clock, forward: true) else { return nil }
             return SearchChip(filter: .mentions(lo: t.lo, hi: t.hi), label: "Mentions " + t.label, range: range)
-        case "is":
-            guard ["pinned", "pin", "закріплене"].contains(f) else { return nil }
-            return SearchChip(filter: .has(.pin), label: "Pinned", range: range)
         default: return nil
         }
     }

@@ -16,14 +16,14 @@ enum JournalKeys {
         ("space", "Play or pause an open voice note or recording; else open or close the row"),
         ("E", "Edit the open row in place (a recording: its title and points)"), ("⌘↵", "Insert into the app you came from; in the editor: save"),
         ("esc", "Step out: the editor (nothing saved), the picked rows, the open row, the search; then close the window"),
-        ("⌘C", "Copy"), ("⇧⌘C", "Copy as… another written form"), ("⌘P", "Pin or Unpin"), ("⇧⌘A", "Copy for agent"),
+        ("⌘C", "Copy"), ("⇧⌘C", "Copy as… another written form"), ("⇧⌘A", "Copy for agent"),
         ("⇧↑ ⇧↓ ⌘-click", "Pick several rows"), ("⌘⇧E", "Combine the picked rows into one draft"),
         ("⌥⌘O", "Show original (a changed item)"), ("⌥⌘R", "Revert: the original text again"),
         ("⌘⌫", "Delete (Undo in the notice for 8 s)"), ("⌘Z", "Undo the last Delete, Edit, Combine or Revert"),
         ("⌘L", "Play a voice note or a recording"), ("⌘O", "Open a recording as a page (Call Studio)"),
         ("⌘T", "Go to: a day (\"last Tuesday\", \"12 березня\"), a kind, a person, an app"),
         ("⌘[ ⌘]", "Back and forward: where you were before or after"),
-        ("⌘1-9", "Scopes: everything, drafts, voice, clips, calls, links, screens, files, pinned"),
+        ("⌘1 ⌘3-9", "Scopes: everything, drafts, voice, calls, clips, links, screens, files"),
         ("⌘F", "Search the journal"), ("⌘K", "Ask Drafter (a command)"),
         ("@name links calls screens in:app today", "Scope words in the field narrow the stream")]
 }
@@ -363,7 +363,7 @@ struct ScopeMenu: View {
                 Button { m.query = StreamRules.setting(kindToken: s.token, in: q.text); m.flushSearch(); m.focusField += 1 } label: {
                     Label(s.name, systemImage: Native.symbolName(s.glyph))
                 }
-                .keyboardShortcut(KeyEquivalent(Character(String(i + 1))))
+                .keyboardShortcut(KeyEquivalent(Character(String(StreamRules.scopeDigit(s.token) ?? i + 1))))
             }
             let people = m.topPeople(6)
             if !people.isEmpty {
@@ -484,7 +484,6 @@ struct StreamRow: View {
                     .lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 12)
                 if it.change != nil, !open { Image(systemName: "pencil").font(.system(size: 10)).foregroundStyle(S2Ink.g2).help("Changed by you; the original is kept") }
-                if it.pinned { Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(S2Ink.g2).help("Pinned") }
                 if let len = length { Text(len).font(JournalType.num).foregroundStyle(S2Ink.g2) }
                 HStack(spacing: 4) {
                     if let i = AppIcons.icon(it.app) { Image(nsImage: i).resizable().frame(width: 14, height: 14) }
@@ -659,7 +658,6 @@ struct RowMenu: View {
             Button(a.word + "  " + a.key) { m.choose(it.id); a.run() }
         }
         Divider()
-        if it.doc == nil { Button((it.pinned ? "Unpin" : "Pin") + "  ⌘P") { m.togglePin(it) } }
         if it.doc == nil { Button("Copy for agent  ⇧⌘A") { m.choose(it.id); m.copyForAgent() } }
         if it.doc == nil, it.quick != nil || it.ownDraft { Button("Delete  ⌘⌫", role: .destructive) { m.choose(it.id); m.delete() } }
     }
@@ -817,7 +815,7 @@ struct TagChips: View {
 }
 
 /// The open row's actions: standard bordered buttons at normal size, each with its key; the main one prominent
-/// (Insert for text, Play for audio, Open for a recording). Pin and Delete are labelled.
+/// (Insert for text, Play for audio, Open for a recording). Delete is labelled (Pin was cut, 7 December 2026).
 struct ActionRow: View {
     @EnvironmentObject var m: WindowModel
     let it: TapeItem
@@ -847,10 +845,6 @@ struct ActionRow: View {
                 .menuStyle(.borderedButton).fixedSize().help("More actions")
             }
             Spacer(minLength: 8)
-            if it.doc == nil {
-                Button { m.togglePin(it) } label: { Label { KeyedLabel(word: it.pinned ? "Unpin" : "Pin", key: "⌘P") } icon: { Image(systemName: it.pinned ? "pin.slash" : "pin") } }
-                    .buttonStyle(.bordered).help(it.pinned ? "Take it off the top of the Quick panel" : "Keep it on top of the Quick panel")
-            }
             if it.doc == nil, it.quick != nil || it.ownDraft {
                 Button(role: .destructive) { m.choose(it.id); m.delete() } label: { Label { KeyedLabel(word: "Delete", key: "⌘⌫") } icon: { Image(systemName: "trash") } }
                     .buttonStyle(.bordered).help("Delete; Undo in the notice for 8 s (⌘Z)")

@@ -4,7 +4,7 @@
 // is in (well under a millisecond at a few thousand rows). Until then, and for an empty query, QuickRules.filter answers
 // alone, as before. With the index: the core's order (both languages, stems, the other layout, typos; the learned puts
 // from data/quick-stats.json as the small boost of SearchWeights.use), then what only the plain match found (a piece
-// inside a word, a number), pins first as always.
+// inside a word, a number), in that order.
 import Foundation
 
 final class QuickSearch {
@@ -73,6 +73,6 @@ final class QuickSearch {
             core.append(i)
         }
         let all = core + plain.filter { !seen.contains($0) }
-        return all.filter { items[$0].pinned } + all.filter { !items[$0].pinned }
+        return all
     }
 }

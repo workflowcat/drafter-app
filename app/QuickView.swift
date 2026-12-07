@@ -176,10 +176,6 @@ final class QuickView: NSView {
         let tw = S2Draw.width(time, .time)
         S2Draw.line(time, .time, S2Draw.c(.g2), x: right - tw, mid: r.midY)
         right -= tw + 10
-        if it.pinned {   // pins made before Soft 2 still lead the list
-            S2Draw.symbol("pin.fill", in: NSRect(x: right - 12, y: r.midY - 6, width: 12, height: 12), size: 10, color: S2Draw.c(.g2))
-            right -= 18
-        }
         let w = Self.words(it, form: form), parts = !w.rest.isEmpty
         let mw = S2Draw.line(w.main, on ? .rowChosen : .row, S2Draw.c(it.image && it.picture.isEmpty ? .g2 : .ink),
                              x: tx, mid: r.midY, width: right - tx, cut: it.single || parts ? .byTruncatingMiddle : .byTruncatingTail)
@@ -358,7 +354,7 @@ final class QuickView: NSView {
         guard let it = m.current else { return nil }
         return QuickRules.PickerRow(clip: it.clip, target: it.clip == .text ? m.target(it)?.kind : nil,
                                     forms: m.mode == .list && (it.clip == .text || m.formatted(it)) ? m.forms(it).forms.count : 0,
-                                    image: it.image, picture: !it.picture.isEmpty, pinned: it.pinned,
+                                    image: it.image, picture: !it.picture.isEmpty,
                                     shape: it.shape, formatted: m.formatted(it))
     }
     func buttons(_ m: Quick) -> [[QuickRules.PickerButton]] {

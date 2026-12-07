@@ -65,18 +65,17 @@ enum ShotJournalRules {
 
     // MARK: the row's keys
 
-    enum Act: String { case send, insert, copyAgent, markUp, showFile, pin, delete }
+    enum Act: String { case send, insert, copyAgent, markUp, showFile, delete }   // pin cut (owner, 7 December 2026, step 17)
     struct Spec: Equatable { let key: String; let word: String; let tip: String; let act: Act }
 
     /// A shot row's actions in the reader's order (the open row and the right-click menu show the same). Its ⌘E is
     /// Mark up again (Pick parts stays for other pictures), its ⌘C copies the picture with the text an agent reads.
-    static func actions(pinned: Bool) -> [Spec] {
+    static func actions() -> [Spec] {
         [Spec(key: "⇥", word: "Send to…", tip: "the send-to list again: Clipboard, File, Claude, Codex, Claude Code, Ask", act: .send),
          Spec(key: "⌘↵", word: "Insert", tip: "into the app you came from", act: .insert),
          Spec(key: "⌘C", word: "Copy for agent", tip: "the picture and its text (note, marks with pixels, the path) on the clipboard", act: .copyAgent),
          Spec(key: "⌘E", word: "Mark up again", tip: "the marks again over the first picture; the shot is kept", act: .markUp),
          Spec(key: "⌘O", word: "Show file", tip: "shot.png in Finder", act: .showFile),
-         Spec(key: "⌘P", word: pinned ? "Unpin" : "Pin", tip: pinned ? "take it off the top of the Quick panel" : "keep it on top of the Quick panel", act: .pin),
          Spec(key: "⌘⌫", word: "Delete", tip: "out of the journal and the history; ⌘Z Undo within 8 seconds; the shot's folder stays", act: .delete)]
     }
 

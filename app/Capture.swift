@@ -716,20 +716,6 @@ extension Capture {
               let tallPNG = NSBitmapImageRep(cgImage: tall).representation(using: .png, properties: [:]) else { return }
         try tallPNG.write(to: URL(fileURLWithPath: folder + "/capture-scroll-stitched\(dark).png"))
         log("preview: stitched \(tall.width)×\(tall.height) px")
-        // pinned over the desktop, hovered
-        let scale = CGFloat(tall.width) / region.width
-        let ps = DeckRules.pinSize(pixels: CGSize(width: tall.width, height: tall.height), scale: scale, screen: size)
-        try write(pngOf(size, flipped: false) { r in
-            if let d = pngOf(size, desktop).flatMap(NSImage.init(data:)) { d.draw(in: r) }
-            let pv = PinView(frame: NSRect(x: 900, y: size.height - 40 - ps.height, width: ps.width, height: ps.height))
-            pv.image = NSImage(data: tallPNG); pv.previewHover = true
-            NSGraphicsContext.saveGraphicsState()
-            let sh = NSShadow(); sh.shadowBlurRadius = 18; sh.shadowColor = NSColor.black.withAlphaComponent(0.35); sh.shadowOffset = NSSize(width: 0, height: -6); sh.set()
-            NSColor.white.setFill(); NSBezierPath(roundedRect: pv.frame, xRadius: 8, yRadius: 8).fill()
-            NSGraphicsContext.restoreGraphicsState()
-            let t = NSAffineTransform(); t.translateX(by: pv.frame.minX, yBy: pv.frame.minY); t.concat()
-            pv.draw(pv.bounds)
-        }, "capture-pin")
     }
 
     /// A made-up desktop: a grey-blue screen with one white window holding an invoice (flipped drawing).

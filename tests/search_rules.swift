@@ -94,14 +94,16 @@ struct SearchChecks {
     // MARK: the query language
 
     static func parse() {
-        let q = SearchQueryRules.parse("report \"station one\" -draft kind:voice app:Chrome in:yesterday before:2026-11-01 has:link is:pinned with:Olena pla", clock: clock)
+        let q = SearchQueryRules.parse("report \"station one\" -draft kind:voice app:Chrome in:yesterday before:2026-11-01 has:link with:Olena pla", clock: clock)
         check(q.words.map(\.term) == ["report", "pla"], "words: \(q.words)")
         check(q.words.last?.prefix == true && q.words.first?.prefix == false, "the last word is a prefix")
         check(q.phrases == [["station", "one"]], "phrase: \(q.phrases)")
         check(q.excluded.map(\.term) == ["draft"], "excluded")
-        check(q.chips.count == 7, "chips: \(q.chips.map(\.label))")
+        check(q.chips.count == 6, "chips: \(q.chips.map(\.label))")
         check(q.filters.contains(.kind([.voice])) && q.filters.contains(.app("chrome")) && q.filters.contains(.with("olena")), "kind, app, with")
-        check(q.filters.contains(.has(.link)) && q.filters.contains(.has(.pin)), "has:link, is:pinned")
+        check(q.filters.contains(.has(.link)), "has:link")
+        // Pin cut (owner, 7 December 2026, step 17): is:pinned and has:pin make no chip
+        check(SearchQueryRules.parse("is:pinned has:pin plans", clock: clock).chips.isEmpty, "no Pinned chip")
         check(q.chips.contains { $0.label == "Yesterday" } && q.chips.contains { $0.label.hasPrefix("Before 1 Nov") }, "time chips: \(q.chips.map(\.label))")
         // removing a chip gives the query without it
         let app = q.chips.first { $0.filter == .app("chrome") }!
@@ -276,7 +278,7 @@ struct SearchChecks {
         check(ids(ix, "has:picture") == ["pic"] && ids(ix, "оплата") == ["pic"], "picture and its read text")
         check(ids(ix, "plans has:link") == ["lnk"] && ids(ix, "app:chrome") == ["lnk"], "has:link, app:")
         check(ids(ix, "with:olena") == ["tag"] && ids(ix, "with:petrenko") == ["tag"], "with: in the tags")
-        check(ids(ix, "is:pinned") == ["pin"] && ids(ix, "has:change") == ["chg"], "pinned, changed")
+        check(ids(ix, "has:change") == ["chg"], "changed")
         check(Set(ids(ix, "plans kind:draft,voice")) == ["pin", "chg"], "kinds")
         check(ids(ix, "plans in:today") == [] && ids(ix, "in:today") == ["pic"], "in:today")
         check(Set(ids(ix, "plans before:2026-11-01")) == ["pin", "chg"] && ids(ix, "after:2026-11-01 plans") == ["lnk"], "before:, after: \(ids(ix, "after:2026-11-01 plans"))")
@@ -530,7 +532,7 @@ struct SearchChecks {
     }
 
     static func quick() {
-        // the Quick panel's search: pins first, the core's order, then what only the plain match finds
+        // the Quick panel's search: the core's order (no pins since step 17), then what only the plain match finds
         func item(_ k: QuickKind, _ t: String, ago: Double) -> QuickItem { QuickItem(kind: k, text: t, app: "Notes", at: now - ago * 3600) }
         var items = [
             item(.copied, "https://example.com/station-1250", ago: 1),
@@ -538,7 +540,6 @@ struct SearchChecks {
             item(.voice, "зустрічі переносимо на п'ятницю", ago: 30),
             item(.copied, "order 1 250 confirmed", ago: 3),
         ]
-        items[2].pinned = true
         let qs = QuickSearch()
         qs.inline = true
         check(qs.filter(items, query: "зустріч", kind: nil, uses: QuickUses(), now: now) == QuickRules.filter(items, query: "зустріч", kind: nil, uses: QuickUses(), now: now),
@@ -546,7 +547,7 @@ struct SearchChecks {
         qs.rebuild(items, uses: QuickUses(), now: now)
         check(qs.ready, "built inline")
         let z = qs.filter(items, query: "зустріч", kind: nil, uses: QuickUses(), now: now)
-        check(z == [2, 1], "pins first, then the core's order: \(z)")
+        check(z == [1, 2], "the core's order: \(z)")
         check(qs.filter(items, query: "pecnhs", kind: nil, uses: QuickUses(), now: now).contains(1), "the other layout in the Quick panel")
         check(qs.filter(items, query: "1 250", kind: nil, uses: QuickUses(), now: now) == QuickRules.filter(items, query: "1 250", kind: nil, uses: QuickUses(), now: now),
               "numbers as before: \(qs.filter(items, query: "1 250", kind: nil, uses: QuickUses(), now: now))")

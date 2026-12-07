@@ -2,7 +2,7 @@
 // the sidebar, the gallery and the reader, 14-22 November). The build off the main thread; the search through the
 // journal's index (JournalSearch, with its ranking) under the stream's scope words (StreamRules); the stream's lines in
 // time order, or best first while words are searched; the keys (StreamKeys.route decides, this file does); and what the user
-// does to an item: Insert, Copy, Edit, Pin, Combine, Revert, Delete, Undo. The stored history is never rewritten: the user's
+// does to an item: Insert, Copy, Edit, Combine, Revert, Delete, Undo (Pin was cut, 7 December 2026). The stored history is never rewritten: the user's
 // changes and drafts go to JournalStore (data/journal.json); Delete goes through the history's own forget, after 8
 // seconds in which ⌘Z (or the notice's Undo) brings the item back. Editing, Combine, the player, Go to:
 // app/StreamModel.swift.
@@ -35,12 +35,7 @@ extension WindowModel {
         let apply: (JournalBuild) -> Void = { [weak self] b in
             guard let self, mine == self.tapeSeq else { return }
             self.journal = b
-            var items = b.items
-            for i in items.indices where !items[i].ownDraft {
-                if let q = items[i].quick, !items[i].text.isEmpty { items[i].pinned = !self.preview && Quick.shared.isPinned(q, items[i].text) }
-            }
-            if self.preview { for i in items.indices where self.previewPins.contains(items[i].id) { items[i].pinned = true } }
-            self.rows = items
+            self.rows = b.items   // no pins read (Pin cut, owner, 7 December 2026, step 17)
             self.buildTick += 1
             self.refilter()
             self.warmSearch()
@@ -216,7 +211,7 @@ extension WindowModel {
 
     /// One row's facts the scope words read.
     func streamFacts(_ r: TapeItem) -> StreamRules.Facts {
-        StreamRules.Facts(kindId: r.kindId, pinned: r.pinned, app: r.app, tags: r.tags.map(\.name), at: r.at,
+        StreamRules.Facts(kindId: r.kindId, app: r.app, tags: r.tags.map(\.name), at: r.at,
                           hay: r.hay.isEmpty ? (r.current + " " + r.app).lowercased() : r.hay,
                           shot: r.shot != nil || r.entry?.shot.isEmpty == false)
     }
@@ -339,17 +334,6 @@ extension WindowModel {
         History.copy(t); notice("On the clipboard · \(t.count) characters", undo: false)
     }
 
-    func pin() {
-        guard let it = current, let i = rows.firstIndex(where: { $0.id == it.id }) else { return }
-        if it.doc != nil { notice("A recording cannot be pinned", undo: false); return }
-        if it.ownDraft { journalStore.pin(String(it.id.dropFirst(2)), !it.pinned) }
-        else if let q = it.quick, !it.text.isEmpty, !preview { Quick.shared.togglePin(q, it.text, app: it.app, at: it.at) }
-        else if preview { if it.pinned { previewPins.remove(it.id) } else { previewPins.insert(it.id) } }
-        rows[i].pinned.toggle()
-        notice(rows[i].pinned ? "Pinned · on top of the Quick panel" : "Not pinned", undo: false)
-        tapeTick += 1; reflow()
-    }
-    func togglePin(_ it: TapeItem) { choose(it.id); pin() }
 
     /// ⌘↵: the text (the user's change, or the editor's) into the app the user came from: that app comes to the front and the text
     /// goes in at its caret through the Quick panel's way (Capture.put: never a skipped app, a password field or under
@@ -402,9 +386,6 @@ extension WindowModel {
             let id = raw[i].id
             raw[i].change = journalStore.changed(id)
             raw[i].tags = shown[id]?.tags ?? []
-            if let r = shown[id] { raw[i].pinned = r.pinned }
-            else if preview { raw[i].pinned = raw[i].pinned || previewPins.contains(id) }
-            else if !raw[i].ownDraft, let q = raw[i].quick { raw[i].pinned = Quick.shared.isPinned(q, raw[i].text) }
         }
         let active = raw.filter { !journalStore.isHidden($0.id) && !goneIds.contains($0.id) }
         // A saved consolidation is an output, not another raw fragment to merge on the next visit.
@@ -444,7 +425,7 @@ extension WindowModel {
         let sourceIDs = Set(sources.map(\.id))
         guard !journalStore.file.items.contains(where: { !journalStore.isHidden("j:" + $0.id) && Set($0.sources) == sourceIDs && $0.text == text }) else { return }
         let note = journalStore.add(kind: "draft", text: text, sources: sources.map(\.id), pinned: false)
-        let hidden = archiveSources ? journalStore.hide(sources.filter { !$0.pinned }.map(\.id)) : []
+        let hidden = archiveSources ? journalStore.hide(sources.map(\.id)) : []
         undos.append(("Merge topic", { [weak self] in
             guard let self else { return }
             // Keep even the generated note recoverable, including any later edits to it.
@@ -524,7 +505,6 @@ extension WindowModel {
         g.until.cancel(); gone = nil
         let it = g.item
         if let q = it.quick, !preview {
-            if Quick.shared.isPinned(q, it.text) { Quick.shared.togglePin(q, it.text, app: it.app, at: it.at) }
             History.forget(q, it.entry?.text.isEmpty == false ? it.entry!.text : it.text, drafts: it.entry?.drafts ?? [])
         }
         switch it.kind {
@@ -582,7 +562,6 @@ extension WindowModel {
             case ([.command], 8) where onItem: copyItem(); return true              // ⌘C Copy
             case ([.command, .shift], 8) where onItem: showForms(insert: false); return true             // ⇧⌘C Copy as…
             case ([.command, .shift], 36), ([.command, .shift], 76): if onItem { showForms(insert: true); return true }   // ⇧⌘↵ Insert as…
-            case ([.command], 35) where current != nil: pin(); return true          // ⌘P Pin
             case ([.command], 14) where current != nil: if let it = current { PickPanel.open(it) }; return true   // ⌘E Pick parts
             case ([.command], 51) where current != nil && nav.region != .search: delete(); return true       // ⌘⌫ Delete
             case ([.command], 6) where !undos.isEmpty && !(nav.region == .search && !query.isEmpty): undoLast(); return true   // ⌘Z Undo

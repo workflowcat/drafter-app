@@ -72,8 +72,8 @@ struct JournalStoreChecks {
         let read = JournalStore(url: url)
         check(read.file.items.count == 1 && read.file.items[0].kind == "draft" && read.file.items[0].sources == ["t:1", "c:2"] && read.file.items[0].pinned, "a draft is kept with its sources")
         check(read.file.items[0].text.hasSuffix("fourth"), "a draft's later text is kept")
-        read.pin(d.id, false)
-        check(JournalStore(url: url).file.items[0].pinned == false, "Pin off is kept")
+        // Pin was cut (owner, 7 December 2026, step 17): nothing sets the flag, and a stored one stays as it was
+        check(JournalStore(url: url).file.items[0].pinned, "a stored pin stays on disk, untouched by an edit")
         if let gone = read.remove(d.id) {
             check(JournalStore(url: url).file.items.isEmpty, "Delete takes a draft out")
             read.put(gone)

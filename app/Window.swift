@@ -193,7 +193,6 @@ final class WindowModel: ObservableObject {
     @Published var goneIds: Set<String> = []
     var undos: [(name: String, run: () -> Void)] = []
     var firstPaint: Double?
-    var previewPins: Set<String> = []
     var previewTagFile: URL?        // the preview's tags on disk (a temporary file)
     var previewDefer = false        // the preview measures the real path: tags after the first paint
     var fillMs = 0.0                // how long the last fill of missing tags took

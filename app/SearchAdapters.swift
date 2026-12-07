@@ -47,7 +47,6 @@ extension SearchDoc {
         case .image: d.picture = true; d.ocr = it.ocr; d.title = ""; d.body = ""
         case .text: break
         }
-        d.pinned = it.pinned
         d.uses = SearchRules.useSignal(item: uses.items[it.id] ?? [], app: uses.apps[it.appID] ?? [], now: now)
         return d
     }

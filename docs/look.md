@@ -70,7 +70,7 @@ The journal window is one calm column, at most 680 pt, search first (`app/Stream
   30 × 20 slot), then the text, the app, the time. Day headings while the stream is in time order; "Best matches"
   with the date on each row while words are searched.
 - **An open row:** standard bordered buttons at normal size, each with its key in quieter text after the word. One
-  is prominent: Insert for text, Play for audio. Pin and Delete are labelled. The rest sit in More.
+  is prominent: Insert for text, Play for audio. Delete is labelled (Pin was cut in step 17). The rest sit in More.
 - **Player:** Play (prominent), back 10 s, the time, a scrubber, the length, forward 10 s, speed. The line playing
   is marked with the selection colour; a click on a line plays from there.
 - **Editing:** a real multi-line field in place, Save (⌘↵, prominent) and Cancel (Esc) under it.
@@ -179,7 +179,7 @@ screen by screen; until a screen moves over, it keeps the look above.
   (number, time, round Mark up, Voice, Take again, Delete, the picture, its caption, Copy and Insert); the others
   folded to 52 pt rows (number, small picture, caption, time; on hover the same actions as round symbols); the foot
   with "All N, in order", Copy all and Insert all. No click area is larger than round 5's. Pin left the deck (its
-  button and ⌘P, the owner's cut on 7 December 2026); `app/Pin.swift` stays. Not built (they need the owner): words
+  button and ⌘P, the owner's cut on 7 December 2026); `app/Pin.swift` went in step 17. Not built (they need the owner): words
   under the pill's buttons, the board's K and T without words, the shot flying into the stack, "Copied" after Copy,
   the folded rows' tilt and overlap, a typed caption field. Render with
   `PREVIEW_ONLY=capture zsh scripts/look-preview.sh <out>` (the overlay, the deck, markup and the scrolling capture).
@@ -339,3 +339,10 @@ every removed control (`removed`), and `tests/key_map.swift` (`cuts`) keeps them
   Settings switch. ⌥⇥ still attaches a marked name's context in AI apps. ⌫ right after a rewrite still brings the text
   back (`app/TakeBack.swift`). `engine/rework.py` stays because the pause rewrite uses it. The `rework` value in
   settings stays on disk; nothing reads it for ⌥⇥.
+- Pin: the Journal row's Pin or Unpin (the open row's button, the right-click item, ⌘P and its hint), the shot row's
+  Pin, the Pinned scope and its ⌘2 (⌘2 stays free; ⌘1 and ⌘3-9 keep their scopes), `is:pinned` in search, pins in the
+  clipboard picker (`data/quick-pins.json` is no longer read or written), the Pinned entry of the old Tape sidebar, and
+  the floating shot pin (`app/Pin.swift`, no caller since the deck). The pin flag stored on a Journal draft and in the
+  picker's file stays on disk, unread. Left in place, always off: the search index's pin flag and its small lift, which
+  are part of the index format and its speed tests. Kept and asked: pinning a tag ("Pin this tag" on a Related-to tag)
+  and the record window's keep-on-top pin. Old pins no longer keep a row out of a Tidy suggestion.

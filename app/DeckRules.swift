@@ -449,26 +449,7 @@ enum DeckRules {
 
     // MARK: a pinned card (app/Pin.swift)
 
-    /// A pinned picture's first size, in points: the picture at its own size (`pixels` / `scale`), at most 45% of the
-    /// screen's width and 85% of its height (a tall scrolling capture stays readable), at least 80 pt on its long side;
-    /// the shape kept.
-    static func pinSize(pixels: CGSize, scale: CGFloat, screen: CGSize) -> CGSize {
-        guard pixels.width > 0, pixels.height > 0 else { return CGSize(width: 80, height: 80) }
-        let pt = CGSize(width: pixels.width / max(scale, 1), height: pixels.height / max(scale, 1))
-        let k = min(1, screen.width * 0.45 / pt.width, screen.height * 0.85 / pt.height)
-        return grow(pt, k, screen: screen)
-    }
-    /// Scroll on a pinned picture: `dy` up grows it 2% a step, down shrinks it; 80 pt to the screen's size, shape kept.
-    static func pinZoom(_ size: CGSize, dy: CGFloat, screen: CGSize) -> CGSize {
-        grow(size, max(0.5, min(1.5, 1 + dy * 0.02)), screen: screen)
-    }
-    private static func grow(_ s: CGSize, _ k: CGFloat, screen: CGSize) -> CGSize {
-        var w = s.width * k, h = s.height * k
-        let long = max(w, h)
-        if long < 80 { w *= 80 / long; h *= 80 / long }
-        let fit = min(1, screen.width / w, screen.height / h)
-        return CGSize(width: (w * fit).rounded(), height: (h * fit).rounded())
-    }
+    // the floating pin's sizes (pinSize, pinZoom) left with Pin (owner, 7 December 2026, step 17)
 
     // MARK: what goes in
 

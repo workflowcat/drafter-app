@@ -23,7 +23,6 @@ extension UIShots {
         docs[1].started = Date(timeIntervalSince1970: now - 86400 + 3600); docs[1].secs = 4 * 60 + 10
         docs[2].started = Date(timeIntervalSince1970: now - 3 * 86400)
         model.docs = docs
-        model.previewPins = ["t:t6"]
         model.rebuildTape()
         let host = NSHostingView(rootView: WindowView(titlebar: true).environmentObject(model).environment(\.colorScheme, dark ? .dark : .light))
         let window = PreviewKeyWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 1000), styleMask: [.borderless], backing: .buffered, defer: false)

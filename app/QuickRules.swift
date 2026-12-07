@@ -15,7 +15,6 @@ struct QuickItem {
     let app: String
     let at: Double                 // seconds since 1970
     var image = false              // a copied image: only its size is kept, never the pixels
-    var pinned = false
     let first: String              // the first line with words, for the row
     let single: Bool               // one line with no spaces (a link, a path): the row cuts it in the middle
     let key: [UInt8]               // folded text and app, UTF-8, for search
@@ -56,19 +55,7 @@ struct QuickItem {
     func same(_ o: QuickItem) -> Bool { kind == o.kind && text == o.text && picture == o.picture }
 }
 
-/// A pinned row, kept in data/quick-pins.json with its own text, so it stays when the history around it is trimmed.
-struct QuickPin: Equatable {
-    let kind: QuickKind
-    let text: String
-    let app: String
-    let at: Double
-    var json: [String: Any] { ["kind": kind.rawValue, "text": text, "app": app, "t": at] }
-    init(kind: QuickKind, text: String, app: String, at: Double) { self.kind = kind; self.text = text; self.app = app; self.at = at }
-    init?(_ j: [String: Any]) {
-        guard let k = (j["kind"] as? String).flatMap(QuickKind.init(rawValue:)), let t = j["text"] as? String, !t.isEmpty else { return nil }
-        self.init(kind: k, text: t, app: j["app"] as? String ?? "", at: j["t"] as? Double ?? 0)
-    }
-}
+// Pins (data/quick-pins.json) were cut with Pin (owner, 7 December 2026, step 17): the file stays on disk, unread.
 
 /// When the user put items in, by item id and by app id (hashed): data/quick-stats.json holds numbers and ids only.
 struct QuickUses: Equatable {
@@ -116,14 +103,14 @@ enum QuickRules {
         } }
     }
 
-    /// The rows to show, as indices into `items` (which is newest first, pinned on top). No query: all of the kind, as
-    /// they are. A query: rows holding the whole query or every word of it, pinned first, then by `score`.
+    /// The rows to show, as indices into `items` (which is newest first). No query: all of the kind, as they are. A
+    /// query: rows holding the whole query or every word of it, by `score`.
     static func filter(_ items: [QuickItem], query: String, kind: QuickKind?, uses: QuickUses = QuickUses(), now: Double = 0) -> [Int] {
         let q = fold(query.trimmingCharacters(in: .whitespacesAndNewlines))
         if q.isEmpty { return items.indices.filter { kind == nil || items[$0].kind == kind } }
         let whole = Array(q.utf8)
         let words = q.split(separator: " ").map { Array($0.utf8) }
-        var hits: [(i: Int, score: Double, pinned: Bool)] = []
+        var hits: [(i: Int, score: Double)] = []
         for i in items.indices {
             let it = items[i]
             if let kind, it.kind != kind { continue }
@@ -131,9 +118,9 @@ enum QuickRules {
             if has(it.key, whole) { match = it.head.starts(with: whole) ? 4 : 3 }
             else if words.count > 1, words.allSatisfy({ has(it.key, $0) }) { match = 1.5 }
             guard match > 0 else { continue }
-            hits.append((i, score(match: match, at: it.at, now: now, item: uses.items[it.id] ?? [], app: uses.apps[it.appID] ?? []), it.pinned))
+            hits.append((i, score(match: match, at: it.at, now: now, item: uses.items[it.id] ?? [], app: uses.apps[it.appID] ?? [])))
         }
-        hits.sort { a, b in a.pinned != b.pinned ? a.pinned : a.score != b.score ? a.score > b.score : a.i < b.i }
+        hits.sort { a, b in a.score != b.score ? a.score > b.score : a.i < b.i }
         return hits.map(\.i)
     }
 
@@ -171,9 +158,9 @@ enum QuickRules {
 
     // MARK: rows
 
-    /// One list: pins first (newest pin first), then every row newest first. The same text of the same kind shows
-    /// once, at its newest time (a repeated copy moves to the top).
-    static func merge(_ rows: [QuickItem], pins: [QuickPin]) -> [QuickItem] {
+    /// One list: every row newest first. The same text of the same kind shows once, at its newest time (a repeated
+    /// copy moves to the top).
+    static func merge(_ rows: [QuickItem]) -> [QuickItem] {
         // keys as UTF-8 bytes: hashing a long non-ASCII String normalises it each time (speed round: 28 ms of 3,000 rows)
         var newest: [[UInt8]: Int] = [:]           // kind+text -> index of its newest row
         for (i, r) in rows.enumerated() {
@@ -181,14 +168,7 @@ enum QuickRules {
             if let j = newest[k], rows[j].at >= r.at { continue }
             newest[k] = i
         }
-        let pinKeys = Set(pins.map { Array(($0.kind.rawValue + "\u{1}" + $0.text).utf8) })
-        var out: [QuickItem] = pins.map { p in
-            var it = QuickItem(kind: p.kind, text: p.text, app: p.app, at: p.at)
-            it.pinned = true
-            return it
-        }
-        out += newest.filter { !pinKeys.contains($0.key) }.map { rows[$0.value] }.sorted { $0.at > $1.at }
-        return out
+        return newest.map { rows[$0.value] }.sorted { $0.at > $1.at }
     }
 
     /// Which clipboard rows stay (indices in file order): the newest of each text, none older than `days`, none
@@ -310,10 +290,10 @@ enum QuickRules {
 
     // MARK: the picker (picker round, 15 November 2026): one window for ⌃⌥V (full) and ⌘⇧V held (quick)
 
-    /// The quick form's rows (⌘⇧V held), as indices into `items`: the newest copies, never a picture or a pin (a
+    /// The quick form's rows (⌘⇧V held), as indices into `items`: the newest copies, never a picture (a
     /// tap-and-release puts the newest text copy in, as the switcher did).
     static func quickRows(_ items: [QuickItem], count: Int) -> [Int] {
-        Array(items.indices.filter { items[$0].kind == .copied && !items[$0].image && !items[$0].pinned }.prefix(count))
+        Array(items.indices.filter { items[$0].kind == .copied && !items[$0].image }.prefix(count))
     }
     /// A step through the quick form's rows: V and → go on, ← back, both wrap.
     static func wrap(_ i: Int, by d: Int, count n: Int) -> Int {
@@ -328,7 +308,6 @@ enum QuickRules {
         var forms = 0                    // written forms besides the text as copied (FoundRules.quickForms)
         var image = false
         var picture = false              // a picture row with its stored file
-        var pinned = false
         // clip kinds round (17 November 2026)
         var shape: ClipShape? = nil
         var formatted = false            // a text kept with its formatting: ← → steps to "Text", ↵ puts the form shown

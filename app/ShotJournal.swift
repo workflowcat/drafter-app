@@ -130,7 +130,7 @@ extension WindowModel {
 
     /// A shot row's actions (ShotJournalRules.actions) bound to what they do here.
     func shotActions(_ it: TapeItem) -> [RowAction] {
-        ShotJournalRules.actions(pinned: it.pinned).map { s in
+        ShotJournalRules.actions().map { s in
             RowAction(key: s.key, word: s.word, tip: s.tip) { [weak self] in
                 guard let self else { return }
                 self.choose(it.id)
@@ -140,7 +140,6 @@ extension WindowModel {
                 case .copyAgent: self.copyShotForAgent()
                 case .markUp: self.markShot()
                 case .showFile: self.showShotFile()
-                case .pin: self.pin()
                 case .delete: self.delete()
                 }
             }

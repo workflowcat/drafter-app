@@ -31,13 +31,12 @@ enum StreamRules {
         "voice": "spoken", "said": "spoken",
         "drafts": "typed", "typed": "typed",
         "clips": "copied", "copied": "copied",
-        "pinned": "pinned",
     ]
     static let dayWords: Set<String> = ["today", "yesterday"]
 
-    /// The scopes the menu offers, in order: (token, name, symbol). ⌘1-⌘9 pick them in this order.
+    /// The scopes the menu offers, in order: (token, name, symbol). ⌘1-⌘9 pick them by `digitTokens`.
     static let scopes: [(token: String, name: String, glyph: String)] = [
-        ("", "Everything", "list"), ("pinned", "Pinned", "pin"), ("drafts", "Drafts", "keys"), ("voice", "Voice notes", "waves"),
+        ("", "Everything", "list"), ("drafts", "Drafts", "keys"), ("voice", "Voice notes", "waves"),
         ("calls", "Recordings", "phone"), ("clips", "Clips", "copy"), ("links", "Links", "globe"),
         ("screens", "Screens and pictures", "image"), ("files", "Files", "file")]
 
@@ -125,13 +124,17 @@ enum StreamRules {
         let first = name.split(separator: " ").first.map { "@" + $0.lowercased() } ?? ""
         return ([first] + keep).joined(separator: " ") + " "
     }
-    /// ⌘1-⌘9: the n-th scope (1 = Everything).
-    static func scopeToken(digit n: Int) -> String? { n >= 1 && n <= scopes.count ? scopes[n - 1].token : nil }
+    /// ⌘1-⌘9 in order. ⌘2 was Pinned: Pin was cut (owner, 7 December 2026, step 17) and ⌘2 stays free, so every other
+    /// digit keeps its scope.
+    static let digitTokens: [String?] = ["", nil, "drafts", "voice", "calls", "clips", "links", "screens", "files"]
+    /// ⌘1-⌘9: the scope that digit picks (1 = Everything); nil = none (⌘2, and past 9).
+    static func scopeToken(digit n: Int) -> String? { n >= 1 && n <= digitTokens.count ? digitTokens[n - 1] : nil }
+    /// The digit that picks a scope, for the menu's key.
+    static func scopeDigit(_ token: String) -> Int? { digitTokens.firstIndex(of: token).map { $0 + 1 } }
 
     /// One row's facts the stream filters on.
     struct Facts {
         var kindId: String          // spoken, typed, copied, call, link, picture, file
-        var pinned: Bool
         var app: String
         var tags: [String]          // tag names
         var at: Double
@@ -143,7 +146,6 @@ enum StreamRules {
     static func inScope(_ f: Facts, _ q: Query, now: Double, cal: Calendar = .current) -> Bool {
         if let k = q.kind {
             switch k {
-            case "pinned": if !f.pinned { return false }
             case "copied": if !["copied", "link", "picture", "file"].contains(f.kindId) || f.shot { return false }
             case "picture": if f.kindId != "picture" && !f.shot { return false }
             default: if f.kindId != k || f.shot { return false }
@@ -416,8 +418,8 @@ enum StreamKeys {
             case .none: return "↑↓ move · ↵ open · ⇧↑↓ pick · ⌘T go to a day"
             case .recording: return "space play · ↵ open the page · E edit · ⌘C copy · ⇧⌘A for agent · esc close"
             case .voice: return "space play · E edit · ⌘↵ insert · ⌘C copy · ⌘⌫ delete · esc close"
-            case .text: return "E or ↵ edit · ⌘↵ insert · ⌘C copy · ⌘P pin · ⌘⌫ delete · esc close"
-            case .other: return "⌘↵ insert · ⌘C copy · ⌘P pin · esc close"
+            case .text: return "E or ↵ edit · ⌘↵ insert · ⌘C copy · ⌘⌫ delete · esc close"
+            case .other: return "⌘↵ insert · ⌘C copy · esc close"
             }
         }
     }

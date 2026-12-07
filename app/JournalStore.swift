@@ -90,10 +90,6 @@ final class JournalStore {
         file.items[i].text = text; save()
     }
 
-    func pin(_ id: String, _ on: Bool) {
-        guard let i = file.items.firstIndex(where: { $0.id == id }), file.items[i].pinned != on else { return }
-        file.items[i].pinned = on; save()
-    }
     /// Takes a draft out; returns it, so Undo can put it back (`put`).
     @discardableResult
     func remove(_ id: String) -> Item? {

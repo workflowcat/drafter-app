@@ -2,7 +2,7 @@
 # The pages moved over to Soft 2 that hold controls changing settings or stored data keep main's exact click sizes and
 # places for them: Words (Dictionary: a word's Learn, Ignore, Edit, Remove, the Add form, Undo), Links & Files (every
 # row action), Screen (Resume, Refresh, Show, Copy, the privacy buttons), Settings (every switch, picker, slider,
-# field and button, Connect a model included) and the Journal's row actions (copy, insert, pin, delete, forget: the
+# field and button, Connect a model included) and the Journal's row actions (copy, insert, delete, forget: the
 # right-click menu, the open row's buttons, Save and Cancel, a transcript line's Save and Cancel, the Combine card). The code that sizes and places them is main's: this compares those
 # views here and on origin/main after setting aside what only paints: colours (UIInk.x, Native colours, the Soft 2
 # palette and S2Ink), drawn backgrounds (.background, shapes only on these pages: no room, no clicks), outlines
@@ -69,6 +69,13 @@ removed = {
                      "Settings > Cloud: the ⌥Tab rework switch's search words (owner, 7 December 2026: Rework cut, step 17)"),
     'reworkRow': ([r'row\("⌥Tab reworks the selected text", s\.rework, sends: true, stat: LogStats\.rework, typing: true\) \{ \$0\.rework = \$1 \}'],
                   "Settings > Cloud: the ⌥Tab rework switch (owner, 7 December 2026: Rework cut, step 17)"),
+    'pinMenu': ([r'if it\.doc == nil \{ Button\(\(it\.pinned \? "Unpin" : "Pin"\) \+ "  ⌘P"\) \{ m\.togglePin\(it\) \} \}'],
+                "the Journal row's right-click Pin or Unpin (owner, 7 December 2026: Pin cut, step 17)"),
+    'pinButton': ([r'if it\.doc == nil \{',
+                   r'Button \{ m\.togglePin\(it\) \} label: .*key: "⌘P"\) \} icon: .*',
+                   r'\.buttonStyle\(\.bordered\)\.help\(it\.pinned \? "Take it off the top of the Quick panel" : "Keep it on top of the Quick panel"\)',
+                   r'\}'],
+                  "the open row's Pin or Unpin button, ⌘P (owner, 7 December 2026: Pin cut, step 17)"),
 }
 import os
 def unrule(lines):
@@ -128,7 +135,7 @@ pages=(
   "app/TopicTidyView.swift *"
   "app/EntityWorkspaceView.swift *"
   "app/Recordings.swift DocView DetailsSheet PersonSheet"
-  "app/Stream.swift RowMenu ActionRow EditorButtons TurnLine CombineCard"
+  "app/Stream.swift RowMenu ActionRow EditorButtons TurnLine CombineCard @pinMenu @pinButton"
 )
 : > $tmp/main.txt; : > $tmp/here.txt
 for spec in $pages; do

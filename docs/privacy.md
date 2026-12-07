@@ -122,7 +122,7 @@ Everything is in `data/` inside the repo folder. Git never tracks it.
 | Audio of takes | `data/audio/*.wav` | 14 days |
 | Clipboard history | `data/clipboard.jsonl` | At most `quickMax` rows and `quickDays` days, or until you delete it |
 | Clipboard picker ranking | `data/quick-stats.json` (counts per row, no text) | Until you delete it |
-| Clipboard picker pins | `data/quick-pins.json` (the pinned texts) | Until you unpin them |
+| Clipboard picker pins (Pin was cut on 7 December 2026; nothing reads or writes the file now) | `data/quick-pins.json` (the pinned texts made before) | Until you delete the file |
 | Recordings (calls and long notes) | `data/calls/<time>/`: both sides, transcript, screenshots (in its shots folder), optional `screen.mp4`, `brief.md` | Text and screenshots until you delete them; audio and video go to the Trash after 14 days (below) |
 | The journal (a copy of your history) | `data/journal.sqlite` with `data/journal.sqlite-wal` and `data/journal.sqlite-shm` | A copy of typed lines, takes and clipboard; delete it with them |
 | Notes | `data/notes/*.md` | Until you delete them |

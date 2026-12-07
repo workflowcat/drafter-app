@@ -146,8 +146,6 @@ struct QuickRuleChecks {
         check(QuickRules.filter(rows, query: "ВОКЗАЛ", kind: nil) == [2], "Ukrainian, case-insensitive")
         check(QuickRules.filter(rows, query: "safari", kind: nil) == [3], "the app is searched too")
         check(QuickRules.filter(rows, query: "nothing like it", kind: nil).isEmpty, "no match")
-        var pinned = rows; pinned[3].pinned = true
-        check(QuickRules.filter(pinned, query: "a", kind: nil).first == 3, "pinned matches first")
     }
 
     /// Five made-up cases; the table goes into docs/rounds/2026-11-14-quick.md.
@@ -194,12 +192,8 @@ struct QuickRuleChecks {
 
     static func merge() {
         let rows = [item(.copied, "same", 10), item(.copied, "other", 20), item(.copied, "same", 30), item(.typed, "same", 5)]
-        let m = QuickRules.merge(rows, pins: [])
-        check(m.map(\.text) == ["same", "other", "same"] && m.map(\.at) == [30, 20, 5], "a repeated copy moves to the top, once")
-        let pins = [QuickPin(kind: .copied, text: "other", app: "Sample", at: 20), QuickPin(kind: .voice, text: "kept pin", app: "", at: 1)]
-        let p = QuickRules.merge(rows, pins: pins)
-        check(p.map(\.text) == ["other", "kept pin", "same", "same"] && p[0].pinned && p[1].pinned && !p[2].pinned, "pins on top, in pin order, not twice")
-        check(QuickPin(QuickPin(kind: .typed, text: "x", app: "A", at: 2).json) == QuickPin(kind: .typed, text: "x", app: "A", at: 2), "pin round trip")
+        let m = QuickRules.merge(rows)
+        check(m.map(\.text) == ["same", "other", "same"] && m.map(\.at) == [30, 20, 5], "a repeated copy moves to the top, once (no pins since step 17)")
     }
 
     static func keep() {
@@ -260,11 +254,10 @@ struct QuickRuleChecks {
 
     /// The picker round: the quick form's rows, its step, the buttons on the foot, the row's second line.
     static func picker() {
-        var pinned = item(.copied, "pinned copy", 50); pinned.pinned = true
-        let rows = [pinned, item(.copied, "newest", 40), item(.typed, "typed", 39),
+        let rows = [item(.typed, "older typed", 50), item(.copied, "newest", 40), item(.typed, "typed", 39),
                     QuickItem(kind: .copied, text: "Image · 4 × 3", app: "Sample", at: 38, image: true, picture: "c-x.png"),
                     item(.copied, "b", 37), item(.voice, "said", 36), item(.copied, "c", 35), item(.copied, "d", 34), item(.copied, "e", 33), item(.copied, "f", 32)]
-        check(QuickRules.quickRows(rows, count: 5) == [1, 4, 6, 7, 8], "quick form: the five newest copies, no pin, picture, typed or voice")
+        check(QuickRules.quickRows(rows, count: 5) == [1, 4, 6, 7, 8], "quick form: the five newest copies, no picture, typed or voice")
         check(QuickRules.quickRows([], count: 5).isEmpty && QuickRules.quickRows(rows, count: 2) == [1, 4], "quick form: none, or fewer")
         check(QuickRules.wrap(4, by: 1, count: 5) == 0 && QuickRules.wrap(0, by: -1, count: 5) == 4 && QuickRules.wrap(1, by: 1, count: 5) == 2, "quick step wraps both ways")
         check(QuickRules.wrap(3, by: 1, count: 0) == 0, "quick step with no rows")
@@ -310,8 +303,7 @@ struct QuickRuleChecks {
             check(!all.contains { ["rewrite", "pin", "remove"].contains($0.id) || ["⇥", "⌘P", "⌘⌫", "⌘Z"].contains($0.key) }, "no rework, pin or remove for \(r.clip)")
             check(!all.contains { $0.word.contains("Paste") || $0.word.contains("Put in") }, "the word is Insert for \(r.clip)")
         }
-        var pinnedRow = text; pinnedRow.pinned = true
-        check(QuickRules.buttons(pinnedRow, quick: false) == QuickRules.buttons(text, quick: false), "a pinned row has no pin button")
+        check(!ids(QuickRules.buttons(text, quick: false)).joined().contains("pin"), "no pin button (Pin cut, step 17)")
         check(ids(QuickRules.buttons(text, quick: true)) == [["put"], ["next"], ["search", "close"]], "quick: let go, next, search, close")
         check(ids(QuickRules.buttons(formed, quick: true))[1] == ["next", "form"], "quick with forms: ← → too")
         check(QuickRules.buttons(text, quick: true)[0][0].key == "⌘" && QuickRules.buttons(nil, quick: true)[0][0].primary == false, "quick: ⌘ under the insert")
@@ -373,7 +365,7 @@ struct QuickRuleChecks {
         for n in [1000, 3000] {
             let t0 = Date()
             let rows = (0..<n).map(row)
-            let merged = QuickRules.merge(rows, pins: [])
+            let merged = QuickRules.merge(rows)
             let build = Date().timeIntervalSince(t0) * 1000
             var worst = 0.0, total = 0.0, keys = 0
             for q in ["зустріч вокз", "station draw", "zzz", "к", "budget акт міла"] {
