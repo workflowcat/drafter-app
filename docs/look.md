@@ -106,7 +106,10 @@ screen by screen; until a screen moves over, it keeps the look above.
   character's paths, states, sizes and motion), tested by `tests/soft2_rules.swift`. Soft 2 colours are fixed values
   from the design, so the "no hex palettes" rule above does not apply to them.
 - Parts in SwiftUI: `app/Soft2.swift` (key cap, plain / main / ink / big / round buttons, chip, row, selection pill,
-  label); the character and the menu-bar icon shape: `app/Soft2Char.swift`.
+  label); the character and the menu-bar icon shape: `app/Soft2Char.swift`; entity pills and the entity card:
+  `app/Soft2Entity.swift`. The same parts for drawn AppKit views: `app/Soft2Draw.swift`.
+- Moved over: the clipboard picker (`app/QuickView.swift`, the boards VSoft2Quick and VSoft2Quick-alt). Render it with
+  `PREVIEW_ONLY=quick zsh scripts/look-preview.sh <out>`.
 - Copy is the main button, Insert sits beside it in ink. Colour lives only in chips, the selection, the state light and
   the one main button; no gradients, no blue.
 - Reduce Motion: parts sink at once instead of animating, and the character stands still (in working the ink shows full).

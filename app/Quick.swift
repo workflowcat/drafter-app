@@ -76,7 +76,7 @@ final class Quick {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         view.frame = NSRect(origin: .zero, size: QuickView.fullFrame)
         view.model = self
-        panel.contentView = GlassHost(view, inset: QuickView.pad)   // Rebuild B: frosted glass under the card
+        panel.contentView = view   // Soft 2: an opaque paper panel that draws its own ledge and drop (no glass)
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
             self?.close("app changed")
         }

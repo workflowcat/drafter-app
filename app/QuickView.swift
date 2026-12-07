@@ -1,13 +1,12 @@
-// The picker's drawing (picker round, 15 November 2026; the user: "the quick pick over the last copies looks poor"). One
-// window for ⌃⌥V and ⌘⇧V (app/Quick.swift): the full form has the search head, the list and the action pill at its
-// foot; the quick form (⌘⇧V held) is the same card without the head, the five newest copies and the held chord's
-// buttons. The look is the screenshot strip's (app/CaptureNote.swift, app/ShotPill.swift): the card colour with a
-// hairline edge and the one float shadow drawn here, glyph buttons with the key small under the glyph, the chosen one
-// lifted with an edge, the main one filled. Rows are 48 pt: a 32 pt tile (the picture itself, the file's own icon, a
-// link's or the kind's line glyph), the text, then the app's own icon, its name and how long ago. The chosen row is
-// lifted with an edge and a 2 pt bar in the kind's colour; in the full form it unfolds to its whole text (or the
-// picture, the address, the path), its written forms (← →) and the rewrite. Which buttons show: QuickRules.buttons
-// (pure, tested). Drawing only, flipped; no state but the icon caches.
+// The picker's drawing in the Soft 2 look (build step 6, 7 December 2026; the boards VSoft2Quick and VSoft2Quick-alt).
+// One window for ⌃⌥V and ⌘⇧V (app/Quick.swift). The full form is one paper panel (radius 32, a hard 8 pt ledge and a
+// soft drop): the search field on the well with the query large and the voice-coloured caret, the kinds pill (⌘1-⌘4
+// show there as its dots and word), the list at the left (a kind chip, one line, how long ago; the chosen row lifted,
+// tilted and tinted on its ledge), the chosen row's whole content in the pane at the right (its words large, a
+// picture, files, a table, code or an address, its written forms ← → and its own keys as hints), and the foot with how
+// many were found (or what just happened), Copy (the main button, ⌘C) and Insert beside it in ink (↵). The quick form
+// (⌘⇧V held) is the list alone with the held chord's hints. Which buttons and hints show: QuickRules.buttons (pure,
+// tested). Drawing only, flipped; no state but the icon caches. Parts: app/Soft2Draw.swift.
 import AppKit
 import UniformTypeIdentifiers
 
@@ -15,67 +14,46 @@ final class QuickView: NSView {
     weak var model: Quick?
     override var isFlipped: Bool { true }
 
-    // MARK: sizes (points; the card's own coordinates, the panel adds `pad` round it for the shadow)
+    // MARK: sizes (points; the card's own coordinates, the panel adds `pad` round it for the ledge and the drop)
 
-    static let pad: CGFloat = 16
-    static let W: CGFloat = 560
-    static let headH: CGFloat = 48, rowH: CGFloat = 48, listPad: CGFloat = 6, footH: CGFloat = 52
-    static let fullRows = 8
-    static var listH: CGFloat { CGFloat(fullRows) * rowH + 2 * listPad }
+    static let pad: CGFloat = 56
+    static let W: CGFloat = 980                                  // .s2-panel
+    static let quickW: CGFloat = S2Space.quickListW              // the held form: the list's own width
+    static let headH: CGFloat = 16 + S2Space.quickFieldMinH + 8  // .s2-search
+    static let rowH: CGFloat = S2Space.rowMinH + 1               // .s2-row and the list's 1 pt gap
+    static let listTop: CGFloat = 10, listBottom: CGFloat = 12
+    static let fullRows = 10
+    static let footH: CGFloat = 18 + S2Space.bigMinH + 4 + 14    // .s2-qfoot: the big buttons and their ledge
+    static let quickTop: CGFloat = 14, quickFootH: CGFloat = 86
+    static let listX: CGFloat = 22, listW: CGFloat = S2Space.quickListW - 22 - 14   // .s2-qlist padding 0 14 12 22
+    static let paneX: CGFloat = S2Space.quickListW + 6           // .s2-qedit margin 10 16 14 6
+    static var bodyH: CGFloat { listTop + CGFloat(fullRows) * rowH + listBottom }
     /// The full card's height.
-    static var H: CGFloat { headH + 1 + listH + footH }
+    static var H: CGFloat { headH + bodyH + footH }
     static var fullFrame: NSSize { NSSize(width: W + 2 * pad, height: H + 2 * pad) }
     static func cardSize(_ m: Quick) -> NSSize {
         if m.look == .full { return NSSize(width: W, height: H) }
-        return NSSize(width: W, height: 2 * listPad + CGFloat(max(1, m.shown.count)) * rowH + footH)
+        return NSSize(width: quickW, height: quickTop + CGFloat(max(1, m.shown.count)) * rowH + 8 + quickFootH)
     }
     static func frameSize(_ m: Quick) -> NSSize { let c = cardSize(m); return NSSize(width: c.width + 2 * pad, height: c.height + 2 * pad) }
-
-    static let rowX: CGFloat = 8, tile: CGFloat = 32
-    static var tileX: CGFloat { rowX + 8 }
-    static var textX: CGFloat { tileX + tile + 12 }
-    static var textW: CGFloat { W - rowX - 12 - 20 - textX }   // the pin mark's room at the right
-    static var textFont: NSFont { Native.text(14) }                // asked each time: a theme can change the face
-    static var metaFont: NSFont { Native.text(12) }
-    static let pictureH: CGFloat = 150
+    static let pictureH: CGFloat = 220
+    static let meta = S2Type(size: 13.5, line: 18, weight: 600), metaBold = S2Type(size: 13.5, line: 18, weight: 800)
 
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     /// Whole rows in view at the last draw (the preview prints it).
     var drawnRows = 0
 
-    private func listY(_ m: Quick) -> CGFloat { m.look == .full ? Self.headH + 1 : 0 }
-    private func listRoom(_ m: Quick) -> CGFloat { Self.cardSize(m).height - listY(m) - Self.footH }
+    private func listY(_ m: Quick) -> CGFloat { m.look == .full ? Self.headH + Self.listTop : Self.quickTop }
+    private func capacity(_ m: Quick) -> Int { m.look == .full ? Self.fullRows : max(1, m.shown.count) }
 
-    // MARK: layout (only the rows in view are measured)
-
-    private var chosenCache: (key: String, h: CGFloat)?
-    private func height(_ m: Quick, _ i: Int) -> CGFloat {
-        guard i == m.sel, m.look == .full else { return Self.rowH }
-        let it = m.items[m.shown[i]]
-        let key = "\(it.id)|\(m.mode)|\(m.run)|\(m.result.count)|\(m.cmds.count)|\(it.pinned)|\(it.ocr.count)|\(m.formIx)|\(m.custom.isEmpty)"
-        if let c = chosenCache, c.key == key { return c.h }
-        let h = m.mode == .rework ? rework(m, it, y: 0, draw: false) : max(Self.rowH, unfold(m, it, y: 0, draw: false))
-        chosenCache = (key, h)
-        return h
-    }
-    /// The first row in view: the chosen row stays fully in view, and the view moves only when it has to, so nothing
-    /// jumps when the list changes; no empty tail at the end of the list.
+    /// The first row in view: the chosen row stays in view, and the view moves only when it has to, so nothing jumps
+    /// when the list changes; no empty tail at the end of the list.
     func fitTop(_ m: Quick) -> Int {
-        let n = m.shown.count
-        guard n > 0 else { return 0 }
-        let room = listRoom(m) - 2 * Self.listPad
-        var top = max(0, min(m.top, m.sel, n - 1))
-        func span(_ a: Int, _ b: Int) -> CGFloat {
-            var h: CGFloat = 0
-            for i in a...b { h += height(m, i); if h > room { break } }
-            return h
-        }
-        while top < m.sel, span(top, m.sel) > room { top += 1 }
-        while top > 0 {
-            var h = height(m, top - 1), i = top
-            while i < n, h <= room { h += height(m, i); i += 1 }
-            if h <= room { top -= 1 } else { break }
-        }
+        let n = m.shown.count, cap = capacity(m)
+        guard n > cap else { return 0 }
+        var top = max(0, min(m.top, n - cap))
+        if m.sel < top { top = m.sel }
+        if m.sel >= top + cap { top = m.sel - cap + 1 }
         return top
     }
 
@@ -85,91 +63,116 @@ final class QuickView: NSView {
         guard let m = model else { return }
         let size = Self.cardSize(m)
         let card = NSRect(x: Self.pad, y: Self.pad, width: size.width, height: size.height)
-        Panel.ground(card, radius: Native.corner(3), shadow: true, glass: true)   // the glass (GlassHost blurs what is below)
+        S2Draw.panel(card)
         NSGraphicsContext.saveGraphicsState()
-        NSBezierPath(roundedRect: card.insetBy(dx: 1, dy: 1), xRadius: max(0, Native.corner(3) - 1), yRadius: max(0, Native.corner(3) - 1)).addClip()
+        NSBezierPath(roundedRect: card, xRadius: S2Radius.panel, yRadius: S2Radius.panel).addClip()
         let t = NSAffineTransform(); t.translateX(by: Self.pad, yBy: Self.pad); t.concat()
-        if m.look == .full { drawHead(m) }
+        let full = m.look == .full
+        if full { drawHead(m); drawPane(m) }
         drawList(m)
-        drawFoot(m, y: size.height - Self.footH)
+        drawFoot(m, y: size.height - (full ? Self.footH : Self.quickFootH), size: size)
         NSGraphicsContext.restoreGraphicsState()
     }
 
-    /// The search glyph over the tiles' column, what the user types with the caret, the four kind filters at the right.
-    private func drawHead(_ m: Quick) {
-        let W = Self.W, h = Self.headH
-        TapeDraw.glyph("search", NSRect(x: Self.tileX + 8, y: h / 2 - 8, width: 16, height: 16), color: m.query.isEmpty ? Native.muted : Native.ink)
-        let kx = TapeDraw.kinds(right: W - 12, y: (h - 28) / 2) { k in m.kind.map { TapeKind($0) == k } ?? (k != .call) }
-        let qf = Native.text(15), qa = TapeDraw.at(qf, Native.ink, cut: .byTruncatingHead)
-        let qx = Self.textX, qw = kx - 12 - qx
-        TapeDraw.line(m.query, NSRect(x: qx, y: TapeDraw.lineTop(qf, mid: h / 2), width: qw, height: 22), qa)
-        if m.mode == .list {
-            Native.blue.setFill()
-            NSRect(x: qx + min(qw, m.query.isEmpty ? 0 : TapeDraw.width(m.query, qa) + 1), y: h / 2 - 10, width: 2, height: 20).fill()
+    /// The kinds a filter's dots show (⌘1 all, ⌘2 copied, ⌘3 typed, ⌘4 voice).
+    static func kindDots(_ k: QuickKind?) -> [S2Kind] {
+        switch k {
+        case nil: return [.voice, .text, .clip, .screen, .link]
+        case .copied?: return [.clip, .screen, .link]
+        case .typed?: return [.text]
+        case .voice?: return [.voice]
         }
-        TapeDraw.hairline(x0: 0, x1: W, y: h)
+    }
+    private static func kindsWidth(_ m: Quick) -> CGFloat {
+        let n = CGFloat(kindDots(m.kind).count)
+        return 12 + (n * 14 - (n - 1) * 4) + 10 + S2Draw.width(QuickRules.kindWord(m.kind), .button) + 10 + 16 + 14
+    }
+
+    /// The search field (`.s2-field`): the glyph, the query large with the caret; the kinds pill (`.s2-kinds`) at its right.
+    private func drawHead(_ m: Quick) {
+        let kw = Self.kindsWidth(m), kx = Self.W - 16 - kw
+        let field = NSRect(x: 16, y: 16, width: kx - 14 - 16, height: S2Space.quickFieldMinH)
+        S2Draw.ledged(field, radius: field.height / 2, face: S2Draw.c(.well))
+        S2Draw.symbol("magnifyingglass", in: NSRect(x: field.minX + 16, y: field.midY - 11, width: 22, height: 22), size: 18, color: S2Draw.c(.g1))
+        let qx = field.minX + 16 + 22 + 12, qw = field.maxX - 22 - qx
+        // cut at the head, so the end being typed stays in view
+        let tw = m.query.isEmpty ? 0 : S2Draw.line(m.query, .query, S2Draw.c(.ink), x: qx, mid: field.midY, width: qw - 6, cut: .byTruncatingHead)
+        if m.mode == .list { S2Draw.caret(x: qx + tw + (m.query.isEmpty ? 0 : 2), mid: field.midY + 1, size: S2Type.query.size) }
+        // the kinds pill: the filter's dots stacked, its word, the chevron
+        let kr = NSRect(x: kx, y: (field.midY - 23 - 1.5).rounded(), width: kw, height: 46)
+        S2Draw.ledged(kr, radius: 23, face: S2Draw.c(.well), ledge: S2Ledge.plain.rest, ledgeColor: S2Draw.c(.depth))
+        var x = kr.minX + 12
+        for k in Self.kindDots(m.kind) {
+            S2Draw.c(.well).setFill(); NSBezierPath(ovalIn: NSRect(x: x - 2, y: kr.midY - 9, width: 18, height: 18)).fill()
+            S2Draw.c(k.fill).setFill(); NSBezierPath(ovalIn: NSRect(x: x, y: kr.midY - 7, width: 14, height: 14)).fill()
+            x += 10
+        }
+        x += 4 + 10
+        x += S2Draw.line(QuickRules.kindWord(m.kind), .button, S2Draw.c(.ink), x: x, mid: kr.midY) + 10
+        S2Draw.symbol("chevron.down", in: NSRect(x: x, y: kr.midY - 8, width: 16, height: 16), size: 10, color: S2Draw.c(.ink), weight: .bold)
     }
 
     private func drawList(_ m: Quick) {
-        let y0 = listY(m), room = listRoom(m), W = Self.W
-        NSGraphicsContext.saveGraphicsState()
-        NSRect(x: 0, y: y0, width: W, height: room).clip()
+        let y0 = listY(m), cap = capacity(m)
         drawnRows = 0
         if m.shown.isEmpty {
             let none = m.items.isEmpty ? "Nothing copied, typed or said yet" : "Nothing matches"
-            let f = Native.text(14), a = TapeDraw.at(f, Native.muted), tw = TapeDraw.width(none, a)
-            let mid = y0 + min(room / 2, 96)
-            TapeDraw.glyph(m.items.isEmpty ? "clipboard" : "search", NSRect(x: (W - 24) / 2, y: mid - 34, width: 24, height: 24), color: Native.faint)
-            TapeDraw.line(none, NSRect(x: (W - tw) / 2, y: TapeDraw.lineTop(f, mid: mid + 4), width: tw + 2, height: 20), a)
-            NSGraphicsContext.restoreGraphicsState()
+            let mid = y0 + 96, tw = S2Draw.width(none, .row)
+            S2Draw.symbol(m.items.isEmpty ? "doc.on.clipboard" : "magnifyingglass", in: NSRect(x: Self.listX + (Self.listW - 24) / 2, y: mid - 40, width: 24, height: 24),
+                          size: 20, color: S2Draw.c(.disc))
+            S2Draw.line(none, .row, S2Draw.c(.g2), x: Self.listX + (Self.listW - tw) / 2, mid: mid)
             return
         }
         m.top = fitTop(m)
-        var y = y0 + Self.listPad, i = m.top
-        while i < m.shown.count, y < y0 + room {
-            let h = height(m, i)
-            drawRow(m, m.items[m.shown[i]], NSRect(x: Self.rowX, y: y, width: W - 2 * Self.rowX, height: h), on: i == m.sel)
-            y += h; i += 1
-            if y <= y0 + room - Self.listPad { drawnRows += 1 }
+        let end = min(m.shown.count, m.top + cap)
+        var chosen: (QuickItem, NSRect)?
+        for i in m.top..<end {
+            let r = NSRect(x: Self.listX, y: y0 + CGFloat(i - m.top) * Self.rowH, width: Self.listW, height: S2Space.rowMinH)
+            let it = m.items[m.shown[i]]
+            if i == m.sel { chosen = (it, r) } else { drawRow(m, it, r, on: false) }
+            drawnRows += 1
         }
-        if m.shown.count > i - m.top {   // where the view is when the list runs longer
-            let n = CGFloat(m.shown.count), vis = CGFloat(i - m.top), r = room - 2 * Self.listPad
-            let th = max(18, r * vis / n), ty = y0 + Self.listPad + (r - th) * CGFloat(m.top) / max(1, n - vis)
-            Native.rule.setFill(); NSBezierPath(roundedRect: NSRect(x: W - 5, y: ty, width: 3, height: th), xRadius: 1.5, yRadius: 1.5).fill()
+        if m.shown.count > cap {   // where the view is when the list runs longer
+            let n = CGFloat(m.shown.count), vis = CGFloat(cap), room = vis * Self.rowH
+            let th = max(18, room * vis / n), ty = y0 + (room - th) * CGFloat(m.top) / max(1, n - vis)
+            S2Draw.c(.line2).setFill()
+            NSBezierPath(roundedRect: NSRect(x: Self.listX + Self.listW + 5, y: ty, width: 4, height: th), xRadius: 2, yRadius: 2).fill()
         }
-        NSGraphicsContext.restoreGraphicsState()
+        // the chosen row last, so its lift sits over its neighbours
+        if let (it, r) = chosen { S2Draw.lifted(r) { drawRow(m, it, r, on: true) } }
     }
 
     // MARK: a row
 
+    /// The row's chip: voice, text, or for a copy what it is (QuickRules.chipKind).
+    static func chip(_ it: QuickItem) -> S2Kind { S2Kind(rawValue: QuickRules.chipKind(it.kind, clip: it.clip, image: it.image)) ?? .clip }
+
+    /// One line for a row: the written form shown, a link's, file's or picture's main part, else the text's lines joined.
+    static func words(_ it: QuickItem, form: FormatVariant?) -> String {
+        if let f = form { return flat(f.text) }
+        if let p = TapeDraw.clipParts(it.clip, text: it.text, title: it.title, bytes: it.bytes, ocr: it.ocr, shape: it.shape,
+                                      note: it.note, look: it.look, picture: !it.picture.isEmpty) { return p.main }
+        return flat(it.text)
+    }
+
+    /// `.s2-row`: the chip, one line, how long ago at the right (the held form's chosen row: its written form and place).
     private func drawRow(_ m: Quick, _ it: QuickItem, _ r: NSRect, on: Bool) {
-        if on {   // the journal's chosen row (app/Panel.swift): a soft accent lift, the control corner
-            Native.pick.setFill(); NSBezierPath(roundedRect: r, xRadius: Panel.control, yRadius: Panel.control).fill()
-        }
-        let tr = NSRect(x: Self.tileX, y: r.minY + 8, width: Self.tile, height: Self.tile)
-        if it.pinned { TapeDraw.glyph("bookmark", NSRect(x: r.maxX - 12 - 14, y: r.minY + 9, width: 14, height: 14), color: on ? Native.ink : Native.muted) }
-        let unfolded = on && m.look == .full
-        if unfolded, m.mode == .rework { tile(it, tr, on: on); _ = rework(m, it, y: r.minY, draw: true); return }
-        if unfolded, !((it.clip == .image || (it.clip == .file && it.shape == .pdf)) && !it.picture.isEmpty) { tile(it, tr, on: on) }
-        if unfolded { unfold(m, it, y: r.minY, draw: true); return }
-        tile(it, tr, on: on)
-        // two lines: what it is, then where from and when (the chosen copy's written form in the quick form)
-        let x = Self.textX, w = Self.textW, f = Self.textFont
-        let l1 = NSRect(x: x, y: TapeDraw.lineTop(f, mid: r.minY + 17), width: w, height: 20)
+        let pad = S2Space.rowPad
+        S2Draw.chip(Self.chip(it), center: NSPoint(x: r.minX + pad.leading + S2Space.chip / 2, y: r.midY))
+        let tx = r.minX + pad.leading + S2Space.chip + S2Space.rowGap
+        var right = r.maxX - pad.trailing
         let form = on ? m.shownForm(it) : nil
-        if form == nil, TapeDraw.clipLine(it.clip, text: it.text, title: it.title, bytes: it.bytes, ocr: it.ocr, l1, font: f, shape: it.shape, note: it.note, look: it.look, picture: !it.picture.isEmpty) {}
-        else {
-            TapeDraw.line(Self.flat(form?.text ?? it.text), l1,
-                          TapeDraw.at(f, it.image ? Native.muted : Native.ink, cut: it.single ? .byTruncatingMiddle : .byTruncatingTail))
+        let fs = on && m.look == .quick ? m.forms(it).forms : []
+        let time = fs.isEmpty ? QuickRules.ago(it.at, now: m.now) : "\(form?.name ?? m.firstFormName(it)) \(m.formIx + 1)/\(fs.count + 1)"
+        let tw = S2Draw.width(time, .time)
+        S2Draw.line(time, .time, S2Draw.c(.g2), x: right - tw, mid: r.midY)
+        right -= tw + 10
+        if it.pinned {   // pins made before Soft 2 still lead the list
+            S2Draw.symbol("pin.fill", in: NSRect(x: right - 12, y: r.midY - 6, width: 12, height: 12), size: 10, color: S2Draw.c(.g2))
+            right -= 18
         }
-        let fs = on ? m.forms(it).forms : []
-        if !fs.isEmpty {
-            let s = "\(form?.name ?? m.firstFormName(it)) · \(m.formIx + 1)/\(fs.count + 1)"
-            TapeDraw.glyph("arrows-left-right", NSRect(x: x, y: r.minY + 27, width: 14, height: 14), color: Native.ink)
-            TapeDraw.line(s, NSRect(x: x + 20, y: TapeDraw.lineTop(Self.metaFont, mid: r.minY + 34), width: w - 20, height: 16), TapeDraw.at(Self.metaFont, Native.muted))
-        } else {
-            meta(m, it, x: x, mid: r.minY + 34, width: w, on: on)
-        }
+        S2Draw.line(Self.words(it, form: form), on ? .rowChosen : .row, S2Draw.c(it.image && it.picture.isEmpty ? .g2 : .ink),
+                    x: tx, mid: r.midY, width: right - tx, cut: it.single ? .byTruncatingMiddle : .byTruncatingTail)
     }
 
     /// The whole text on one line (its lines joined), so a list shows more than its first item.
@@ -177,146 +180,158 @@ final class QuickView: NSView {
         s.prefix(600).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
     }
 
-    /// The 32 pt tile: the picture itself, the file's own icon, else a quiet square with the link's or the kind's glyph.
-    private func tile(_ it: QuickItem, _ r: NSRect, on: Bool) {
-        if it.clip == .image, !it.picture.isEmpty, let img = TapeDraw.thumb(History.clipURL(it.picture)) { Self.fill(img, in: r); return }
-        // clip kinds round: a PDF file's first page, a colour's swatch
-        if it.clip == .file, it.shape == .pdf, !it.picture.isEmpty, let img = TapeDraw.thumb(History.clipURL(it.picture)) { Self.fill(img, in: r); return }
-        if it.shape == .color, let c = ClipKindRules.color(it.text) { TapeDraw.swatch(c, in: r); return }
-        if it.clip == .file, let icon = Icons.file(it.text) {
-            icon.draw(in: r, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high])
-            return
-        }
-        let box = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: Native.corner(2) - 0.5, yRadius: Native.corner(2) - 0.5)
-        (on ? Native.card : Native.soft).setFill(); box.fill()
-        Native.line.setStroke(); box.lineWidth = 1; box.stroke()
-        let g = it.clip == .link ? "link" : it.clip == .image ? (it.shape == .pdf ? "file" : "image") : it.clip == .file ? "file"
-            : it.shape == .code ? "terminal" : it.shape == .table ? "list" : it.shape == .rich ? "text" : TapeKind(it.kind).mark
-        TapeDraw.glyph(g, NSRect(x: r.midX - 8, y: r.midY - 8, width: 16, height: 16), color: on ? Native.ink : Native.muted)
-    }
+    // MARK: the pane (`.s2-qedit`): the chosen row whole
 
-    /// A picture filling `r` (cut to its middle), the theme's control corner and a hairline.
-    static func fill(_ img: NSImage, in r: NSRect) {
-        let s = max(r.width / max(1, img.size.width), r.height / max(1, img.size.height))
-        let w = r.width / s, h = r.height / s
-        let from = NSRect(x: (img.size.width - w) / 2, y: (img.size.height - h) / 2, width: w, height: h)
-        let path = NSBezierPath(roundedRect: r, xRadius: Native.corner(2), yRadius: Native.corner(2))
-        NSGraphicsContext.saveGraphicsState(); path.addClip()
-        img.draw(in: r, from: from, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high])
+    private func drawPane(_ m: Quick) {
+        guard let it = m.current else { return }
+        let x = Self.paneX, y = Self.headH + 10, w = Self.W - Self.paneX - 16
+        let room = Self.bodyH - 10 - 14 - 20 - 18
+        let inner = pane(m, it, x: x + 24, y: y + 20, width: w - 48, room: room, draw: false)
+        let r = NSRect(x: x, y: y, width: w, height: min(Self.bodyH - 10 - 14, inner + 20 + 18))
+        S2Draw.ledged(r, radius: S2Radius.pane, face: S2Draw.c(.host))
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(roundedRect: r, xRadius: S2Radius.pane, yRadius: S2Radius.pane).addClip()
+        pane(m, it, x: x + 24, y: y + 20, width: w - 48, room: room, draw: true)
         NSGraphicsContext.restoreGraphicsState()
-        Native.line.setStroke(); let e = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: Native.corner(2) - 0.5, yRadius: Native.corner(2) - 0.5); e.lineWidth = 1; e.stroke()
     }
 
-    /// The second line: the app's own icon (else its line glyph), its name and how long ago.
-    private func meta(_ m: Quick, _ it: QuickItem, x: CGFloat, mid: CGFloat, width w: CGFloat, on: Bool) {
-        var tx = x
-        let ir = NSRect(x: x, y: (mid - 7).rounded(), width: 14, height: 14)
-        if let icon = Icons.app(it.app) {
-            icon.draw(in: ir.insetBy(dx: -1, dy: -1), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high])
-            tx += 20
-        } else if let g = TapeDraw.appMark(it.app) {
-            TapeDraw.glyph(g, ir, color: Native.faint); tx += 20
-        }
-        let s = QuickRules.meta(app: it.app, at: it.at, now: m.now)
-        TapeDraw.line(s, NSRect(x: tx, y: TapeDraw.lineTop(Self.metaFont, mid: mid), width: x + w - tx, height: 16), TapeDraw.at(Self.metaFont, on ? Native.muted : Native.faint))
+    /// The pane's keys after Copy and Insert (the written forms have their own row).
+    private func hints(_ m: Quick) -> [QuickRules.PickerButton] {
+        buttons(m).dropFirst().flatMap { $0 }.filter { $0.id != "form" }
     }
-
-    /// The chosen row in the full form, unfolded: the picture large, else its whole text (the written form ← → chose),
-    /// a link's whole address or a file's folder; then where from and when; then the written forms as a row of names.
-    /// Returns the height.
+    /// Hints laid in lines across `w`: the height they take.
     @discardableResult
-    func unfold(_ m: Quick, _ it: QuickItem, y y0: CGFloat, draw: Bool) -> CGFloat {
-        let x = Self.textX, w = Self.textW, f = Self.textFont
-        var y = y0 + 7
+    private func drawHints(_ hs: [QuickRules.PickerButton], x x0: CGFloat, y: CGFloat, width w: CGFloat, draw: Bool) -> CGFloat {
+        var x = x0, mid = y + 13
+        for h in hs {
+            let hw = S2Draw.hintWidth(h.key, h.word)
+            if x > x0, x + hw > x0 + w { x = x0; mid += 32 }
+            if draw { S2Draw.hint(h.key, h.word, x: x, mid: mid) }
+            x += hw + 18
+        }
+        return mid + 13 - y
+    }
+
+    /// The pane's content: where it came from, the content whole, the written forms, the row's own keys. Returns the height.
+    @discardableResult
+    private func pane(_ m: Quick, _ it: QuickItem, x: CGFloat, y y0: CGFloat, width w: CGFloat, room: CGFloat, draw: Bool) -> CGFloat {
+        var y = y0
+        if draw {   // `.s2-meta`: the small chip, "Copied from Mail", a dot, how long ago
+            S2Draw.chip(Self.chip(it), center: NSPoint(x: x + S2Space.chipSmall / 2, y: y + 12), side: S2Space.chipSmall)
+            var mx = x + S2Space.chipSmall + 10
+            let verb = it.kind == .voice ? "Said in" : it.kind == .typed ? "Typed in" : "Copied from"
+            if it.app.isEmpty { mx += S2Draw.line(verb == "Copied from" ? "Copied" : verb == "Said in" ? "Said" : "Typed", Self.meta, S2Draw.c(.g2), x: mx, mid: y + 12) }
+            else {
+                mx += S2Draw.line(verb, Self.meta, S2Draw.c(.g2), x: mx, mid: y + 12) + 5
+                mx += S2Draw.line(it.app, Self.metaBold, S2Draw.c(.g1), x: mx, mid: y + 12, width: w / 2)
+            }
+            S2Draw.c(.g2).setFill(); NSBezierPath(ovalIn: NSRect(x: mx + 10, y: y + 10, width: 4, height: 4)).fill()
+            S2Draw.line(QuickRules.ago(it.at, now: m.now), Self.meta, S2Draw.c(.g2), x: mx + 24, mid: y + 12)
+        }
+        y += S2Space.chipSmall + 16
+        let fs = it.clip == .text || m.formatted(it) ? m.forms(it).forms : []
+        let hs = hints(m)
+        let hintH = hs.isEmpty ? 0 : drawHints(hs, x: x, y: 0, width: w, draw: false)
+        let tail = (fs.isEmpty ? 0 : 16 + 26) + (hs.isEmpty ? 0 : 18 + hintH)
+        y += content(m, it, x: x, y: y, width: w, room: max(44, room - (y - y0) - tail), draw: draw)
+        if !fs.isEmpty {
+            y += 16
+            if draw { formNames([m.firstFormName(it)] + fs.map(\.name), chosen: m.formIx, x: x, y: y, width: w) }
+            y += 26
+        }
+        if !hs.isEmpty { y += 18; drawHints(hs, x: x, y: y, width: w, draw: draw); y += hintH }
+        return y - y0
+    }
+
+    /// The chosen row's content: a picture large, several files, a table, code, a link's or file's address, else its
+    /// words large (`.s2-paper`, smaller as they grow). Returns the height.
+    private func content(_ m: Quick, _ it: QuickItem, x: CGFloat, y y0: CGFloat, width w: CGFloat, room: CGFloat, draw: Bool) -> CGFloat {
+        var y = y0
+        let ink = S2Draw.c(.ink), g1 = S2Draw.c(.g1), g2 = S2Draw.c(.g2)
+        let parts = TapeDraw.clipParts(it.clip, text: it.text, title: it.title, bytes: it.bytes, ocr: it.ocr, shape: it.shape,
+                                       note: it.note, look: it.look, picture: !it.picture.isEmpty)
         if it.clip == .image || (it.clip == .file && it.shape == .pdf), !it.picture.isEmpty, let img = TapeDraw.thumb(History.clipURL(it.picture)) {
-            // the picture (a PDF's first page) takes the tile's column too
-            let box = NSRect(x: Self.tileX, y: y + 1, width: Self.W - 2 * Self.rowX - 16 - 24, height: Self.pictureH)
+            let box = NSRect(x: x, y: y, width: w, height: min(Self.pictureH, room - 26))
             let s = min(box.width / max(1, img.size.width), box.height / max(1, img.size.height))
             let h = (img.size.height * s).rounded()
-            if draw { TapeDraw.picture(img, in: box) }
-            y += 1 + h + 10
-            if draw { TapeDraw.clipLine(it.clip, text: it.text, title: it.title, bytes: it.bytes, ocr: it.ocr, NSRect(x: Self.tileX, y: TapeDraw.lineTop(f, mid: y + 9), width: box.width, height: 20), font: f, shape: it.shape, note: it.note, look: it.look, picture: !it.picture.isEmpty) }
-            y += 20
-            if draw { meta(m, it, x: Self.tileX, mid: y + 9, width: box.width, on: true) }
-            return y + 18 + 9 - y0
+            if draw {
+                let r = NSRect(x: x, y: y, width: (img.size.width * s).rounded(), height: h)
+                NSGraphicsContext.saveGraphicsState()
+                NSBezierPath(roundedRect: r, xRadius: 14, yRadius: 14).addClip()
+                img.draw(in: r, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high])
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            y += h + 10
+            if draw, let p = parts { S2Draw.line([p.main, p.rest].filter { !$0.isEmpty }.joined(separator: " · "), .small, g2, x: x, mid: y + 9, width: w) }
+            return y + 18 - y0
         }
-        let shown = m.shownForm(it) == nil
+        let plain = m.shownForm(it) == nil
         switch it.clip {
         case .file where it.shape == .files:
-            // several files: the count and size, then each name with its own icon (up to 5)
-            if draw { TapeDraw.clipLine(it.clip, text: it.text, title: "", bytes: it.bytes, ocr: "", NSRect(x: x, y: TapeDraw.lineTop(f, mid: y + 10), width: w, height: 20), font: f, shape: it.shape) }
-            y += 22
-            let paths = it.text.split(separator: "\n").map(String.init), f2 = Native.text(12)
+            if draw { S2Draw.line(parts?.main ?? "Files", .rowChosen, ink, x: x, mid: y + 11, width: w) }
+            y += 30
+            let paths = it.text.split(separator: "\n").map(String.init)
             for p in paths.prefix(5) {
                 if draw {
-                    Icons.file(p)?.draw(in: NSRect(x: x, y: y + 1, width: 16, height: 16), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-                    TapeDraw.line((p as NSString).abbreviatingWithTildeInPath, NSRect(x: x + 22, y: TapeDraw.lineTop(f2, mid: y + 9), width: w - 22, height: 17), TapeDraw.at(f2, Native.muted, cut: .byTruncatingMiddle))
+                    Icons.file(p)?.draw(in: NSRect(x: x, y: y + 1, width: 18, height: 18), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                    S2Draw.line((p as NSString).abbreviatingWithTildeInPath, .base, g1, x: x + 26, mid: y + 10, width: w - 26, cut: .byTruncatingMiddle)
                 }
-                y += 18
+                y += 24
             }
             if paths.count > 5 {
-                if draw { TapeDraw.line("+ \(paths.count - 5) more", NSRect(x: x + 22, y: TapeDraw.lineTop(f2, mid: y + 9), width: w - 22, height: 17), TapeDraw.at(f2, Native.faint)) }
-                y += 18
+                if draw { S2Draw.line("+ \(paths.count - 5) more", .small, g2, x: x + 26, mid: y + 10, width: w - 26) }
+                y += 24
             }
-        case .text where it.shape == .table && shown:
-            // a table: its size, then the top-left cells as a small grid
-            if draw { TapeDraw.clipLine(it.clip, text: it.text, title: "", bytes: 0, ocr: "", NSRect(x: x, y: TapeDraw.lineTop(f, mid: y + 10), width: w, height: 20), font: f, shape: it.shape, note: it.note) }
-            y += 24
-            let cells = ClipKindRules.cells(it.text, rows: 4, cols: 5, chars: 16)
-            y += TapeDraw.grid(cells, x: x, y: y, width: w, font: Native.text(12), draw: draw) + 2
-        case .text where it.shape == .code && shown:
-            // code: monospace, its first lines as they are, the language guessed beside where from
-            let mono = Native.mono(12), body = it.text.split(separator: "\n", omittingEmptySubsequences: false).prefix(6).joined(separator: "\n")
-            let n = TapeDraw.lines(body, width: w, font: mono, lh: 17, max: 6)
-            if draw { TapeDraw.block(body, x: x, y: y + 1, width: w, font: mono, color: Native.ink, lh: 17, max: 6) }
-            y += 1 + CGFloat(n) * 17
+            return y - y0
+        case .text where it.shape == .table && plain:
+            if draw { S2Draw.line(parts?.main ?? "Table", .rowChosen, ink, x: x, mid: y + 11, width: w) }
+            y += 32
+            let cells = ClipKindRules.cells(it.text, rows: 6, cols: 5, chars: 16)
+            y += TapeDraw.grid(cells, x: x, y: y, width: w, font: Native.text(13), draw: draw)
+            return y - y0
+        case .text where it.shape == .code && plain:
+            if draw, let p = parts { S2Draw.line(p.main, .small, g2, x: x, mid: y + 9, width: w) }
+            y += 26
+            let mono = Native.mono(13), lh: CGFloat = 20, most = max(1, min(12, Int((room - 26) / lh)))
+            let body = it.text.split(separator: "\n", omittingEmptySubsequences: false).prefix(most).joined(separator: "\n")
+            let n = TapeDraw.lines(body, width: w, font: mono, lh: lh, max: most)
+            if draw { TapeDraw.block(body, x: x, y: y, width: w, font: mono, color: ink, lh: lh, max: most) }
+            return y + CGFloat(n) * lh - y0
         case .link, .file:
-            if draw { TapeDraw.clipLine(it.clip, text: it.text, title: it.title, bytes: it.bytes, ocr: "", NSRect(x: x, y: TapeDraw.lineTop(f, mid: y + 10), width: w, height: 20), font: f, shape: it.shape, note: it.note) }
-            y += 20
+            let main = parts?.main ?? it.text
+            let ps = QuickRules.paneSize(chars: main.count), t = S2Type(size: min(26, ps.size), line: min(36, ps.line), weight: 700)
+            let n = S2Draw.lines(main, t, width: w, max: 3)
+            if draw { S2Draw.block(main, t, ink, x: x, y: y, width: w, max: 3) }
+            y += CGFloat(n) * t.line + 10
             let more = it.clip == .link ? it.text : (it.text as NSString).abbreviatingWithTildeInPath
-            let f2 = Native.text(12), n = TapeDraw.lines(more, width: w, font: f2, lh: 17, max: 2)
-            if draw { TapeDraw.block(more, x: x, y: y + 2, width: w, font: f2, color: Native.muted, lh: 17, max: 2) }
-            y += 2 + CGFloat(n) * 17
+            let n2 = S2Draw.lines(more, .base, width: w, max: 3)
+            if draw { S2Draw.block(more, .base, g2, x: x, y: y, width: w, max: 3) }
+            return y + CGFloat(n2) * S2Type.base.line - y0
         default:
             let body = m.chosenText(it)
-            let n = TapeDraw.lines(body, width: w, font: f, lh: 20, max: 4)
-            if draw { TapeDraw.block(body, x: x, y: y + 1, width: w, font: f, color: it.image ? Native.muted : Native.ink, lh: 20, max: 4) }
-            y += 1 + CGFloat(n) * 20
+            let ps = QuickRules.paneSize(chars: body.count)
+            let t = S2Type(size: CGFloat(ps.size), line: CGFloat(ps.line), weight: ps.weight)
+            let most = max(1, Int(room / t.line)), n = S2Draw.lines(body, t, width: w, max: most)
+            if draw { S2Draw.block(body, t, it.image && it.picture.isEmpty ? g2 : ink, x: x, y: y, width: w, max: most) }
+            return CGFloat(n) * t.line
         }
-        y += 4
-        if draw { meta(m, it, x: x, mid: y + 8, width: w, on: true) }
-        y += 16
-        let fs = it.clip == .text || m.formatted(it) ? m.forms(it).forms : []
-        if !fs.isEmpty {
-            y += 8
-            if draw { formNames([m.firstFormName(it)] + fs.map(\.name), chosen: m.formIx, x: x, y: y, width: w) }
-            y += 22
-        }
-        return y + 9 - y0
     }
 
-    /// The written forms as names in a row: the shown one raised with an edge, the rest muted; ← → step.
+    /// The written forms as names in a row after their key: the shown one on the selection tint, the rest quiet.
     private func formNames(_ names: [String], chosen: Int, x x0: CGFloat, y: CGFloat, width w: CGFloat) {
-        let f = Native.text(12), mono = Native.mono(11)
-        var x = x0
-        let ka = TapeDraw.at(mono, Native.faint)
-        ("← →" as NSString).draw(at: NSPoint(x: x, y: TapeDraw.lineTop(mono, mid: y + 11)), withAttributes: ka)
-        x += TapeDraw.width("← →", ka) + 10
+        let mid = y + 12
+        var x = x0 + S2Draw.keyCap("← →", x: x0, mid: mid) + 12
         for (i, n) in names.enumerated() {
-            let on = i == chosen, a = TapeDraw.at(f, on ? Native.ink : Native.muted)
-            let tw = TapeDraw.width(n, a), r = NSRect(x: x, y: y, width: tw + 16, height: 22)
+            let on = i == chosen, t: S2Type = on ? S2Type(size: 13, line: 18, weight: 700) : .small
+            let r = NSRect(x: x, y: mid - 13, width: S2Draw.width(n, t) + 24, height: 26)
             if r.maxX > x0 + w { break }
-            if on {
-                let rad = TapeDraw.keyRadius
-                let b = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: rad, yRadius: rad)
-                Native.card.setFill(); b.fill(); Native.controlEdge.setStroke(); b.lineWidth = 1; b.stroke()
-            }
-            (n as NSString).draw(at: NSPoint(x: r.minX + 8, y: TapeDraw.lineTop(f, mid: r.midY)), withAttributes: a)
-            x = r.maxX + 4
+            if on { S2Draw.ledged(r, radius: 13, face: S2Draw.c(.selT), ledge: S2Ledge.selectionFlat.rest, ledgeColor: S2Draw.c(.selS)) }
+            S2Draw.line(n, t, S2Draw.c(on ? .ink : .g2), x: r.minX + 12, mid: mid)
+            x = r.maxX + 6
         }
     }
 
-    // MARK: the foot: the chosen row's keys as glyph buttons, and the one line that says what just happened
+    // MARK: the foot (`.s2-qfoot`): how many were found or what just happened, Copy (main) and Insert (ink)
 
     private func row(_ m: Quick) -> QuickRules.PickerRow? {
         guard let it = m.current else { return nil }
@@ -329,120 +344,43 @@ final class QuickView: NSView {
         QuickRules.buttons(row(m), quick: m.look == .quick, rework: m.mode == .rework, result: m.run == .result)
     }
 
-    private func drawFoot(_ m: Quick, y: CGFloat) {
-        let W = Self.W, h = Self.footH
-        // Rebuild B: the keys in the one dark pill, the main action at its blue end; the rest drop from the end when
-        // the pill would run into the notice at the right
-        let all = buttons(m).flatMap { $0 }
-        let go = all.first { $0.primary }.map { (key: $0.key, word: $0.word) }
-        var pairs = all.filter { !$0.primary }.map { (key: $0.key, word: $0.word) }
-        let room = W - 2 * Self.rowX - (m.notice.isEmpty && m.mode != .rework ? 0 : 200)
-        while !pairs.isEmpty, Panel.pillWidth(pairs, go: go) > room { pairs.removeLast() }
-        let pw = Panel.pill(pairs, go: go, x: Self.rowX + 4, mid: y + h / 2, shadow: false)
-        let p = (bar: NSRect(x: Self.rowX + 4, y: y, width: pw, height: h), 0)
-        // the right side: a removal's undo, a rewrite's length change, else nothing
-        let right = W - 14, mid = y + h / 2
-        if m.mode == .rework, m.run == .result, let it = m.source {
-            let s = "\(it.text.count) → \(m.result.count)", a = TapeDraw.at(Native.mono(12), Native.muted)
-            (s as NSString).draw(at: NSPoint(x: right - TapeDraw.width(s, a), y: TapeDraw.lineTop(Native.mono(12), mid: mid)), withAttributes: a)
-        } else if !m.notice.isEmpty {
-            let parts = m.notice.components(separatedBy: " · ⌘Z ")
-            let f = Native.text(13), a = TapeDraw.at(f, Native.muted)
-            var x = right
-            if parts.count > 1 {   // "⌘Z brings it back": the key and its words
-                let wa = TapeDraw.at(Native.text(13), Native.muted), ww = TapeDraw.width(parts[1], wa)
-                x -= ww; (parts[1] as NSString).draw(at: NSPoint(x: x, y: TapeDraw.lineTop(f, mid: mid)), withAttributes: wa)
-                let kw = max(TapeDraw.capH, TapeDraw.width("⌘Z", TapeDraw.at(Native.mono(12, .medium), Native.ink)) + 12)
-                x -= 8 + kw; TapeDraw.keycap("⌘Z", x: x, y: mid - TapeDraw.capH / 2)
-                x -= 14
+    private func drawFoot(_ m: Quick, y: CGFloat, size: NSSize) {
+        S2Draw.c(.host).setFill(); NSRect(x: 0, y: y, width: size.width, height: size.height - y).fill()
+        let groups = buttons(m)
+        if m.look == .quick {   // the held chord: two lines of hints
+            var x = Self.listX, mid = y + 14 + 13
+            for (gi, g) in groups.enumerated() {
+                if gi == 2 { x = Self.listX; mid += 32 }
+                for b in g {
+                    x += S2Draw.hint(b.key, b.word, x: x, mid: mid, type: b.ink ? S2Type(size: 13, line: 18, weight: 700) : .small,
+                                     color: S2Draw.c(b.ink ? .ink : .g2)) + 16
+                }
             }
-            let lw = min(TapeDraw.width(parts[0], a), x - p.bar.maxX - 16)
-            TapeDraw.line(parts[0], NSRect(x: x - lw, y: TapeDraw.lineTop(f, mid: mid), width: lw, height: 20), a)
+            return
         }
-    }
-
-    // MARK: rewrite
-
-    private static func verb(_ c: Quick.Cmd) -> String {
-        switch c.id {
-        case "plain": return "plain"
-        case "oneline": return "one line"
-        case "quote": return "quote"
-        case "translate": return c.hint.contains("English") ? "→ EN" : c.hint.contains("Україн") ? "→ UA" : "translate"
-        default: return c.name.lowercased()
+        let top = y + 18, mid = top + S2Space.bigMinH / 2
+        let first = groups.first ?? []
+        var right = size.width - 16
+        if let b = first.first(where: \.ink) {
+            right -= S2Draw.bigWidth(b.word, key: b.key, .ink)
+            S2Draw.big(b.word, key: b.key, x: right, top: top, .ink); right -= 20
         }
-    }
-
-    /// Rewrite, unfolded in the chosen row: the user's text (struck lightly above the result once one came back), the verbs as
-    /// numbered keycaps (1-3 on this Mac; below the hairline the rework list, with the cloud glyph when it goes to
-    /// Claude), and the field for the user's own words. ↵ ⌫ esc are on the foot. Returns the height.
-    @discardableResult
-    func rework(_ m: Quick, _ it: QuickItem, y y0: CGFloat, draw: Bool) -> CGFloat {
-        let x = Self.textX, w = Self.textW
-        var y = y0 + 8
-        if m.run == .result {
-            let f1 = Native.text(13), n1 = TapeDraw.lines(it.text, width: w, font: f1, lh: 18, max: 2)
-            if draw { TapeDraw.block(it.text, x: x, y: y + 2, width: w, font: f1, color: Native.muted, lh: 18, max: 2, strike: Native.faint) }
-            y += 2 + CGFloat(n1) * 18 + 6
-            let f2 = Native.text(15), n2 = TapeDraw.lines(m.result, width: w, font: f2, lh: 22, max: 4)
-            if draw { TapeDraw.block(m.result, x: x, y: y, width: w, font: f2, color: Native.ink, lh: 22, max: 4) }
-            y += CGFloat(n2) * 22 + 10
+        if let b = first.first(where: \.primary) {
+            right -= S2Draw.bigWidth(b.word, key: b.key, .main)
+            S2Draw.big(b.word, key: b.key, x: right, top: top, .main); right -= 20
+        }
+        if let b = first.first(where: { $0.id == "close" }) {   // nothing to copy or insert: only esc
+            right -= S2Draw.hintWidth(b.key, b.word); S2Draw.hint(b.key, b.word, x: right, mid: mid); right -= 20
+        }
+        let x = Self.listX + 8
+        if m.notice.isEmpty {   // `.s2-found`: the number in ink, then "found"
+            let n = "\(m.shown.count)", nt = S2Type(size: 14, line: 20, weight: 800)
+            let nw = S2Draw.line(n, nt, S2Draw.c(.ink), x: x, mid: mid)
+            S2Draw.line(" found", S2Type(size: 14, line: 20, weight: 600), S2Draw.c(.g2), x: x + nw, mid: mid)
         } else {
-            let n = TapeDraw.lines(it.text, width: w, font: Self.textFont, lh: 20, max: 3)
-            if draw { TapeDraw.block(it.text, x: x, y: y, width: w, font: Self.textFont, color: Native.ink, lh: 20, max: 3) }
-            y += CGFloat(n) * 20 + 8
-            if m.run == .working || m.run == .failed {
-                let s = m.resultName.lowercased() + (m.run == .working ? " · writing…" : " · nothing new came back")
-                if draw { TapeDraw.line(s, NSRect(x: x, y: y, width: w, height: 18), TapeDraw.at(Native.text(13), Native.muted)) }
-                y += 24
-            }
+            S2Draw.line(QuickRules.footWords(found: m.shown.count, notice: m.notice), S2Type(size: 14, line: 20, weight: 600), S2Draw.c(.g1),
+                        x: x, mid: mid, width: right - x)
         }
-        // the verbs: four to a line, "/ own" closes the first line (the three on this Mac)
-        if draw { TapeDraw.hairline(x0: x, x1: x + w, y: y) }
-        y += 2 + 10
-        let gap: CGFloat = 8, colW = (w - 3 * gap) / 4, rowStep = TapeDraw.capH + 8
-        let cloud = m.cmds.contains { $0.cloud }
-        func cell(_ c: Int) -> (CGFloat, CGFloat) {
-            let r = c / 4
-            return (x + CGFloat(c % 4) * (colW + gap), y + CGFloat(r) * rowStep + (r > 0 ? 12 : 0))
-        }
-        let cells = m.cmds.count + 1
-        if draw {
-            for (i, c) in m.cmds.enumerated() {
-                let (cx, cy) = cell(i < 3 ? i : i + 1)
-                let ok = m.usable(c)
-                let key = i < 10 ? "\((i + 1) % 10)" : "·"
-                let kw = TapeDraw.keycap(key, x: cx, y: cy, on: i == m.rsel && m.custom.isEmpty)
-                TapeDraw.line(Self.verb(c), NSRect(x: cx + kw + 7, y: cy + 4, width: colW + gap - kw - 9, height: 18), TapeDraw.at(Native.text(13), ok ? Native.ink : Native.faint))
-            }
-            let (ox, oy) = cell(min(3, cells - 1))
-            let kw = TapeDraw.keycap("/", x: ox, y: oy, on: !m.custom.isEmpty)
-            TapeDraw.line("own", NSRect(x: ox + kw + 7, y: oy + 4, width: colW - kw - 7, height: 18), TapeDraw.at(Native.text(13), Native.ink))
-            if m.cmds.count > 3 {
-                let ry = y + rowStep + 2
-                TapeDraw.hairline(x0: x, x1: x + w - (cloud ? 24 : 0), y: ry)
-                if cloud { TapeDraw.glyph("cloud", NSRect(x: x + w - 16, y: ry - 8, width: 16, height: 16), color: Native.muted) }
-            }
-        }
-        let rows = (cells + 3) / 4
-        y += CGFloat(rows) * rowStep + (rows > 1 ? 12 : 0) - 8 + 12
-        // the user's own words
-        if draw {
-            let r = NSRect(x: x, y: y, width: w, height: 32)
-            let b = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: Native.corner(2), yRadius: Native.corner(2))
-            Native.card.setFill(); b.fill(); (m.custom.isEmpty ? Native.controlEdge : Native.blue).setStroke(); b.lineWidth = 1; b.stroke()
-            let sa = TapeDraw.at(Native.mono(13), Native.faint), f = Native.text(14)
-            ("/" as NSString).draw(at: NSPoint(x: r.minX + 10, y: TapeDraw.lineTop(Native.mono(13), mid: r.midY)), withAttributes: sa)
-            let ta = TapeDraw.at(f, m.custom.isEmpty ? Native.faint : Native.ink, cut: .byTruncatingHead)
-            let tx = r.minX + 26, tw = r.width - 36
-            TapeDraw.line(m.custom.isEmpty ? "your own words" : m.custom, NSRect(x: tx, y: TapeDraw.lineTop(f, mid: r.midY), width: tw, height: 20), ta)
-            if m.run != .working {
-                Native.blue.setFill()
-                NSRect(x: tx + (m.custom.isEmpty ? -3 : min(tw, TapeDraw.width(m.custom, ta) + 1)), y: r.midY - 9, width: 2, height: 18).fill()
-            }
-        }
-        y += 32
-        return y + 12 - y0
     }
 
     // MARK: VoiceOver
@@ -452,7 +390,8 @@ final class QuickView: NSView {
     override func accessibilityLabel() -> String? {
         guard let m = model else { return nil }
         let chosen = m.current.map { Self.flat(m.chosenText($0)) } ?? "nothing"
-        return "Clipboard picker, \(m.shown.count) rows, chosen: \(chosen). " + buttons(m).flatMap { $0 }.map { "\($0.word) \($0.key)" }.joined(separator: ", ")
+        return "Clipboard picker, \(m.shown.count) rows, \(QuickRules.kindWord(m.kind)), chosen: \(chosen). "
+            + buttons(m).flatMap { $0 }.map { "\($0.word) \($0.key)" }.joined(separator: ", ")
     }
 }
 
