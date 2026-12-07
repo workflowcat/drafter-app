@@ -213,6 +213,14 @@ screen by screen; until a screen moves over, it keeps the look above.
   attention) stay the system's. The same rows, order, words, switches and keys; every switch, picker, slider, field and
   button is the system's or main's at main's size and place, checked by `tests/window_controls_vs_main.sh`. Not built:
   the board's moving of menu switches into Settings, panes round each Settings group, Soft 2 switches.
+- Moved over: Names (`app/Names.swift`), the Tidy names and Tidy topics sheets (`app/NamesTidyView.swift`,
+  `app/TopicTidyView.swift`), a name's workspace (`app/EntityWorkspaceView.swift`) and a recording's page (`DocView`
+  in `app/Recordings.swift`): Soft 2 colours, the search field, pills (main's words, so main's exact size), the chosen
+  kind, row, topic, tab, level and chapter and the playing turn on the selection pill; the row a merge goes into on a
+  main-colour ledge instead of an outline. A recording's people and project show as entity pills (`S2EntityPill`,
+  small), shown only, no click. Merge, rename, hide, tidy, archive, combine, naming a speaker and Share notes keep
+  main's code for size and place (`tests/window_controls_vs_main.sh`; the two pills are its only named shown-only
+  parts). Not built: a person or project page, pills on Names rows, the workspace head as an entity page.
 - Moved over, as far as AppKit allows: the menu-bar menu (board S2MenuBar). It stays a plain NSMenu with today's items,
   titles, keys and order; `MenuLook` in `app/MenuBar.swift` (`app/MenuBarLookRules.swift`) adds the board's marks in
   AppKit's own image column (red mic on Start meeting notes, Recent takes and Transcribe file, green copy on Clipboard

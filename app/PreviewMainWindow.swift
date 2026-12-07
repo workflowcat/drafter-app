@@ -40,7 +40,6 @@ enum MainWindowPreview {
         try shot("main-shortcuts-1040", w: 1040, h: 760, page: .shortcuts)
         // the shell round the other pages (their insides move over in later steps)
         try shot("main-journal", w: 1280, h: 1000, page: .tape)
-        try shot("main-names", w: 1280, h: 1000, page: .names)
         // the next pages: Help, Words (made-up words, a word to learn chosen, then a word), Links & Files (made-up rows)
         try shot("main-help", w: 1280, h: 1000, page: .help)
         let dict = DictStore.shared; dict.preview = true; dict.use(DictPreview.file, waiting: DictPreview.waiting)
@@ -60,6 +59,39 @@ enum MainWindowPreview {
         RunLoop.current.run(until: Date().addingTimeInterval(0.3))
         try UIShots.save(open, folder + "/main-settings-advanced.png")
         openWindow.contentView = nil
+        // Names (a name chosen, then a merge on its way), the Tidy names and Tidy topics sheets, a name's workspace,
+        // a recording's page (the made-up call with made-up people and project): all made-up records
+        let names = NamesStore.shared
+        try shot("main-names", w: 1280, h: 1000, page: .names)
+        names.merging = names.rows.dropFirst(2).first.map { NameRules.str(names.entries[$0], "id") }
+        try shot("main-names-merge", w: 1280, h: 1000, page: .names)
+        try shot("main-names-1040", w: 1040, h: 760, page: .names)
+        names.merging = nil
+        var twin = NamesPreview.sample()[0]; twin["id"] = "p1b"; twin["uk"] = ""; twin["forms"] = [String](); twin["phones"] = [String]()
+        twin["context"] = ["lines": 3, "chats": 0, "chat_ids": [String](), "apps": [String: Int](), "last_seen": "2026-09-01"]
+        names.use(NamesPreview.sample() + [twin])
+        func sheet<V: View>(_ name: String, _ v: V, w: CGFloat, h: CGFloat, wait: Double = 0.4) throws {
+            let host = NSHostingView(rootView: v.environmentObject(model).foregroundStyle(S2Ink.ink).tint(S2Ink.main).environment(\.colorScheme, scheme))
+            let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: w, height: h), styleMask: [.borderless], backing: .buffered, defer: false)
+            win.contentView = host; host.frame = NSRect(x: 0, y: 0, width: w, height: h)
+            RunLoop.current.run(until: Date().addingTimeInterval(wait))
+            try UIShots.save(host, folder + "/" + name + ".png")
+            win.contentView = nil
+        }
+        try sheet("main-tidy-names", NamesTidyView(), w: 860, h: 620)
+        try sheet("main-tidy-topics", TopicTidyView(), w: 860, h: 620)
+        names.use(NamesPreview.sample())
+        let person: NameRules.Entry = [
+            "id": "p:ana", "kind": "person", "uk": "Ана", "latin": "Ana Example", "short": ["Ana"], "forms": ["Ани", "Ані"],
+            "heard": [String](), "phones": ["+380 00 000 00 07"], "emails": ["ana@example.test"], "links": [String](),
+            "sources": ["sample"], "context": ["lines": 40, "chats": 3, "last_seen": "2026-11-14"], "weight": 49.0, "hidden": false, "card": false]
+        try sheet("main-workspace", EntityWorkspaceView(entry: person), w: 880, h: 640, wait: 0.6)
+        var call = model.docs[0]
+        call.app = "Example Call"; call.place = "Room 4"; call.project = "Bramblix"; call.calendar = "Work"
+        if call.people.isEmpty { call.people = ["Ana Example", "Orest Viter"] }
+        model.openDoc(call)
+        try shot("main-recording", w: 1280, h: 1000, page: .doc, wait: 0.6)
+        try shot("main-recording-1040", w: 1040, h: 760, page: .doc, wait: 0.6)
         // a narrow window: main's rail in Soft 2 colours, the page keeps main's room
         try shot("main-narrow", w: 640, h: 620, page: .shortcuts)
         print("main window: the same NSWindow as main (opens 1040x760, smallest \(Int(JournalLayout.minWindow.w))x\(Int(JournalLayout.minWindow.h)), system frame and shadow); full sidebar from \(Int(WindowLookRules.fullColumn + WindowLookRules.pad + WindowLookRules.mainLeastPage)) pt wide")
