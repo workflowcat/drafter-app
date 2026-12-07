@@ -653,10 +653,13 @@ enum S2Swell {
     /// Where the controls sit, as a share of the span from the peak to each side (fitted to the board's paths).
     static let near: CGFloat = 0.42, far: CGFloat = 0.70
 
+    /// A level 0...1; anything not finite (NaN, infinity) is quiet, never the loudest (`min(1, .nan)` is 1).
+    static func unit(_ v: CGFloat) -> CGFloat { v.isFinite ? max(0, min(1, v)) : 0 }
+
     /// One smoothing step from `prev` toward `target` (both 0...1) after `dt` seconds: fast up, slow down.
     static func smooth(_ prev: CGFloat, toward target: CGFloat, dt: Double) -> CGFloat {
-        let t = max(0, min(1, target)), p = max(0, min(1, prev))
-        guard dt > 0 else { return p }
+        let t = unit(target), p = unit(prev)
+        guard dt.isFinite, dt > 0 else { return p }
         let a = CGFloat(1 - exp(-dt / (t > p ? attack : release)))
         return p + (t - p) * a
     }
@@ -667,6 +670,7 @@ enum S2Swell {
     static let stepUp: [CGFloat] = [0.35, 0.7], stepDown: [CGFloat] = [0.25, 0.6]
     static func step(_ prev: Int, level: CGFloat) -> Int {
         var s = max(0, min(steps.count - 1, prev))
+        let level = unit(level)
         while s < steps.count - 1, level >= stepUp[s] { s += 1 }
         while s > 0, level < stepDown[s - 1] { s -= 1 }
         return s
@@ -674,7 +678,8 @@ enum S2Swell {
 
     /// The depth of the lowest point for a level 0...1: `corner` (flat) at 0, `loud` at 1.
     static func depth(_ level: CGFloat, corner c: CGFloat = corner, loud l: CGFloat = loud) -> CGFloat {
-        c + (l - c) * max(0, min(1, level))
+        let cc = c.isFinite ? max(0, c) : 0, ll = l.isFinite ? max(cc, l) : cc
+        return cc + (ll - cc) * unit(level)
     }
 
     /// The edge's points, left to right in drawing order from the right side: the right corner's end, two controls,
@@ -685,7 +690,12 @@ enum S2Swell {
         var rightEnd: CGPoint, c1: CGPoint, c2: CGPoint, low: CGPoint, c3: CGPoint, c4: CGPoint, leftStart: CGPoint
     }
     static func edge(width w: CGFloat, depth d: CGFloat, corner c: CGFloat = corner, peak p: CGFloat = 0.5) -> Edge {
-        let span = max(0, w - 2 * c), pk = max(0, min(1, p)), dd = max(c, d)
+        // never self-crossing, never NaN: a width that is not finite is 0, the corner fits in half the width, the depth is
+        // at least the corner, the peak sits inside the span
+        let w = w.isFinite ? max(0, w) : 0
+        let c = c.isFinite ? max(0, min(c, w / 2)) : 0
+        let dd = d.isFinite ? max(c, d) : c, pk = p.isFinite ? max(0, min(1, p)) : 0.5
+        let span = max(0, w - 2 * c)
         func x(_ f: CGFloat) -> CGFloat { c + f * span }
         return Edge(width: w, corner: c,
                     rightEnd: CGPoint(x: w - c, y: c),
@@ -698,13 +708,14 @@ enum S2Swell {
     /// moved down by `top`.
     static func path(width w: CGFloat, depth d: CGFloat, corner c: CGFloat = corner, top: CGFloat = 0, peak: CGFloat = 0.5) -> CGPath {
         let e = edge(width: w, depth: d, corner: c, peak: peak)
-        func p(_ q: CGPoint) -> CGPoint { CGPoint(x: q.x, y: q.y + top) }
+        let ew = e.width, ec = e.corner, y0 = top.isFinite ? top : 0
+        func p(_ q: CGPoint) -> CGPoint { CGPoint(x: q.x, y: q.y + y0) }
         let m = CGMutablePath()
-        m.move(to: CGPoint(x: 0, y: top)); m.addLine(to: CGPoint(x: w, y: top))
-        m.addQuadCurve(to: p(e.rightEnd), control: CGPoint(x: w, y: top + c))
+        m.move(to: CGPoint(x: 0, y: y0)); m.addLine(to: CGPoint(x: ew, y: y0))
+        m.addQuadCurve(to: p(e.rightEnd), control: CGPoint(x: ew, y: y0 + ec))
         m.addCurve(to: p(e.low), control1: p(e.c1), control2: p(e.c2))
         m.addCurve(to: p(e.leftStart), control1: p(e.c3), control2: p(e.c4))
-        m.addQuadCurve(to: CGPoint(x: 0, y: top), control: CGPoint(x: 0, y: top + c))
+        m.addQuadCurve(to: CGPoint(x: 0, y: y0), control: CGPoint(x: 0, y: y0 + ec))
         m.closeSubpath()
         return m
     }

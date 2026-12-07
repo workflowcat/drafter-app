@@ -275,5 +275,25 @@ struct Soft2RulesTest {
         for i in 0..<200 { let n = S.step(s, level: 0.35 + (i % 2 == 0 ? 0.04 : -0.04)); if n != s { changes += 1 }; s = n }
         check(changes <= 1, "no flicker near a line (\(changes) changes)")
         check(S.steps.map { S.depth($0) } == [26, 48, 70], "the three still depths")
+        // review: anything not finite is quiet, never the loudest; the edge never crosses itself or carries NaN
+        check(S.unit(.nan) == 0 && S.unit(.infinity) == 0 && S.unit(-.infinity) == 0 && S.unit(0.4) == 0.4, "unit")
+        check(S.depth(.nan) == 26 && S.depth(.infinity) == 26, "NaN depth is flat")
+        check(S.smooth(0.3, toward: .nan, dt: 0.08) < 0.3 && S.smooth(.nan, toward: 0.5, dt: 0.08) > 0, "NaN level eases to quiet")
+        check(S.smooth(0.3, toward: 0.6, dt: .nan) == 0.3, "NaN time: no step")
+        check(S.step(2, level: .nan) == 0 && S.step(0, level: .nan) == 0, "NaN step is quiet")
+        func sane(_ e: S.Edge) -> Bool {
+            let pts = [e.rightEnd, e.c1, e.c2, e.low, e.c3, e.c4, e.leftStart]
+            let xs = [e.rightEnd.x, e.c1.x, e.c2.x, e.low.x, e.c3.x, e.c4.x, e.leftStart.x]
+            return pts.allSatisfy { $0.x.isFinite && $0.y.isFinite } && zip(xs, xs.dropFirst()).allSatisfy { $0 >= $1 }
+                && pts.allSatisfy { $0.x >= 0 && $0.x <= e.width } && e.low.y >= e.corner
+        }
+        for (w, d, c, p) in [(CGFloat(10), CGFloat(50), CGFloat(26), CGFloat(0.5)), (0, 70, 26, 0.5), (-5, 30, 26, 0.5), (.nan, 30, 26, 0.5),
+                             (680, .nan, 26, 0.5), (680, 50, .nan, 0.5), (680, 50, 26, .nan), (680, .infinity, 26, 2), (40, 10, 26, -1)] {
+            let e = S.edge(width: w, depth: d, corner: c, peak: p)
+            check(sane(e), "edge sane for w \(w) d \(d) c \(c) p \(p): \(e)")
+            let box = S.path(width: w, depth: d, corner: c, top: .nan, peak: p).boundingBoxOfPath
+            check(box.minX.isFinite && box.maxY.isFinite && box.minY >= 0, "path finite for w \(w) d \(d): \(box)")
+        }
+        check(S.edge(width: 10, depth: 50, corner: 26).corner == 5, "a corner fits half the width")
     }
 }

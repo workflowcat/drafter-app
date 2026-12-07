@@ -114,7 +114,8 @@ final class Pill {
     func segmentDone(ok: Bool, reason: String = "") { cur.segmentDone(ok: ok, reason: reason) }
     func waking(_ on: Bool) { if windowed { return }; cur.waking(on) }
     /// A level as a share of the meter: -50 dB .. -6 dB as 0 ... 1.
-    static func share(_ pk: Float) -> CGFloat { CGFloat(max(0, min(1, (20 * log10(max(pk, 1e-5)) + 50) / 44))) }
+    /// A peak as a share 0...1 of the meter's range; a peak that is not finite reads as silence (review: NaN gave 1).
+    static func share(_ pk: Float) -> CGFloat { pk.isFinite ? CGFloat(max(0, min(1, (20 * log10(max(pk, 1e-5)) + 50) / 44))) : 0 }
 }
 
 /// A quiet button in the strip's last row: its label, then its key in faint mono ("Record  tab").
