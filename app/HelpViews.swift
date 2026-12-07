@@ -7,39 +7,44 @@ import EventKit
 /// What each part of Drafter does, its keys, and what it did today.
 struct HelpView: View {
     @EnvironmentObject var m: WindowModel
+    @Environment(\.colorScheme) private var scheme
 
+    /// Soft 2 (step 15): each key as a Soft 2 key cap beside what it does.
     private func keyGrid(_ items: [(String, String)]) -> some View {
-        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 6) {
+        let p = S2Palette(scheme)
+        return Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 8) {
             ForEach(items, id: \.0) { k, v in
                 GridRow {
-                    KeyChip(k)
+                    S2KeyCap(k)
                     Text(v)
-                        .font(NativeFont.text(12))
-                        .foregroundStyle(UIInk.muted)
+                        .s2Type(.small)
+                        .foregroundStyle(p[.g1])
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
     }
 
+    /// One part of Drafter on a Soft 2 pane: its label, what it did today, what it does, its keys. Words as before.
     func part(_ title: String, glyph: String, _ what: String, keys: [(String, String)], stat: String = "", twoColumns: Bool = false) -> some View {
-        PageCard {
-            VStack(alignment: .leading, spacing: 8) {
+        let p = S2Palette(scheme)
+        return S2PagePane {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .center, spacing: 8) {
-                    PageSectionHead(title: title, glyph: glyph)
+                    S2PageLabel(title: title)
                     Spacer()
                     if !stat.isEmpty {
                         Text(stat)
-                            .font(NativeFont.mono(11))
-                            .foregroundStyle(UIInk.muted)
-                            .padding(.horizontal, 7).frame(height: 20)
-                            .background(Capsule().fill(UIInk.well))
+                            .s2Type(.time)
+                            .foregroundStyle(p[.g1])
+                            .padding(.horizontal, 9).frame(height: 22)
+                            .background(Capsule().fill(p[.well]))
                     }
                 }
                 if !what.isEmpty {
                     Text(what)
-                        .font(NativeFont.text(13))
-                        .foregroundStyle(UIInk.muted)
+                        .s2Type(.base)
+                        .foregroundStyle(p[.ink])
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if !keys.isEmpty {
