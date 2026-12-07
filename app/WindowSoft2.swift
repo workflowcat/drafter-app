@@ -425,16 +425,8 @@ struct S2WellBox: View {
 /// Soft 2 colours that follow the view's light or dark by themselves (a dynamic NSColor, as UIInk's), for pages built
 /// of many small views and extensions with no colour scheme of their own (Screen, Settings). Same values as S2Palette.
 enum S2Ink {
-    /// Both values read once when the colour is made; a draw only picks one (scroll round, 7 December 2026: the
-    /// value was parsed from its CSS on every draw of every row).
-    static func ns(_ t: S2Token) -> NSColor {
-        func make(_ dark: Bool) -> NSColor {
-            let v = t.rgba(dark: dark)
-            return NSColor(srgbRed: CGFloat(v.r), green: CGFloat(v.g), blue: CGFloat(v.b), alpha: CGFloat(v.a))
-        }
-        let light = make(false), dark = make(true)
-        return NSColor(name: nil) { a in a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light }
-    }
+    /// The token as a dynamic AppKit colour: both values read once, each draw picks by the appearance it draws in.
+    static func ns(_ t: S2Token) -> NSColor { Soft2.nsColor(t) }
     static func c(_ t: S2Token) -> Color { Color(nsColor: ns(t)) }
     static let ink = c(.ink), g1 = c(.g1), g2 = c(.g2), disc = c(.disc), line = c(.line), line2 = c(.line2)
     static let well = c(.well), paper = c(.paper), host = c(.host), host2 = c(.host2)

@@ -723,3 +723,21 @@ enum S2Swell {
         return m
     }
 }
+
+/// A value made from a token once per theme and kept (scroll round, 7 December 2026: Soft 2 colours were parsed from
+/// their CSS on every draw). Keyed by the token and by light or dark, in two separate tables, so a light/dark switch or
+/// a window drawn in another appearance than the app's asks for the other key and never gets the first theme's value.
+/// Safe from any thread.
+final class S2Kept<V>: @unchecked Sendable {
+    private var light: [S2Token: V] = [:], dark: [S2Token: V] = [:]
+    private let lock = NSLock()
+    init() {}
+    func value(_ t: S2Token, dark d: Bool, make: () -> V) -> V {
+        lock.lock(); defer { lock.unlock() }
+        if let v = d ? dark[t] : light[t] { return v }
+        let v = make()
+        if d { dark[t] = v } else { light[t] = v }
+        return v
+    }
+    var count: Int { lock.lock(); defer { lock.unlock() }; return light.count + dark.count }
+}

@@ -13,7 +13,7 @@ struct Soft2RulesTest {
     static func near(_ a: Double, _ b: Double, _ e: Double = 1e-6) -> Bool { abs(a - b) <= e }
 
     static func main() {
-        tokens(); contrast(); ledges(); lift(); type(); kinds(); entities(); paths(); easing(); character(); swell()
+        tokens(); contrast(); ledges(); lift(); type(); kinds(); entities(); paths(); easing(); character(); swell(); kept()
         if failed > 0 { print("\(failed) of \(checks) failed"); exit(1) }
         print("soft2 rules: all \(checks) passed")
     }
@@ -295,5 +295,27 @@ struct Soft2RulesTest {
             check(box.minX.isFinite && box.maxY.isFinite && box.minY >= 0, "path finite for w \(w) d \(d): \(box)")
         }
         check(S.edge(width: 10, depth: 50, corner: 26).corner == 5, "a corner fits half the width")
+    }
+
+    /// The per-theme table behind the kept Soft 2 colours: light and dark are separate keys, a switch back and forth
+    /// returns each theme's own value, each value is made once.
+    static func kept() {
+        let k = S2Kept<String>()
+        var made = 0
+        func v(_ t: S2Token, _ d: Bool) -> String { k.value(t, dark: d) { made += 1; return (d ? t.css.dark : t.css.light) } }
+        for t in S2Token.allCases where t.css.light != t.css.dark {
+            check(v(t, false) == t.css.light && v(t, true) == t.css.dark, "\(t.rawValue): light then dark")
+            check(v(t, false) == t.css.light && v(t, true) == t.css.dark && v(t, false) == t.css.light, "\(t.rawValue): after a switch back")
+        }
+        let first = made
+        for t in S2Token.allCases { _ = v(t, true); _ = v(t, false) }
+        let all = S2Token.allCases.count
+        check(made == 2 * all, "each token and theme made once (\(made) of \(2 * all))")
+        check(first <= made && k.count == 2 * all, "two keys per token")
+        // the dark-first order too: a window drawn dark before the app ever drew light
+        let k2 = S2Kept<String>()
+        for t in S2Token.allCases where t.css.light != t.css.dark {
+            check(k2.value(t, dark: true) { t.css.dark } == t.css.dark && k2.value(t, dark: false) { t.css.light } == t.css.light, "\(t.rawValue): dark first")
+        }
     }
 }

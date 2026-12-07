@@ -204,6 +204,27 @@ enum MainWindowPreview {
         print("main targets: " + seen.joined(separator: "; "))
         print("main targets: \(seen.count) checked against main, \(bigger.isEmpty ? "none larger" : "LARGER: \(bigger)")\(excepted.isEmpty ? "" : "; named exception, \(excepted.count): " + Set(excepted.map { $0.components(separatedBy: ": ").dropFirst().joined() }).joined())")
         if !bigger.isEmpty { throw NSError(domain: "Preview", code: 6, userInfo: [NSLocalizedDescriptionKey: "main window controls larger than main's: \(bigger)"]) }
+        // the kept Soft 2 colours follow the appearance each draw is made in: light, dark, light again, for every token
+        // (S2Ink's dynamic colours, the per-theme table behind Soft2.color)
+        var wrong: [String] = []
+        func drawn(_ c: NSColor, dark: Bool) -> [CGFloat] {
+            var v: [CGFloat] = []
+            NSAppearance(named: dark ? .darkAqua : .aqua)!.performAsCurrentDrawingAppearance {
+                let x = c.usingColorSpace(.sRGB)!; v = [x.redComponent, x.greenComponent, x.blueComponent, x.alphaComponent]
+            }
+            return v
+        }
+        for t in S2Token.allCases {
+            let c = S2Ink.ns(t)
+            for dark in [false, true, false, true] {
+                let want = t.rgba(dark: dark), got = drawn(c, dark: dark)
+                if zip([want.r, want.g, want.b, want.a].map { CGFloat($0) }, got).contains(where: { abs($0 - $1) > 0.002 }) { wrong.append("\(t.rawValue) \(dark ? "dark" : "light")") }
+                let sw = NSColor(Soft2.color(t, dark: dark)).usingColorSpace(.sRGB)!
+                if abs(sw.redComponent - CGFloat(want.r)) > 0.002 || abs(sw.blueComponent - CGFloat(want.b)) > 0.002 { wrong.append("\(t.rawValue) Soft2.color \(dark ? "dark" : "light")") }
+            }
+        }
+        print("soft 2 colours: \(S2Token.allCases.count) tokens drawn light, dark, light, dark: \(wrong.isEmpty ? "all right" : "WRONG: \(wrong)")")
+        if !wrong.isEmpty { throw NSError(domain: "Preview", code: 8, userInfo: [NSLocalizedDescriptionKey: "Soft 2 colours wrong after a theme switch: \(wrong)"]) }
         _ = m
     }
 }

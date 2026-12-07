@@ -10,16 +10,12 @@ enum Soft2 {
     /// A token's colour in one appearance. Read from its CSS once and kept (scroll round, 7 December 2026: it was
     /// parsed again on every draw of every row).
     static func color(_ t: S2Token, dark: Bool) -> Color {
-        let key = t.rawValue + (dark ? "|d" : "|l")
-        keptLock.lock(); defer { keptLock.unlock() }
-        if let c = colorKept[key] { return c }
-        let c = t.rgba(dark: dark)
-        let v = Color(.sRGB, red: c.r, green: c.g, blue: c.b, opacity: c.a)
-        colorKept[key] = v
-        return v
+        colorKept.value(t, dark: dark) {
+            let c = t.rgba(dark: dark)
+            return Color(.sRGB, red: c.r, green: c.g, blue: c.b, opacity: c.a)
+        }
     }
-    private static let keptLock = NSLock()
-    nonisolated(unsafe) private static var colorKept: [String: Color] = [:]   // behind keptLock
+    private static let colorKept = S2Kept<Color>()   // keyed by token and theme (app/Soft2Rules.swift)
     /// A token as an AppKit colour that follows the appearance it is drawn in (both values read once).
     static func nsColor(_ t: S2Token) -> NSColor {
         let l = t.rgba(dark: false), d = t.rgba(dark: true)
@@ -48,14 +44,15 @@ enum Soft2 {
     /// the Journal's day heads made a scroll step slower than main's).
     static func naturalLine(_ t: S2Type) -> CGFloat {
         let key = "\(t.size)|\(t.weight)|\(t.rounded)"
-        keptLock.lock(); defer { keptLock.unlock() }
+        lineLock.lock(); defer { lineLock.unlock() }
         if let v = lineKept[key] { return v }
         let f = nsFont(t)
         let v = (f.ascender - f.descender + f.leading).rounded(.up)
         lineKept[key] = v
         return v
     }
-    nonisolated(unsafe) private static var lineKept: [String: CGFloat] = [:]   // behind keptLock
+    private static let lineLock = NSLock()
+    nonisolated(unsafe) private static var lineKept: [String: CGFloat] = [:]   // behind lineLock
 }
 
 /// The tokens for the colour scheme a view is drawn in.

@@ -248,7 +248,8 @@ screen by screen; until a screen moves over, it keeps the look above.
   Soft 2; the preview fails when Soft 2's median is more than 5% over main's in the same run. To keep it there the kind
   chips are drawn once per kind and theme into kept images (`JournalChip`), a plain row draws no ground, the
   rows' and day heads' rounded fonts are made once (`JournalType`), and the label type's line height is measured once
-  per size (a live chip per row and the day heads' label made a step about
+  per size (Soft 2 colours too: kept per token and theme in `S2Kept`, tested in tests/soft2_rules.swift;
+  `PREVIEW_ONLY=main` draws every token light, dark, light, dark and fails on a wrong value) (a live chip per row and the day heads' label made a step about
   15% slower than main's on 7 December 2026). Left for step two: the Topics view, the zoom views
   (sessions, days, weeks), the open row's insides (its text, editor, player, transcript, tags, action buttons), the
   Combine card, Go to a day, the empty state, the ⌘K command options, the top bar's Record and level meter, and the
