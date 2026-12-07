@@ -231,6 +231,22 @@ screen by screen; until a screen moves over, it keeps the look above.
   small), shown only, no click. Merge, rename, hide, tidy, archive, combine, naming a speaker and Share notes keep
   main's code for size and place (`tests/window_controls_vs_main.sh`; the two pills are its only named shown-only
   parts). Not built: a person or project page, pills on Names rows, the workspace head as an entity page.
+- Moved over, step one of two: the Journal page (board S2Journal; `app/Stream.swift`, `DayFoldLine` in
+  `app/StreamTopicViews.swift`, `S2Segments` in `app/WindowSoft2.swift`). The command and search field is a well (46
+  high as before) that turns to the paper face on a small ledge while typing, no blue ring; the "Try" chips keep main's
+  frame and words on well pills; a searched name shows as an entity pill where the line already named it, shown only.
+  Day heads in the label type with the count in a small well, on the paper ground. Time-view rows keep main's height,
+  places and words; each kind is a Soft 2 chip (voice, text, copied, link on their hues, a call on the record colour,
+  a file on the well; a picture keeps its thumbnail); the chosen and the picked rows sit on the tinted selection pill
+  with its ledge, a hovered row on the well, never an outline; the open row on the pane's face on a ledge. The foot:
+  the key hints in the rounded type, Time | Topics as a well with the chosen word on a paper face (`S2Segments`, no
+  larger than main's segmented control, checked by `PREVIEW_ONLY=main`), the zoom words in Soft 2 colours. The row
+  actions that copy, insert, pin, delete or forget (`RowMenu`, `ActionRow`, `EditorButtons`) keep main's code:
+  `tests/window_controls_vs_main.sh` compares them. `PREVIEW_ONLY=journalbench` times a keystroke in the field and a
+  scroll step on 2,003 made-up rows (neither slower than before). Left for step two: the Topics view, the zoom views
+  (sessions, days, weeks), the open row's insides (its text, editor, player, transcript, tags, action buttons), the
+  Combine card, Go to a day, the empty state, the ⌘K command options, the top bar's Record and level meter, and the
+  native menus and buttons of the foot's notice and picked bar.
 - Moved over, as far as AppKit allows: the menu-bar menu (board S2MenuBar). It stays a plain NSMenu with today's items,
   titles, keys and order; `MenuLook` in `app/MenuBar.swift` (`app/MenuBarLookRules.swift`) adds the board's marks in
   AppKit's own image column (red mic on Start meeting notes, Recent takes and Transcribe file, green copy on Clipboard
