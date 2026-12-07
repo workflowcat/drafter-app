@@ -1,4 +1,6 @@
-// The menu-bar item: its menu, Words to learn, and the secure-input lock.
+// The menu-bar item: its menu, Words to learn, and the secure-input lock. Soft 2 (build step 14, board S2MenuBar): the
+// menu stays a plain NSMenu with today's items, keys and order; MenuLook adds the board's marks in AppKit's image
+// column and a light on the state line (MenuBarLookRules), and the menu never grows (`PREVIEW_ONLY=menubar`).
 import AppKit
 import Carbon
 
@@ -28,32 +30,36 @@ final class Menu: NSObject, NSMenuDelegate {
         m.removeAllItems()
         let t = Drafter.shared
         let state = t.settings.paused ? "Paused" : t.lowBattery ? Engine.shared.info + " · battery below 20%: lighter" : Engine.shared.info
-        m.addItem(withTitle: state, action: nil, keyEquivalent: "").isEnabled = false
+        let st = m.addItem(withTitle: state, action: nil, keyEquivalent: ""); st.isEnabled = false
+        MenuLook.state(st, paused: t.settings.paused, ready: Engine.shared.ready, recording: Talk.shared.recording, secure: SecureInput.holder != nil)
         let liveLine = InspectorRules.menuLine(Keys.shared.liveSnapshot())
         if !liveLine.isEmpty { m.addItem(withTitle: liveLine, action: nil, keyEquivalent: "").isEnabled = false }
         // first thing in the menu (17 November 2026, app/MeetingNotes.swift): start meeting notes, with the event on now
         // or in the next 10 min; while a call or long note records, stop it and how long it ran
         m.addItem(.separator())
         let meet = m.addItem(withTitle: MeetingNotes.menuLabel, action: #selector(meetingNotes), keyEquivalent: "")
-        meet.target = self
+        meet.target = self; MenuLook.apply(meet, .meeting)
         meet.toolTip = Talk.shared.recording ? "Same as ⇧ Right Option. The transcript and the note follow."
             : "A call app on the microphone: the call, both sides. Otherwise in person, your microphone only. Also ;meet in any field."
         if !Focus.trusted() { m.addItem(withTitle: "Allow Accessibility…", action: #selector(askTrust), keyEquivalent: "").target = self }
         m.addItem(withTitle: "Welcome and setup…", action: #selector(openWelcome), keyEquivalent: "").target = self
         m.addItem(.separator())
-        m.addItem(withTitle: "Open Drafter (recordings, clipboard, settings)", action: #selector(openCommand), keyEquivalent: "").target = self
+        let open = m.addItem(withTitle: "Open Drafter (recordings, clipboard, settings)", action: #selector(openCommand), keyEquivalent: "")
+        open.target = self; MenuLook.apply(open, .openDrafter)
         m.addItem(withTitle: "Links & Files…", action: #selector(openLinks), keyEquivalent: "").target = self
         m.addItem(withTitle: "What Drafter sees…", action: #selector(openScreen), keyEquivalent: "").target = self
         m.addItem(.separator())
         m.addItem(withTitle: t.settings.paused ? "Resume" : "Pause", action: #selector(togglePause), keyEquivalent: "p").target = self
         m.addItem(withTitle: "Snippets, quick starts, people… (Right ⌘ twice)", action: #selector(openCommands), keyEquivalent: "").target = self
         m.addItem(withTitle: "Add a word…", action: #selector(addWord), keyEquivalent: "w").target = self
-        m.addItem(Learn.menu()); Learn.refresh()   // fresh for the next open
+        m.addItem(Learn.menu()); if !MenuLook.preview { Learn.refresh() }   // fresh for the next open
         m.addItem(History.menu(title: "Recent takes", file: History.takesFile, n: 12))
+        MenuLook.apply(m.items.last!, .recentTakes)
         m.addItem(History.menu(title: "Clipboard history", file: History.clipFile, n: 20))
+        MenuLook.apply(m.items.last!, .clipboard)
         m.addItem(withTitle: "Open notes and call recordings", action: #selector(openNotes), keyEquivalent: "").target = self
         let tf = m.addItem(withTitle: FileTranscribe.busy ? "Transcribing a file… (stop)" : "Transcribe file…", action: #selector(transcribeFile), keyEquivalent: "")
-        tf.target = self; tf.toolTip = "Audio or video (m4a, mp3, wav, mp4, mov): read like a call, with a summary. Or drop it on this icon."
+        tf.target = self; MenuLook.apply(tf, .transcribe); tf.toolTip = "Audio or video (m4a, mp3, wav, mp4, mov): read like a call, with a summary. Or drop it on this icon."
         let v = m.addItem(withTitle: "Voice on Right Option",
                           action: #selector(toggleVoice), keyEquivalent: "")
         v.target = self; v.state = t.settings.voice ? .on : .off
@@ -76,7 +82,8 @@ final class Menu: NSObject, NSMenuDelegate {
         m.addItem(withTitle: "Open dictionary", action: #selector(openDictionary), keyEquivalent: "").target = self
         m.addItem(.separator())
         m.addItem(withTitle: "Tab takes the next grey word or runs the chip", action: nil, keyEquivalent: "").isEnabled = false
-        m.addItem(withTitle: "Quit Drafter", action: #selector(quit), keyEquivalent: "q").target = self
+        let q = m.addItem(withTitle: "Quit Drafter", action: #selector(quit), keyEquivalent: "q")
+        q.target = self; MenuLook.apply(q, .quit)
     }
 
     @objc func stopRecording() { Talk.shared.stopRecording("the menu bar") }
@@ -155,6 +162,60 @@ final class Menu: NSObject, NSMenuDelegate {
     }
 }
 
+
+/// The Soft 2 look of the plain NSMenu (MenuBarLookRules): a mark in AppKit's own image column, a light on the state line.
+/// `on` false gives today's plain menu, so the preview can measure that the look never makes the menu larger.
+enum MenuLook {
+    static var on = true
+    static var preview = false   // the preview builds the menu with made-up state: no engine calls
+    typealias R = MenuBarLookRules
+    static func apply(_ i: NSMenuItem, _ r: R.Row) {
+        guard on, let mk = R.mark(r) else { return }
+        i.image = image(mk)
+    }
+    static func state(_ i: NSMenuItem, paused: Bool, ready: Bool, recording: Bool, secure: Bool) {
+        guard on else { return }
+        let token = R.stateLight(paused: paused, ready: ready, recording: recording, secure: secure)
+        let side = R.markSide, d = R.lightSide
+        i.image = NSImage(size: NSSize(width: side, height: side), flipped: false) { _ in
+            S2Draw.c(token).setFill()
+            NSBezierPath(ovalIn: NSRect(x: (side - d) / 2, y: (side - d) / 2, width: d, height: d)).fill()
+            return true
+        }
+    }
+    /// A circle in the row's colour with a white symbol (drawn when shown, so it follows light and dark), or the plain
+    /// symbol as a template (AppKit tints it with the row's text, white on the highlight).
+    static func image(_ mk: R.Mark) -> NSImage? {
+        let side = R.markSide
+        guard let tint = mk.tint else {
+            // the plain symbol fitted into the mark's square, as a template (AppKit tints it with the row's text)
+            guard let sym = NSImage(systemSymbolName: mk.symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 11, weight: .regular)) else { return nil }
+            let img = NSImage(size: NSSize(width: side, height: side), flipped: false) { r in
+                let s = sym.size, k = min(1, side / max(s.width, s.height))
+                sym.draw(in: NSRect(x: (side - s.width * k) / 2, y: (side - s.height * k) / 2, width: s.width * k, height: s.height * k))
+                return true
+            }
+            img.isTemplate = true
+            return img
+        }
+        let glyph = NSImage(systemSymbolName: mk.symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: R.markGlyph, weight: .bold))
+        return NSImage(size: NSSize(width: side, height: side), flipped: false) { r in
+            S2Draw.c(tint).setFill(); NSBezierPath(ovalIn: r).fill()
+            if let g = glyph {
+                // the symbol fitted into the glyph box, painted white
+                let s = g.size, box = R.markGlyph, k = min(1, box / max(s.width, s.height))
+                let w = s.width * k, h = s.height * k
+                let white = NSImage(size: NSSize(width: w, height: h), flipped: false) { rr in
+                    g.draw(in: rr); NSColor.white.set(); rr.fill(using: .sourceAtop); return true
+                }
+                white.draw(in: NSRect(x: (side - w) / 2, y: (side - h) / 2, width: w, height: h))
+            }
+            return true
+        }
+    }
+}
 
 /// "Words to learn": words the user changed after dictating (engine/edits.py). Learn puts the pair into the shared
 /// dictionary, so the same mishearing is written right next time; Ignore drops it.

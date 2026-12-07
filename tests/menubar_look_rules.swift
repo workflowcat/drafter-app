@@ -15,7 +15,7 @@ enum MenuBarLookTest {
         check(R.mark(.openDrafter)?.tint == nil && R.mark(.quit)?.tint == nil, "Open Drafter and Quit: plain symbols, as the board")
         check(R.mark(.state) == nil, "the state line has its light, not a mark")
         check(R.Row.allCases.count == 7, "only today's rows: no new starters, Settings or Recent rows")
-        check(R.markSide == 16 && R.markGlyph < R.markSide && R.lightSide < R.markSide, "marks fit AppKit's 16 pt image column")
+        check(R.markSide <= 15 && R.markGlyph < R.markSide && R.lightSide < R.markSide, "marks fit AppKit's image column (15 pt or less)")
         check(R.stateLight(paused: false, ready: true, recording: false, secure: false) == .ok, "ready: green")
         check(R.stateLight(paused: true, ready: true, recording: false, secure: false) == .g2, "paused: grey")
         check(R.stateLight(paused: false, ready: false, recording: false, secure: false) == .lightB, "loading: amber")

@@ -167,6 +167,17 @@ screen by screen; until a screen moves over, it keeps the look above.
   larger than main's. Not built (new behaviour, the owner's): a time stamp per note, the "Saving to" folder chip, the
   call studio's speakers, talk time, "speaking now" and per-speaker lines, the 48 pt foot buttons. Render with
   `PREVIEW_ONLY=record-window zsh scripts/look-preview.sh <out>`; it fails if a control is larger than main's.
+  The call offer's Record and Esc take clicks over main's Record and ✕ sizes at most (`NotchPlace.hitArea`);
+  `PREVIEW_ONLY=record` fails if either is larger.
+- Moved over, as far as AppKit allows: the menu-bar menu (board S2MenuBar). It stays a plain NSMenu with today's items,
+  titles, keys and order; `MenuLook` in `app/MenuBar.swift` (`app/MenuBarLookRules.swift`) adds the board's marks in
+  AppKit's own image column (red mic on Start meeting notes, Recent takes and Transcribe file, green copy on Clipboard
+  history, plain symbols on Open Drafter and Quit) and a state light on the first line (green ready, amber starting or
+  secure input, grey paused, red recording). The menu is never wider or taller than before. Not built (a custom paper
+  popover would be new behaviour): the state card with the character and the next call, the four starters with key
+  caps, Recent rows, Settings, the 46 pt rows, moving the switches to Settings, the nib icon (not settled). Render a
+  proof with `PREVIEW_ONLY=menubar zsh scripts/look-preview.sh <out>` (AppKit draws the real menu only on screen); it
+  fails if the look makes the menu larger or changes an item.
 - Copy is the main button, Insert sits beside it in ink. Colour lives only in chips, the selection, the state light and
   the one main button; no gradients, no blue.
 - Reduce Motion: parts sink at once instead of animating, and the character stands still (in working the ink shows full).

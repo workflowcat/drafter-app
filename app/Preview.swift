@@ -35,6 +35,7 @@ enum UIShots {
         if only == "pick" { try PickPanel.shared.preview(folder); return }   // Pick parts (made-up texts)
         if only == "strip" { try Pill.shared.preview(folder); return }
         if only == "record" { try RecordPreview.run(folder, dark: dark); return }   // the recording window and the small notch
+        if only == "menubar" { try MenuBarPreview.run(folder, dark: dark); return }   // Soft 2 step 14: the menu-bar menu, with and without the look
         if only == "record-window" { try RecordPreview.run(folder, dark: dark, windowOnly: true); return }   // the recording window alone
         if only == "strips" { try stripStyles(folder); return }   // every style, both themes, and the two contact sheets
         if only == "notchbench" { notchBench(); return }   // the voice strip's draw cost per level update

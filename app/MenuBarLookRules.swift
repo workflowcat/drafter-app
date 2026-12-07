@@ -23,8 +23,9 @@ enum MenuBarLookRules {
         case .quit: return Mark(symbol: "power", tint: nil)
         }
     }
-    /// The mark's side: AppKit's own image column, so no row grows taller or wider.
-    static let markSide: CGFloat = 16
+    /// The mark's side: inside AppKit's own image column (measured: up to 15 pt keeps the menu's width), so no row
+    /// grows taller or wider. Every mark, symbols included, is drawn into this square.
+    static let markSide: CGFloat = 14
     /// The symbol inside a circle mark (white on the tint).
     static let markGlyph: CGFloat = 9
 
