@@ -101,8 +101,9 @@ enum StreamBench {
 
     /// The Journal page on about 2,000 made-up rows (320 made-up days; every day unfolded, all rows drawn as the user scrolls):
     /// what one keystroke in the search field costs (the field's text set, then the page laid out and drawn), and what
-    /// one scroll step of 400 pt costs through the whole list. Made-up rows only; prints numbers only (Soft 2 Journal
-    /// step one: no per-keystroke cost added, scrolling no slower).
+    /// one scroll step of 400 pt costs through the whole list, and what one keystroke in an open row's editor costs.
+    /// Made-up rows only; prints numbers only (Soft 2 Journal steps one and two: no per-keystroke cost added, scrolling
+    /// no slower).
     static func journal(dark: Bool) {
         let model = WindowModel(); model.preview = true
         let now = TapeBuild.cal.date(from: DateComponents(year: 2026, month: 11, day: 14, hour: 12))!.timeIntervalSince1970
@@ -161,6 +162,33 @@ enum StreamBench {
         }
         print(String(format: "journal bench (%@): keystroke in the search field: median %.2f ms, p90 %.2f ms, %d keys",
                      dark ? "dark" : "light", median(keys), p90(keys), keys.count))
+        // the open row's editor: a made-up text row near the top opened and in its editor (E), then "made-up plan" typed
+        // at its end a letter at a time and deleted, two rounds; each keystroke = the draft set + one layout and draw
+        if let sv = scrolls(host).max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }) {
+            sv.contentView.scroll(to: .zero); sv.reflectScrolledClipView(sv.contentView)
+        }
+        frame()
+        if let it = model.rows.prefix(40).first(where: { $0.doc == nil && !model.hasAudio($0) && !StreamRow.hasPicture($0) && !$0.current.isEmpty }) {
+            model.choose(it.id); model.edit()
+            for _ in 0..<5 { frame(); RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+            let base = model.draft
+            var edits: [Double] = []
+            for _ in 0..<2 {
+                var cur = base
+                for ch in " " + word {
+                    cur.append(ch)
+                    let t = CACurrentMediaTime(); model.draft = cur; frame(); edits.append((CACurrentMediaTime() - t) * 1000)
+                }
+                while cur.count > base.count {
+                    cur.removeLast()
+                    let t = CACurrentMediaTime(); model.draft = cur; frame(); edits.append((CACurrentMediaTime() - t) * 1000)
+                }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+            }
+            print(String(format: "journal bench (%@): keystroke in the open row's editor: median %.2f ms, p90 %.2f ms, %d keys",
+                         dark ? "dark" : "light", median(edits), p90(edits), edits.count))
+            model.cancelEdit()
+        } else { print("journal bench: no text row to edit") }
         w.orderOut(nil)
     }
 
