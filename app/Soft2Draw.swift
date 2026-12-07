@@ -93,13 +93,14 @@ enum S2Draw {
 
     // MARK: key caps and buttons
 
-    enum Cap { case plain, onMain, onInk, notch }
+    enum Cap { case plain, onMain, onInk, notch, notchSmall }   // notchSmall: the smaller notch's keys (7 December 2026)
     private static func capLook(_ s: Cap) -> (face: S2Token, fg: S2Token, ledge: S2Ledge, type: S2Type, min: CGSize) {
         switch s {
         case .plain: return (.kcBg, .kcFg, .keyCap, .keyCap, S2Space.keyCapMin)
         case .onMain: return (.mainKc, .kcOnFg, .keyCapOnMain, .keyCapInButton, S2Space.keyCapInButtonMin)
         case .onInk: return (.inkKc, .inkKcFg, .keyCapOnInk, .keyCapInButton, S2Space.keyCapInButtonMin)
         case .notch: return (.nkcBg, .onNotch, .keyCapNotch, .keyCapNotch, S2Space.keyCapNotchMin)
+        case .notchSmall: return (.nkcBg, .onNotch, .keyCapNotchSmall, .keyCapNotchSmall, S2Space.keyCapNotchSmallMin)
         }
     }
     static func capWidth(_ key: String, _ s: Cap = .plain) -> CGFloat {

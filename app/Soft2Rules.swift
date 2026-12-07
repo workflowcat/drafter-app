@@ -229,6 +229,7 @@ struct S2Ledge: Equatable {
     }
     static let keyCap = S2Ledge(rest: 2, pressed: 0, color: .kcLedge)
     static let keyCapNotch = S2Ledge(rest: 3, pressed: 0, color: .nkcLedge)
+    static let keyCapNotchSmall = S2Ledge(rest: 2, pressed: 0, color: .nkcLedge)
     static let keyCapOnMain = S2Ledge(rest: 2, pressed: 0, color: .mainKcLedge)
     static let keyCapOnInk = S2Ledge(rest: 2, pressed: 0, color: .inkKcLedge)
     /// Plain buttons and the round button: 3px; pressed sinks onto a 1px ledge like the main button.
@@ -292,6 +293,7 @@ enum S2Space {
     static let bigFooterMinW: CGFloat = 150
     static let smallPillH: CGFloat = 30, smallPillPad = S2Insets(top: 3, trailing: 12, bottom: 3, leading: 12)
     static let keyCapMin = CGSize(width: 24, height: 24), keyCapPad = S2Insets(top: 2, trailing: 7, bottom: 2, leading: 7)
+    static let keyCapNotchSmallMin = CGSize(width: 22, height: 18)
     static let keyCapNotchMin = CGSize(width: 34, height: 30), keyCapNotchPad = S2Insets(top: 4, trailing: 10, bottom: 4, leading: 10)
     static let keyCapInButtonMin = CGSize(width: 28, height: 26)
     static let chip: CGFloat = 30, chipSmall: CGFloat = 24, chipWelcome: CGFloat = 44, chipNamesBig: CGFloat = 48
@@ -329,6 +331,7 @@ struct S2Type: Equatable {
     static let label = S2Type(size: 12, line: 16, weight: 800, upper: true, tracking: 0.72)
     static let keyCap = S2Type(size: 12, line: 16, weight: 700)
     static let keyCapNotch = S2Type(size: 15, line: 20, weight: 700)
+    static let keyCapNotchSmall = S2Type(size: 11, line: 14, weight: 700)
     static let keyCapInButton = S2Type(size: 14, line: 16, weight: 700)
     static let button = S2Type(size: 14, line: 20, weight: 600)
     static let buttonMain = S2Type(size: 15, line: 20, weight: 700)

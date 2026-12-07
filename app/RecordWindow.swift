@@ -1036,8 +1036,8 @@ final class NotchView: NSView {
         guard let cg = NSGraphicsContext.current?.cgContext else { return }
         let path: CGPath
         if notch > 0 {   // flat top, straight sides, the soft edge under the band
-            let band = min(bar, b.height), edge = S2Swell.smallCorner
-            let depth = progress == nil ? S2Swell.depth(S2Swell.steps[swellStep], corner: edge, loud: S2Swell.smallLoud) : edge
+            let band = min(bar, b.height), edge = NotchPlace.edgeCorner
+            let depth = progress == nil ? S2Swell.depth(S2Swell.steps[swellStep], corner: edge, loud: NotchPlace.edgeLoud) : edge
             // 1 pt in from the sides, so the dark edge's outer half is not cut by the panel
             let p = CGMutablePath(); p.addRect(CGRect(x: 1, y: 0, width: b.width - 2, height: band))
             p.addPath(S2Swell.path(width: b.width - 2, depth: depth, corner: edge, top: band), transform: CGAffineTransform(translationX: 1, y: 0))
@@ -1060,15 +1060,15 @@ final class NotchView: NSView {
         } else if paused {
             on2.setFill()
             NSRect(x: cx - 4, y: cy - 4.5, width: 3, height: 9).fill(); NSRect(x: cx + 1, y: cy - 4.5, width: 3, height: 9).fill()
-        } else {   // the record dot; a side not heard: the dot in the character's amber
-            let small = notch > 0 ? CGFloat(1) : 0.78
+        } else {   // the record dot (14, its dot 8, as before Soft 2); a side not heard: the dot in the character's amber
+            let small = notch > 0 ? CGFloat(0.78) : 0.78
             let d = NSRect(x: cx - 9 * small, y: cy - 9 * small, width: 18 * small, height: 18 * small)
             if !warn { S2Draw.c(.recHalo).setFill(); NSBezierPath(ovalIn: d).fill() }
             S2Draw.c(warn ? .lightB : .rec).setFill(); NSBezierPath(ovalIn: d.insetBy(dx: 4 * small, dy: 4 * small)).fill()
         }
-        let type = notch > 0 ? S2Type.wing : S2Type(size: 12, line: 16, weight: 700)
+        let type = S2Type(size: 12, line: 16, weight: 700, tabular: true)
         let tw = S2Draw.width(time, type)
-        let x = notch > 0 ? b.maxX - 16 - tw : b.maxX - 10 - tw
+        let x = notch > 0 ? b.maxX - 1 - min(wing - 6, (wing + tw) / 2) : b.maxX - 10 - tw
         S2Draw.line(time, type, paused ? on2 : on, x: x, mid: cy)
     }
 }
@@ -1085,7 +1085,9 @@ final class NotchOfferView: NSView {
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .group }
     var key: String { previewKey ?? KeyRules.callOfferKey(voice: Drafter.shared.settings.voice) }   // keys round three: Tab never records
-    private var rowMid: CGFloat { bar + 8 + (NotchPlace.offerRow - 12) / 2 }
+    /// The row's middle: under the top row beside the housing; without a housing the one row's middle.
+    private var rowMid: CGFloat { notch > 0 ? bar + NotchPlace.offerRow / 2 : bounds.height / 2 }
+    private var flat: Bool { notch == 0 }
     /// Where the Record button and the Esc cap take clicks, in this view (y down): over what is drawn, never larger
     /// than main's Record and ✕ (NotchPlace.hitArea); RecordNotch adds main's 4 pt around both.
     func controlRects() -> (record: NSRect, close: NSRect) {
@@ -1098,43 +1100,50 @@ final class NotchOfferView: NSView {
         if !key.isEmpty { rec.append(NSAttributedString(string: "  " + key, attributes: [.font: NSFont.systemFont(ofSize: 11)])) }
         return (CGSize(width: ceil(rec.size().width) + NotchPlace.mainRecordPad, height: NotchPlace.mainRecordHeight), NotchPlace.mainClose)
     }
-    /// The Record button and the Esc cap as drawn, in this view (y down).
+    static let word = S2Type(size: 13, line: 16, weight: 700), question = S2Type(size: 14, line: 18, weight: 700)
+    static let detailType = S2Type(size: 12, line: 16, weight: 500)
+    /// The Record button (26 high, as before Soft 2) and the small Esc cap as drawn, in this view (y down). With a
+    /// housing the Esc cap sits in the top row; without one at the row's right end, Record left of it.
     func drawnRects() -> (record: NSRect, close: NSRect) {
-        let b = bounds, escW = S2Draw.capWidth("Esc", .notch), h: CGFloat = 40
-        let close = NSRect(x: b.maxX - 17 - escW, y: bar / 2 - 15, width: escW, height: 30)
-        let capW = key.isEmpty ? 0 : S2Draw.capWidth(key, .onMain) + 10
-        let bw = S2Space.mainPad.leading + S2Draw.width("Record", .buttonMain) + capW + S2Space.mainPad.trailing + (key.isEmpty ? 8 : 0)
-        return (NSRect(x: b.maxX - 17 - bw, y: (rowMid - h / 2 - 2).rounded(), width: bw, height: h), close)
+        let b = bounds, escW = S2Draw.capWidth("Esc", .notchSmall), h: CGFloat = 26, ch: CGFloat = 18
+        let capW = key.isEmpty ? 0 : S2Draw.capWidth(key, .notchSmall) + 8
+        let bw = 12 + S2Draw.width("Record", Self.word) + capW + 10
+        let escMid = flat ? rowMid : bar / 2
+        let close = NSRect(x: b.maxX - 14 - escW, y: (escMid - ch / 2 - 1).rounded(), width: escW, height: ch)
+        let right = flat ? close.minX - 10 : b.maxX - 14
+        return (NSRect(x: right - bw, y: (rowMid - h / 2 - 1.5).rounded(), width: bw, height: h), close)
     }
 
     override func draw(_ r: NSRect) {
-        let b = bounds, top = bar, edge: CGFloat = 26
+        let b = bounds, top = bar, edge = NotchPlace.offerEdge
         guard let cg = NSGraphicsContext.current?.cgContext else { return }
-        let body = b.height - NotchPlace.offerEdge
-        // 1 pt in from the sides (and the top of a floating one), so the dark edge's outer half is not cut by the panel
+        // 1 pt in from the sides (and all round a floating one), so the dark edge's outer half is not cut by the panel
         let p = CGMutablePath(), w = b.width - 2
-        if notch > 0 { p.addRect(CGRect(x: 1, y: 0, width: w, height: body)) }
-        else { p.addPath(CGPath(roundedRect: CGRect(x: 1, y: 1, width: w, height: body + edge - 1), cornerWidth: edge, cornerHeight: edge, transform: nil)) }
-        p.addPath(S2Swell.path(width: w, depth: edge, corner: edge, top: body), transform: CGAffineTransform(translationX: 1, y: 0))   // calm: flat
+        if flat {
+            p.addPath(CGPath(roundedRect: b.insetBy(dx: 1, dy: 1), cornerWidth: 14, cornerHeight: 14, transform: nil))
+        } else {
+            let body = b.height - edge
+            p.addRect(CGRect(x: 1, y: 0, width: w, height: body))
+            p.addPath(S2Swell.path(width: w, depth: edge, corner: edge, top: body), transform: CGAffineTransform(translationX: 1, y: 0))   // calm: flat
+        }
         S2Notch.fill(cg, p)
         let on = S2Draw.c(.onNotch), on2 = S2Draw.c(.onNotch2)
-        // the top row: the call chip and "Call"; the Esc cap right
-        let mid = top / 2
-        let chip = NSRect(x: 19, y: mid - 12, width: 24, height: 24)
-        S2Draw.c(.notchClip).setFill(); NSBezierPath(ovalIn: chip).fill()
-        TapeDraw.glyph("phone", chip.insetBy(dx: 5.5, dy: 5.5), color: S2Draw.c(.notchClipGlyph))
-        S2Draw.line("Call", .wingSmall, on, x: chip.maxX + 8, mid: mid)
         let (recordRect, closeRect) = drawnRects()
-        S2Draw.keyCap("Esc", x: closeRect.minX, mid: mid, .notch)
-        // the row: the main button right (its ledge on the notch is the darker #5e1a0d), the question and who left
-        let key = self.key, word = "Record", h = recordRect.height
-        let capW = key.isEmpty ? 0 : S2Draw.capWidth(key, .onMain) + 10
-        S2Draw.ledged(recordRect, radius: h / 2, face: S2Draw.c(.main), ledge: 4, ledgeColor: S2Draw.c(.notchMainLedge))
-        S2Draw.line(word, .buttonMain, S2Draw.c(.onMain), x: recordRect.minX + S2Space.mainPad.leading, mid: recordRect.midY)
-        if !key.isEmpty { S2Draw.keyCap(key, x: recordRect.maxX - S2Space.mainPad.trailing - capW + 10, mid: recordRect.midY, .onMain) }
-        let tx: CGFloat = 24, tw = recordRect.minX - 16 - tx
-        S2Draw.line(question, .offer, on, x: tx, mid: rowMid - 10, width: tw)
-        S2Draw.line(detail, .small, on2, x: tx, mid: rowMid + 13, width: tw)
+        // the call chip; with a housing in the top row beside "Call", without one at the row's start
+        let mid = flat ? rowMid : top / 2
+        let chip = NSRect(x: 14, y: mid - 10, width: 20, height: 20)
+        S2Draw.c(.notchClip).setFill(); NSBezierPath(ovalIn: chip).fill()
+        TapeDraw.glyph("phone", chip.insetBy(dx: 4.5, dy: 4.5), color: S2Draw.c(.notchClipGlyph))
+        if !flat { S2Draw.line("Call", Self.word, on, x: chip.maxX + 7, mid: mid) }
+        S2Draw.keyCap("Esc", x: closeRect.minX, mid: closeRect.midY + 1, .notchSmall)
+        // Record (its ledge on the notch is the darker #5e1a0d) right; the question and who left of it
+        let key = self.key, h = recordRect.height
+        S2Draw.ledged(recordRect, radius: h / 2, face: S2Draw.c(.main), ledge: 3, ledgeColor: S2Draw.c(.notchMainLedge))
+        S2Draw.line("Record", Self.word, S2Draw.c(.onMain), x: recordRect.minX + 12, mid: recordRect.midY)
+        if !key.isEmpty { S2Draw.keyCap(key, x: recordRect.maxX - 10 - S2Draw.capWidth(key, .notchSmall), mid: recordRect.midY + 1, .notchSmall) }
+        let tx: CGFloat = flat ? chip.maxX + 10 : 18, tw = recordRect.minX - 12 - tx
+        S2Draw.line(question, Self.question, on, x: tx, mid: rowMid - 8, width: tw)
+        S2Draw.line(detail, Self.detailType, on2, x: tx, mid: rowMid + 9, width: tw)
     }
 }
 

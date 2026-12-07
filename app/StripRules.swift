@@ -3,16 +3,18 @@
 // one-row strip, restored as it was, and places itself.
 //
 // The user: "two places where typing happens at the same time", "when creating an input and sending it to the agent,
-// it should be easily visible", "fix the notch". The composer, in the Soft 2 look (VSoft2Notch, 7 December 2026):
-//   - a voice note is the big black notch (680 wide): flat top against the menu bar, straight sides. Its top row
-//     beside the camera housing: left the character and the state word (Listening, Finishing, Draft ready, In the
-//     field), right the time. Nothing readable behind the housing.
-//   - under it the words, 26/36, 1 line growing to 4, then the older lines scroll up; then the foot: where the words
-//     go ("into Notes") left, the keys as notch key caps right ("↩ insert", "⌥ stop").
-//   - the bottom edge is the user's level: one smooth swell under the body (S2Swell in Soft2Rules.swift); the room
-//     for the loudest swell is part of the strip's size so it never changes size while the user speaks.
-//   - a recording, an offer or a message keep the small top row and a calm flat edge.
-//   - no housing (an external display): a capsule at the top centre under the menu bar with the same content.
+// it should be easily visible", "fix the notch". The composer, in the Soft 2 look (VSoft2Notch, 7 December 2026), made
+// smaller the same day (the owner: "it's covering half the screen"; the words while speaking are a glance, he is "just
+// checking that it exists"):
+//   - while the user speaks: the housing's black with a narrow wing each side, the character (its eye looking around)
+//     left and the time right; under it one small line, the newest words cut at the start; then the bottom edge, which
+//     is the user's level: one smooth swell (S2Swell in Soft2Rules.swift), 4 pt at rest, 12 at the loudest, its room
+//     part of the size so it never changes size while the user speaks. No state word, no "into", no keys.
+//   - once the user stops (finishing, a draft, a receipt) and for a recording, an offer or a message: main's
+//     (pre-Soft 2) footprint, the character and state left of the housing, the keys right, the words in lines of 20
+//     under it, a calm edge of 8 taken out of main's bottom room.
+//   - no housing (an external display): a capsule at the top centre under the menu bar with the same content; while
+//     speaking a single row (the character, the line, the time).
 // Every rect counts from the strip's top-left corner, y down.
 import Foundation
 import CoreGraphics   // CGRect geometry only; no AppKit
@@ -61,69 +63,68 @@ struct StripLayout {
 
 enum StripRules {
     static let gap: CGFloat = 10          // nothing readable comes closer to the housing's edge
-    static let line: CGFloat = 36         // one line of words (Soft 2 live words, 26/36)
     static let maxLines = 4               // then the older lines scroll up
     static let row2: CGFloat = 26         // a row of buttons
-    // Soft 2 (VSoft2Notch): the big notch for a voice note, the small top row for the rest
-    static let noteWidth: CGFloat = 680, noteBand: CGFloat = 58, noteBandTop: CGFloat = 12, character: CGFloat = 48
-    static let wordsPad: CGFloat = 36, footRow: CGFloat = 33   // a notch key cap: 30 and its 3 pt ledge
-    static let wing: CGFloat = 172        // each side of the housing, a recording or a message
+    static let wing: CGFloat = 172        // each side of the housing, as before Soft 2 (a note's result, a recording, a message)
     static let floatWidth: CGFloat = 560
     static let offerWidth: CGFloat = 480
+    // Made smaller (the owner, 7 December 2026: "it's covering half the screen"). While the user speaks the notch is a
+    // glance, not a reader: the housing with a narrow wing each side (the character left, the time right), one small
+    // line of the newest words under it, then the swell. Every other state keeps main's (pre-Soft 2) footprint.
+    static let speakWing: CGFloat = 50, speakLine: CGFloat = 16, speakCharacter: CGFloat = 22
+    static let speakFloat: CGFloat = 300, speakFloatRow: CGFloat = 30
+    /// The swell while speaking: a few points at rest, 12 at the loudest (its room is part of the size, so it never
+    /// changes size while the user speaks).
+    static let speakCorner: CGFloat = 4, speakFloatCorner: CGFloat = 6, speakLoud: CGFloat = 12
+    /// The rest: lines of 20 as before Soft 2, a 20 pt character, a calm edge of 8 taken out of main's bottom room.
+    static let line: CGFloat = 20, character: CGFloat = 20, calm: CGFloat = 8
 
-    /// How far the strip reaches under the menu bar (its black, the edge's corner included).
-    static func below(_ l: StripLayout) -> CGFloat { (l.body + l.edge) - (l.hangs ? l.notch.height : 0) }
+    /// How far the strip reaches under the menu bar (its black, the edge included; the loudest swell while speaking).
+    static func below(_ l: StripLayout) -> CGFloat { drawn(l).height - (l.hangs ? l.notch.height : 0) }
+    /// The black's size at its largest (the loudest swell while speaking), without the small top fillets.
+    static func drawn(_ l: StripLayout) -> CGSize { CGSize(width: l.size.width, height: l.body + (l.level != nil ? speakLoud : l.edge)) }
+    /// The width one line of a note's words has once the user stops speaking (lines are counted for it).
+    static func wordsWidth(notch n: CGFloat, screen: CGFloat = 1512) -> CGFloat {
+        min(n > 0 ? 2 * wing + n : floatWidth, screen - 40) - 36
+    }
 
     /// `notch` 0: a screen without one. `bar`: the menu bar's height. `buttons`: the width of the buttons' row (0 = none).
     static func layout(_ m: StripMode, notch n: CGFloat, bar: CGFloat, screen: CGFloat = 1512, buttons bw: CGFloat = 0) -> StripLayout {
         let hangs = n > 0
-        let note: Bool = { if case .take = m { return true }; return false }()
-        let hb: CGFloat = note ? max(noteBand, bar) : hangs ? max(32, bar) : 32
-        let mid = note ? (hangs ? noteBandTop + (hb - noteBandTop) / 2 : hb / 2) : hb / 2
+        if case .take(_, true, _) = m { return speaking(notch: n, bar: bar, screen: screen) }
+        let hb: CGFloat = hangs ? max(28, bar) : 32
+        let mid = hb / 2
         let want: CGFloat = {
-            switch m {
-            case .take: return hangs ? max(noteWidth, n + 2 * 200) : noteWidth
-            case .offer: return max(offerWidth, 24 + 240 + 16 + bw + 16, hangs ? n + 2 * 140 : 0)
-            default: return hangs ? 2 * wing + n : floatWidth
-            }
+            if case .offer = m { return max(offerWidth, 24 + 240 + 16 + bw + 16, hangs ? n + 2 * 140 : 0) }
+            return hangs ? 2 * wing + n : floatWidth
         }()
         let w = min(want, screen - 40)
         let side = hangs ? (w - n) / 2 : 0
-        // the band: left part (mark, state) and right part (time, level bars, a button)
+        // the band: left part (mark, state) and right part (level bars, keys, a button)
         let leftEnd = hangs ? side - gap : w / 2 - 10
         let rightStart = hangs ? side + n + gap + 2 : w - 16 - 200
         var l = StripLayout(size: CGSize(width: w, height: hb), hangs: hangs, top: hangs ? 0 : bar + 6, centre: w / 2,
                             notch: hangs ? CGRect(x: side, y: 0, width: n, height: hb) : .zero, band: hb,
-                            mark: CGRect(x: 18, y: mid - 8, width: 16, height: 16))
-        let edge: CGFloat = hangs || note ? 26 : 0
+                            mark: CGRect(x: 16, y: mid - 8, width: 16, height: 16))
+        /// The black ends `calm` above main's bottom, its calm edge filling the rest: main's footprint exactly.
+        func end(_ bottom: CGFloat, edge e: CGFloat = calm) { l.edge = e; l.body = bottom - e; l.size.height = bottom }
         switch m {
-        case .take(let lines, let level, let keys):
-            // the big notch: the character and the state word, the time; the words; the foot ("into …", the keys)
-            l.mark = CGRect(x: 18, y: mid - character / 2, width: character, height: character)
-            l.state = CGRect(x: 74, y: mid - 12, width: leftEnd - 74, height: 24)
-            let cx = hangs ? rightStart : w - 16 - 90
-            l.count = CGRect(x: cx, y: mid - 12, width: w - 16 - cx, height: 24)
+        case .take(let lines, _, let keys):
+            // a note once the user stopped: the character and the state left of the housing, the keys right of it (as
+            // before Soft 2), the words under it in lines of 20, a draft's buttons under them
+            l.mark = CGRect(x: 14, y: mid - character / 2, width: character, height: character)
+            l.state = CGRect(x: 42, y: mid - 10, width: leftEnd - 42, height: 20)
             let k = CGFloat(min(max(0, lines), maxLines))
-            var y = hb
-            if k > 0 {
-                l.text = CGRect(x: wordsPad, y: hb + 8, width: w - 2 * wordsPad, height: k * line)
-                y = hb + 8 + k * line + 4
-            }
-            let fy = y + 10
-            if keys {   // the draft's keys as buttons, at the right end of the foot
-                l.buttons = CGRect(x: w - 22 - bw, y: fy + (footRow - 3 - 26) / 2, width: bw, height: 26)
-                l.foot = CGRect(x: wordsPad, y: fy, width: w - 22 - bw - 12 - wordsPad, height: footRow - 3)
+            if k > 0 { l.text = CGRect(x: 18, y: hb + 4, width: w - 36, height: k * line) }
+            if keys {
+                let y = k > 0 ? hb + 4 + k * line + 4 : hb + 2
+                l.buttons = CGRect(x: w - 12 - bw, y: y, width: bw, height: row2)
+                l.foot = CGRect(x: 18, y: y, width: max(1, w - 12 - bw - 12 - 18), height: row2)
+                end(y + row2 + 10)
             } else {
-                let half = ((w - wordsPad - 22) * 0.42).rounded()
-                l.foot = CGRect(x: wordsPad, y: fy, width: half, height: footRow - 3)
-                l.hints = CGRect(x: wordsPad + half + 12, y: fy, width: w - 22 - (wordsPad + half + 12), height: footRow - 3)
+                l.hints = CGRect(x: rightStart, y: mid - 10, width: w - 14 - rightStart, height: 20)
+                if k > 0 { end(hb + 4 + k * line + 12) } else { end(hb, edge: min(calm, max(2, hb - (mid + 10)))) }
             }
-            l.body = fy + footRow + 6
-            l.edge = edge
-            // the bottom edge is the level: room for the loudest swell under the body, kept in every phase of a note so
-            // the strip does not change size when the words stop
-            if level { l.level = CGRect(x: 0, y: l.body, width: w, height: 72) }
-            l.size.height = l.body + 72
         case .long(let call):
             l.mark = CGRect(x: 18, y: mid - 9, width: 18, height: 18)
             l.state = CGRect(x: 44, y: mid - 10, width: leftEnd - 44, height: 20)
@@ -133,50 +134,74 @@ enum StripRules {
                 if call { l.labels.append(CGRect(x: x, y: mid - 8, width: i == 0 ? 22 : lab, height: 16)); x += i == 0 ? 24 : lab + 2 }
                 l.levels.append(CGRect(x: x, y: mid - 2, width: 44, height: 4)); x += 44 + 14
             }
-            l.text = CGRect(x: 24, y: hb + 6, width: w - 48, height: 26)
-            let y2 = hb + 6 + 26 + 6
+            l.text = CGRect(x: 24, y: hb + 4, width: w - 48, height: 20)
+            let y2 = hb + 4 + 20 + 4
             l.buttons = CGRect(x: 20, y: y2, width: bw, height: row2)
             let t2 = 20 + bw + (bw > 0 ? 12 : 0)
             l.text2 = CGRect(x: t2, y: y2, width: w - 24 - t2, height: row2)
-            l.body = y2 + row2 + 8
-            l.edge = edge
-            l.size.height = l.body + edge
+            end(y2 + row2 + 12)
         case .offer(let rows):
             // calm and flat: the kind beside its chip; the question and its line left, the buttons right
-            l.mark = CGRect(x: 18, y: mid - 12, width: 24, height: 24)
-            l.state = CGRect(x: 50, y: mid - 10, width: leftEnd - 50, height: 20)
-            let block: CGFloat = rows >= 2 ? 26 + 2 + 18 : 26
+            l.mark = CGRect(x: 16, y: mid - 10, width: 20, height: 20)
+            l.state = CGRect(x: 44, y: mid - 10, width: leftEnd - 44, height: 20)
+            let block: CGFloat = rows >= 2 ? 20 + 2 + 16 : 20
             let tw = w - 24 - 16 - bw - 16
-            l.text = CGRect(x: 24, y: hb + 8, width: tw, height: 26)
-            if rows >= 2 { l.text2 = CGRect(x: 24, y: hb + 8 + 28, width: tw, height: 18) }
-            l.buttons = CGRect(x: w - 16 - bw, y: hb + 8 + (block - 26) / 2, width: bw, height: 26)
-            l.body = hb + 8 + max(block, 26) + 14
-            l.countdown = CGRect(x: 24, y: l.body - 5, width: w - 48, height: 2)
-            l.edge = edge
-            l.size.height = l.body + edge
+            l.text = CGRect(x: 24, y: hb + 6, width: tw, height: 20)
+            if rows >= 2 { l.text2 = CGRect(x: 24, y: hb + 6 + 22, width: tw, height: 16) }
+            l.buttons = CGRect(x: w - 16 - bw, y: hb + 6 + (max(block, row2) - row2) / 2, width: bw, height: row2)
+            end(hb + 6 + max(block, row2) + 14)
+            l.countdown = CGRect(x: 24, y: l.body - 4, width: w - 48, height: 2)
         case .message(let lines, let button, let inBand):
             let k = CGFloat(max(1, lines))
-            let end = button ? w - 16 - bw - 12 : w - 24
+            let end_ = button ? w - 16 - bw - 12 : w - 24
             if !hangs {
                 // a capsule: the message is its first row, beside the mark (no empty band)
-                l.text = CGRect(x: 44, y: 6, width: end - 44, height: k * 20)
+                l.text = CGRect(x: 44, y: 6, width: end_ - 44, height: k * 20)
                 l.size.height = max(32, k * 20 + 12)
                 l.mark = CGRect(x: 18, y: (lines > 1 ? 8 : (l.size.height - 16) / 2), width: 16, height: 16)
                 if button { l.buttons = CGRect(x: w - 16 - bw, y: (l.size.height - 26) / 2, width: bw, height: 26) }
-                l.body = l.size.height
+                l.body = l.size.height; l.edge = 0
             } else if inBand {
                 // one short line beside the mark, left of the housing; its button right of the housing
-                l.text = CGRect(x: 44, y: mid - 10, width: leftEnd - 44, height: 20)
+                l.text = CGRect(x: 44, y: mid - 9, width: leftEnd - 44, height: 18)
                 if button { l.buttons = CGRect(x: max(rightStart, w - 16 - bw), y: (hb - 26) / 2, width: bw, height: 26) }
-                l.body = hb
+                end(hb, edge: min(calm, max(2, hb - (mid + 9))))
             } else {
-                l.text = CGRect(x: 24, y: hb + 6, width: end - 24, height: k * 20)
-                l.body = hb + 6 + k * 20 + 8
+                l.text = CGRect(x: 24, y: hb + 6, width: end_ - 24, height: k * 20)
                 if button { l.buttons = CGRect(x: w - 16 - bw, y: hb + 6 + 10 - 13, width: bw, height: 26) }
+                end(hb + 6 + k * 20 + 12)
             }
-            l.edge = edge
-            l.size.height = l.body + edge
         }
+        return l
+    }
+
+    /// While the user speaks: with a housing, the housing and a narrow wing each side (the character left, the time
+    /// right), one small line of the newest words under it, then the swell; without one, a single row (the character,
+    /// the line, the time) with the swell under it. No state word, no "into", no keys: the character says it listens.
+    static func speaking(notch n: CGFloat, bar: CGFloat, screen: CGFloat) -> StripLayout {
+        let hangs = n > 0
+        if hangs {
+            let w = min(n + 2 * speakWing, screen - 40), side = (w - n) / 2, hb = bar, mid = hb / 2
+            var l = StripLayout(size: .zero, hangs: true, top: 0, centre: w / 2, notch: CGRect(x: side, y: 0, width: n, height: hb), band: hb,
+                                mark: CGRect(x: ((side - speakCharacter) / 2).rounded(), y: mid - speakCharacter / 2, width: speakCharacter, height: speakCharacter))
+            let cx = side + n + gap
+            l.count = CGRect(x: cx, y: mid - 8, width: max(1, w - 6 - cx), height: 16)
+            l.text = CGRect(x: 12, y: hb + 2, width: w - 24, height: speakLine)
+            l.body = hb + 2 + speakLine + 4
+            l.edge = speakCorner
+            l.level = CGRect(x: 0, y: l.body, width: w, height: speakLoud)
+            l.size = CGSize(width: w, height: l.body + speakLoud)
+            return l
+        }
+        let w = min(speakFloat, screen - 40), hb = speakFloatRow, mid = hb / 2
+        var l = StripLayout(size: .zero, hangs: false, top: bar + 6, centre: w / 2, notch: .zero, band: hb,
+                            mark: CGRect(x: 8, y: mid - speakCharacter / 2, width: speakCharacter, height: speakCharacter))
+        l.count = CGRect(x: w - 44, y: mid - 8, width: 36, height: 16)
+        l.text = CGRect(x: 38, y: mid - speakLine / 2, width: w - 44 - 6 - 38, height: speakLine)
+        l.body = hb
+        l.edge = speakFloatCorner
+        l.level = CGRect(x: 0, y: l.body, width: w, height: speakLoud)
+        l.size = CGSize(width: w, height: l.body + speakLoud)
         return l
     }
 
@@ -191,7 +216,7 @@ enum StripRules {
         guard let lv = l.level else { return [] }
         var m = l.mark.insetBy(dx: -markRoom, dy: -markRoom)
         m.origin.y = max(0, m.minY); m.size.height = l.mark.maxY + markRoom - m.minY
-        let below = l.readable.filter { $0.minY >= l.mark.minY }.map(\.minY).min() ?? lv.minY
+        let below = l.readable.filter { $0.minY >= l.mark.minY && $0.maxX > m.minX && $0.minX < m.maxX }.map(\.minY).min() ?? lv.minY
         if m.maxY > below { m.size.height = max(0, below - m.minY) }
         return [lv.insetBy(dx: -2, dy: -2).intersection(CGRect(x: -2, y: l.body - 2, width: l.size.width + 4, height: l.size.height - l.body + 4)), m]
     }
@@ -218,6 +243,25 @@ enum StripRules {
             out[0] = first
         }
         return out
+    }
+
+    /// While the user speaks: the newest words that fit one line of `room`, cut at the start ("… " leads when older
+    /// words were left out). Fewer words, never a bigger notch. A single word wider than the room keeps its newest letters.
+    static func tail(_ text: String, room: CGFloat, measure: (String) -> CGFloat) -> String {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
+        if t.isEmpty || measure(t) <= room { return t }
+        var words = t.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+        var out = ""
+        while let w = words.popLast() {
+            let next = out.isEmpty ? w : w + " " + out
+            if measure("… " + next) > room { break }
+            out = next
+        }
+        if out.isEmpty {   // one long word: its newest letters
+            out = String(t.split(separator: " ").last ?? Substring(t))
+            while out.count > 1, measure("… " + out) > room { out.removeFirst() }
+        }
+        return "… " + out
     }
 
     /// Where the newest `k` words start (a character offset): partial words may be one step quieter than these.
@@ -265,9 +309,10 @@ enum StripRules {
         for r in [l.text, l.text2, l.state, l.hints] { apart(r, l.buttons, "a button over text") }
         apart(l.state, l.hints, "state over the keys"); apart(l.foot, l.hints, "where it goes over the keys"); apart(l.state, l.count, "state over the time")
         apart(l.mark, l.text, "mark over the words"); apart(l.mark, l.state, "mark over the state")
-        if case .take(let k, _, _) = m, k <= maxLines, let t = l.text, t.height < CGFloat(k) * line - 0.5 { bad.append("no room for \(k) lines") }
-        if case .take(_, _, let keys) = m {
-            if !keys && l.hints == nil { bad.append("a note without its keys") }
+        if case .take(let k, false, _) = m, k <= maxLines, let t = l.text, t.height < CGFloat(k) * line - 0.5 { bad.append("no room for \(k) lines") }
+        if case .take(_, true, _) = m, let t = l.text, t.height < speakLine - 0.5 { bad.append("no room for the line") }
+        if case .take(_, let level, let keys) = m {
+            if !keys && !level && l.hints == nil { bad.append("a note without its keys") }
             for r in [l.foot, l.hints, l.buttons].compactMap({ $0 }) where r.maxY > l.body { bad.append("the foot below the body") }
             if let t = l.text, let f = l.foot, f.minY < t.maxY { bad.append("the foot over the words") }
         }

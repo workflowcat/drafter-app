@@ -528,15 +528,20 @@ final class ComposerView: NSView {
 
     // MARK: type
 
-    static let words = S2Type.live
+    static let words = S2Type.base   // a note's words once the user stops, in lines of 20 (as before Soft 2)
     private var on: NSColor { S2Draw.c(.onNotch) }
     private var on2: NSColor { S2Draw.c(.onNotch2) }
 
-    /// The room one line of words has (the words' rect less room for the caret).
-    private var room: CGFloat { (layout.size.width - 2 * StripRules.wordsPad) - 8 }
+    /// The room one line of words has once the user stops (lines are counted for it while the user speaks, so the
+    /// note's size is ready when the words stop).
+    private var room: CGFloat { StripRules.wordsWidth(notch: layout.notch.width) - 8 }
     private func shownLines(_ t: String) -> [String] {
         StripRules.lines(t, room: room) { S2Draw.width($0, ComposerView.words) }
     }
+    /// While the user speaks: one small line, the newest words (StripRules.tail), the newest two a step quieter.
+    static let speak = S2Type(size: 12, line: 16, weight: 600), speakTail = S2Type(size: 12, line: 16, weight: 500)
+    static let clockType = S2Type(size: 11, line: 14, weight: 700, tabular: true)
+    static let keyWords = S2Type(size: 12, line: 16, weight: 600)
     func lineCount(_ t: String) -> Int { shownLines(t).count }
 
     /// The text fits the layout's text rect on one line.
@@ -606,7 +611,7 @@ final class ComposerView: NSView {
     /// How deep the bottom edge swells now: the level while the user speaks, flat otherwise.
     private var depth: CGFloat {
         let live = (c.phase == .listening || c.phase == .piece) && !c.quiet && layout.level != nil
-        return live ? S2Swell.depth(c.swell, corner: layout.edge) : layout.edge
+        return live ? S2Swell.depth(c.swell, corner: layout.edge, loud: StripRules.speakLoud) : layout.edge
     }
 
     /// The black: flat top against the screen's top edge (a capsule: round top corners), straight sides, then the
@@ -620,7 +625,7 @@ final class ComposerView: NSView {
         }
         if l.hangs { p.addRect(CGRect(x: x0, y: b.minY, width: w, height: l.body)) }
         else {
-            let r = min(l.edge, l.body / 2)
+            let r = min(max(l.edge, 12), l.body / 2)
             p.move(to: CGPoint(x: x0, y: b.minY + l.body)); p.addLine(to: CGPoint(x: x0, y: b.minY + r))
             p.addArc(tangent1End: CGPoint(x: x0, y: b.minY), tangent2End: CGPoint(x: x0 + r, y: b.minY), radius: r)
             p.addLine(to: CGPoint(x: x0 + w - r, y: b.minY))
@@ -678,13 +683,10 @@ final class ComposerView: NSView {
     }
 
     private func drawTake(_ l: StripLayout) {
+        if l.level != nil { drawSpeaking(l); return }
         if let s = l.state, needsToDraw(R(s)) {
-            let col = c.bandOK && (c.phase == .listening || c.phase == .finishing) ? S2Draw.c(.notchClip) : on
-            S2Draw.line(stateWord, .wing, col, x: R(s).minX, mid: R(s).midY, width: R(s).width)
-        }
-        if let r = l.count, !c.clock.isEmpty, c.phase == .listening || c.phase == .piece, needsToDraw(R(r)) {
-            let rr = R(r), w = S2Draw.width(c.clock, .wing)
-            S2Draw.line(c.clock, .wing, on2, x: rr.maxX - w, mid: rr.midY)
+            let col = c.bandOK && c.phase == .finishing ? S2Draw.c(.notchClip) : on
+            S2Draw.line(stateWord, .wingSmall, col, x: R(s).minX, mid: R(s).midY, width: R(s).width)
         }
         if let f = l.foot, needsToDraw(R(f)) { drawInto(R(f)) }
         if let h = l.hints, needsToDraw(R(h)) { drawKeys(keys, R(h)) }
@@ -695,28 +697,41 @@ final class ComposerView: NSView {
         if c.phase == .copied {
             S2Draw.line(c.reason, t, on, x: r.minX, mid: r.minY + StripRules.line / 2, width: r.width); return
         }
-        let ls = shownLines(c.words)
+        let ls = StripRules.lines(c.words, room: r.width - 8) { S2Draw.width($0, t) }
         guard !ls.isEmpty else { return }
-        // the newest line at the bottom of the room; while the user speaks the newest two words, still changing, are the
-        // tentative tail (quieter), and the caret follows them
         let n = ls.count, top = r.minY + r.height - CGFloat(n) * StripRules.line
-        let speaking = c.phase == .listening
-        let tailFrom = speaking ? StripRules.newestFrom(ls[n - 1], words: 2) : ls[n - 1].count
         for (i, s) in ls.enumerated() {
             let mid = top + CGFloat(i) * StripRules.line + StripRules.line / 2
-            var x = r.minX
-            if i == n - 1, tailFrom < s.count {
-                x += S2Draw.line(String(s.prefix(tailFrom)), t, on, x: x, mid: mid)
-                x += S2Draw.line(String(s.dropFirst(tailFrom)), .liveTail, on2, x: x, mid: mid)
-            } else {
-                x += S2Draw.line(s, t, i == 0 && s.hasPrefix("… ") ? on2 : on, x: x, mid: mid, width: r.width)
-            }
-            if i == n - 1, speaking {   // the caret on the notch: 3 pt in the character's eye colour
-                let h = (t.size * 1.05).rounded()
-                S2Draw.c(.lightB).setFill()
-                NSBezierPath(roundedRect: NSRect(x: x + 1, y: (mid - h / 2).rounded(), width: 3, height: h), xRadius: 1.5, yRadius: 1.5).fill()
-            }
+            S2Draw.line(s, t, i == 0 && s.hasPrefix("… ") ? on2 : on, x: r.minX, mid: mid, width: r.width)
         }
+    }
+
+    /// While the user speaks: the character (drawMark), the time right of the housing, and one small line: the newest
+    /// words cut at the start, the newest two (still changing) a step quieter, the caret after them. Before the first
+    /// word, or while the microphone is quiet or waking, the line says so; a segment's short mark takes it for a moment.
+    private func drawSpeaking(_ l: StripLayout) {
+        if let r = l.count, !c.clock.isEmpty, needsToDraw(R(r)) {
+            let rr = R(r), w = S2Draw.width(c.clock, ComposerView.clockType)
+            S2Draw.line(c.clock, ComposerView.clockType, on2, x: l.hangs ? rr.minX + max(0, (rr.width - w) / 2) : rr.maxX - w, mid: rr.midY)
+        }
+        guard let r0 = l.text else { return }
+        let r = R(r0)
+        guard needsToDraw(r) else { return }
+        let t = ComposerView.speak
+        if !c.band.isEmpty {
+            S2Draw.line(c.band, t, c.bandOK ? S2Draw.c(.notchClip) : on, x: r.minX, mid: r.midY, width: r.width); return
+        }
+        if c.words.isEmpty || c.quiet || c.waking || c.phase == .piece {
+            S2Draw.line(stateWord, t, on2, x: r.minX, mid: r.midY, width: r.width); return
+        }
+        let s = StripRules.tail(c.words, room: r.width - 6) { S2Draw.width($0, t) }
+        let tailFrom = StripRules.newestFrom(s, words: 2)
+        var x = r.minX
+        if tailFrom > 0 { x += S2Draw.line(String(s.prefix(tailFrom)), t, s.hasPrefix("… ") && tailFrom <= 2 ? on2 : on, x: x, mid: r.midY) }
+        x += S2Draw.line(String(s.dropFirst(tailFrom)), ComposerView.speakTail, on2, x: x, mid: r.midY)
+        // the caret on the notch: 2 pt in the character's eye colour
+        S2Draw.c(.lightB).setFill()
+        NSBezierPath(roundedRect: NSRect(x: min(x + 1, r.maxX - 2), y: (r.midY - 6.5).rounded(), width: 2, height: 13), xRadius: 1, yRadius: 1).fill()
     }
 
     /// The foot's left: "↳ into Notes" (the app in front while the user speaks), or where Return puts a draft.
@@ -728,31 +743,31 @@ final class ComposerView: NSView {
         default: break
         }
         if !plain.isEmpty {
-            S2Draw.line(plain, .into, c.button == "Insert" ? on : S2Draw.c(.lightB), x: r.minX, mid: r.midY, width: r.width); return
+            S2Draw.line(plain, ComposerView.keyWords, c.button == "Insert" ? on : S2Draw.c(.lightB), x: r.minX, mid: r.midY, width: r.width); return
         }
         guard !place.isEmpty else { return }
         var x = r.minX
-        x += S2Draw.line("↳", .into, on2, x: x, mid: r.midY) + 8
-        x += S2Draw.line("into", .into, on2, x: x, mid: r.midY) + 5
-        S2Draw.line(place, .intoApp, on, x: x, mid: r.midY, width: r.maxX - x)
+        x += S2Draw.line("↳", ComposerView.keyWords, on2, x: x, mid: r.midY) + 6
+        x += S2Draw.line("into", ComposerView.keyWords, on2, x: x, mid: r.midY) + 4
+        S2Draw.line(place, S2Type(size: 12, line: 16, weight: 800), on, x: x, mid: r.midY, width: r.maxX - x)
     }
 
     /// Notch key caps with their words, right-aligned in `r`.
     private func drawKeys(_ list: [(String, String)], _ r: NSRect) {
-        let gap: CGFloat = 16, inner: CGFloat = 8
-        func width(_ k: String, _ v: String) -> CGFloat { (k.isEmpty ? 0 : S2Draw.capWidth(k, .notch) + inner) + S2Draw.width(v, .into) }
+        let gap: CGFloat = 12, inner: CGFloat = 5
+        func width(_ k: String, _ v: String) -> CGFloat { (k.isEmpty ? 0 : S2Draw.capWidth(k, .notchSmall) + inner) + S2Draw.width(v, ComposerView.keyWords) }
         var shown = list
         while !shown.isEmpty, shown.map({ width($0.0, $0.1) }).reduce(0, +) + gap * CGFloat(shown.count - 1) > r.width { shown.removeLast() }
         var x = r.maxX - (shown.map { width($0.0, $0.1) }.reduce(0, +) + gap * CGFloat(max(0, shown.count - 1)))
         for (k, v) in shown {
-            if !k.isEmpty { x += S2Draw.keyCap(k, x: x, mid: r.midY, .notch) + inner }
-            x += S2Draw.line(v, .into, on2, x: x, mid: r.midY) + gap
+            if !k.isEmpty { x += S2Draw.keyCap(k, x: x, mid: r.midY + 1, .notchSmall) + inner }
+            x += S2Draw.line(v, ComposerView.keyWords, on2, x: x, mid: r.midY) + gap
         }
     }
 
     private func drawLong(_ l: StripLayout) {
         if let s = l.state { S2Draw.line((c.call ? "Call · " : "Recording · ") + c.time, .wingSmall, on, x: R(s).minX, mid: R(s).midY, width: R(s).width) }
-        if let t = l.text { S2Draw.line(c.title, .offer, on, x: R(t).minX, mid: R(t).midY, width: R(t).width) }
+        if let t = l.text { S2Draw.line(c.title, ComposerView.title, on, x: R(t).minX, mid: R(t).midY, width: R(t).width) }
         let sides: [(String, CGFloat, NSColor)] = [("me", c.me, on)] + (c.them.map { [("them", $0, on2)] } ?? [])
         for (i, (name, v, col)) in sides.enumerated() where i < l.levels.count {
             let r = R(l.levels[i])
@@ -771,10 +786,11 @@ final class ComposerView: NSView {
         }
     }
 
+    static let title = S2Type(size: 15, line: 20, weight: 700)
     private func drawOffer(_ l: StripLayout) {
         if let s = l.state { S2Draw.line(c.side.isEmpty ? c.kind : c.kind + " · " + c.side, .wingSmall, on, x: R(s).minX, mid: R(s).midY, width: R(s).width) }
-        if let t = l.text, let q = c.rows.first { S2Draw.line(q, .offer, on, x: R(t).minX, mid: R(t).midY, width: R(t).width) }
-        if let t2 = l.text2, c.rows.count > 1 { S2Draw.line(c.rows.dropFirst().joined(separator: " · "), .small, on2, x: R(t2).minX, mid: R(t2).midY, width: R(t2).width) }
+        if let t = l.text, let q = c.rows.first { S2Draw.line(q, ComposerView.title, on, x: R(t).minX, mid: R(t).midY, width: R(t).width) }
+        if let t2 = l.text2, c.rows.count > 1 { S2Draw.line(c.rows.dropFirst().joined(separator: " · "), S2Type(size: 12, line: 16, weight: 500), on2, x: R(t2).minX, mid: R(t2).midY, width: R(t2).width) }
         if let cd = l.countdown, let (from, secs) = c.countdown {
             let left = max(0, 1 - Date().timeIntervalSince(from) / secs), r = R(cd)
             S2Draw.c(.nkcBg).setFill(); NSBezierPath(roundedRect: r, xRadius: 1, yRadius: 1).fill()

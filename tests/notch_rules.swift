@@ -1,4 +1,4 @@
-// swiftc -parse-as-library app/NotchRules.swift app/NotchPanels.swift tests/notch_rules.swift -o app/build/notch-rules-test && app/build/notch-rules-test
+// swiftc -parse-as-library app/NotchRules.swift app/NotchPanels.swift app/StripRules.swift tests/notch_rules.swift -o app/build/notch-rules-test && app/build/notch-rules-test
 // The notch's windows (review of the Soft 2 notch, 7 December 2026): the record notch takes clicks only over the band
 // it had before Soft 2 (never its painted edge), the call offer's top row fits the Esc cap on a short menu bar, and
 // the drawing panels never take the mouse and never become key or main; the hit panels never become key or main.
@@ -24,11 +24,13 @@ struct NotchRulesTest {
                         check(h.minY >= f.minY + NotchPlace.edgeRoom - 0.01, "never over the painted edge")
                         check(f.width >= h.width && abs(f.midX - screen.midX) < 0.01, "the shape only widens, centred")
                     }
-                    // the call offer: its top row holds the 30 pt Esc cap, its 3 pt ledge and some air
+                    // the call offer: its top row holds the small Esc cap (18), its 2 pt ledge and some air
                     let band = NotchPlace.offerBand(bar: bar, notch: n)
-                    check(band >= 33 + 4 && (n == 0 || band >= bar), "offer band \(band) for bar \(bar)")
+                    check(n == 0 || (band >= 20 + 4 && band >= bar), "offer band \(band) for bar \(bar)")
                     let o = NotchPlace.offer(screen: screen, notch: n, bar: bar)
-                    check(o.height == band + NotchPlace.offerRow + NotchPlace.offerEdge && o.maxY <= screen.maxY && o.width >= NotchPlace.offerWidth, "offer frame")
+                    check(o.height == (n > 0 ? band + NotchPlace.offerRow + NotchPlace.offerEdge : NotchPlace.offerFlat) && o.maxY <= screen.maxY && o.width >= NotchPlace.offerWidth, "offer frame")
+                    // the caps (the owner, 7 December 2026: "much smaller"): every state at most main's size
+                    caps(screen: screen, notch: n, bar: bar)
                 }
             }
         }
@@ -54,7 +56,50 @@ struct NotchRulesTest {
         check(esc.size == NotchPlace.mainClose && esc.midX == 27 && esc.midY == 20, "the Esc cap takes clicks over main's ✕ size, centred")
         let small = CGRect(x: 0, y: 0, width: 20, height: 20)
         check(NotchPlace.hitArea(drawn: small, main: NotchPlace.mainClose) == small, "a control smaller than main's keeps its own size")
+        // the caps catch what they are for: the Soft 2 sizes before they were made smaller fail them
+        let big = StripLayout(size: CGSize(width: 680, height: 58 + 8 + 36 + 4 + 10 + 33 + 6 + 72), hangs: true, top: 0, centre: 340,
+                              notch: CGRect(x: 240, y: 0, width: 200, height: 58), band: 58, mark: .zero, level: CGRect(x: 0, y: 155, width: 680, height: 72), body: 155, edge: 26)
+        check(speakingOver(big, notch: 200, bar: 38) != nil, "a 680 wide speaking notch fails the cap")
+        check(StripRules.drawn(big).height > NotchCaps.mainNote(lines: 1, buttons: false, notch: 200, bar: 38).height, "and is larger than main's")
         print(failed == 0 ? "notch rules: all \(checks) checks pass" : "notch rules: \(failed) of \(checks) checks failed")
         exit(failed == 0 ? 0 : 1)
+    }
+
+    /// What is wrong with a speaking notch's size, or nil.
+    static func speakingOver(_ l: StripLayout, notch n: CGFloat, bar: CGFloat) -> String? {
+        let d = StripRules.drawn(l)
+        if n > 0 {
+            if d.width > n + 2 * NotchCaps.speakWing + 0.01 { return "speaking \(d.width) wide, cap \(n + 2 * NotchCaps.speakWing)" }
+            if d.height - bar > NotchCaps.speakBelow + 0.01 { return "speaking \(d.height - bar) under the bar, cap \(NotchCaps.speakBelow)" }
+        } else if d.width > NotchCaps.speakFloat.width + 0.01 || d.height > NotchCaps.speakFloat.height + 0.01 { return "speaking \(d), cap \(NotchCaps.speakFloat)" }
+        return nil
+    }
+    /// Every state's drawn size against its cap.
+    static func caps(screen: CGRect, notch n: CGFloat, bar: CGFloat) {
+        let sw = screen.width
+        func within(_ d: CGSize, _ cap: CGSize, _ what: String) {
+            check(d.width <= cap.width + 0.01 && d.height <= cap.height + 0.01, "notch \(n) bar \(bar) screen \(sw) \(what): drawn \(d), cap \(cap)")
+        }
+        for k in 0...6 {
+            let sp = StripRules.layout(.take(lines: k, level: true), notch: n, bar: bar, screen: sw)
+            if let bad = speakingOver(sp, notch: n, bar: bar) { check(false, "notch \(n) bar \(bar) \(k) lines: " + bad) } else { check(true, "") }
+            within(StripRules.drawn(StripRules.layout(.take(lines: k, level: false), notch: n, bar: bar, screen: sw)), NotchCaps.mainNote(lines: k, buttons: false, notch: n, bar: bar, screen: sw), "a note, \(k) lines")
+            within(StripRules.drawn(StripRules.layout(.take(lines: k, level: false, buttons: true), notch: n, bar: bar, screen: sw, buttons: 170)), NotchCaps.mainNote(lines: k, buttons: true, notch: n, bar: bar, screen: sw), "a draft, \(k) lines")
+        }
+        for call in [true, false] { within(StripRules.drawn(StripRules.layout(.long(call: call), notch: n, bar: bar, screen: sw, buttons: 120)), NotchCaps.mainLong(notch: n, bar: bar, screen: sw), "a recording in the strip") }
+        for rows in [1, 2] {
+            // its height at most main's; its width main's, or the offer's 480 beside a housing narrower than any Mac's (136)
+            let o = StripRules.drawn(StripRules.layout(.offer(rows: rows), notch: n, bar: bar, screen: sw, buttons: 170))
+            var cap = NotchCaps.mainOffer(rows: rows, notch: n, bar: bar, screen: sw); cap.width = max(cap.width, min(StripRules.offerWidth, sw - 40))
+            within(o, cap, "an offer, \(rows) rows")
+        }
+        for k in 1...4 { within(StripRules.drawn(StripRules.layout(.message(lines: k, button: true), notch: n, bar: bar, screen: sw, buttons: 70)), NotchCaps.mainMessage(lines: k, inBand: false, notch: n, bar: bar, screen: sw), "a message, \(k) lines") }
+        if n > 0 { within(StripRules.drawn(StripRules.layout(.message(lines: 1, button: true, inBand: true), notch: n, bar: bar, screen: sw, buttons: 70)), NotchCaps.mainMessage(lines: 1, inBand: true, notch: n, bar: bar, screen: sw), "a receipt in the band") }
+        // the record notch: main's width; its soft edge at most 8 under main's band at the loudest
+        let f = NotchPlace.frame(screen: screen, notch: n, bar: bar), mr = NotchCaps.mainRecord(notch: n, bar: bar)
+        let recordDrawn = n > 0 ? CGSize(width: f.width, height: bar + NotchPlace.edgeLoud) : f.size
+        within(recordDrawn, CGSize(width: mr.width, height: mr.height + (n > 0 ? NotchCaps.recordBelow : 0)), "the record notch")
+        check(n == 0 || f.height >= bar + NotchPlace.edgeLoud, "the record notch's panel holds its loudest edge")
+        within(NotchPlace.offer(screen: screen, notch: n, bar: bar).size, NotchCaps.mainCallOffer(notch: n, bar: bar), "the call offer")
     }
 }
