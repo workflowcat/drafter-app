@@ -425,7 +425,7 @@ extension WindowModel {
         let sourceIDs = Set(sources.map(\.id))
         guard !journalStore.file.items.contains(where: { !journalStore.isHidden("j:" + $0.id) && Set($0.sources) == sourceIDs && $0.text == text }) else { return }
         let note = journalStore.add(kind: "draft", text: text, sources: sources.map(\.id), pinned: false)
-        let hidden = archiveSources ? journalStore.hide(sources.map(\.id)) : []
+        let hidden = archiveSources ? journalStore.hide(sources.filter { !$0.pinned }.map(\.id)) : []
         undos.append(("Merge topic", { [weak self] in
             guard let self else { return }
             // Keep even the generated note recoverable, including any later edits to it.
