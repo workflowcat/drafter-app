@@ -113,11 +113,21 @@ screen by screen; until a screen moves over, it keeps the look above.
 - Moved over: the notch (board VSoft2Notch): the voice strip (`app/ComposerStrip.swift`, layout in
   `app/StripRules.swift`), the small record notch and the call offer (`NotchView`, `NotchOfferView` in
   `app/RecordWindow.swift`). Black with a flat top and straight sides in both themes (a 1 pt light edge in dark); the
-  character, listening and calm, beside the state word; the live words 26/36 with their newest two words quieter and
-  the amber caret; the foot says which app is in front ("into Notes") and shows the keys as notch key caps. The bottom
-  edge is the user's level: one smooth swell (`S2Swell` in `app/Soft2Rules.swift`: fast up, slow down; under Reduce
-  Motion three still steps), moved only by the level updates that already arrive. Render it with
-  `PREVIEW_ONLY=notch zsh scripts/look-preview.sh <out>`; `PREVIEW_ONLY=notchbench` prints what one level update costs.
+  character, listening and calm; the bottom edge is the user's level: one smooth swell (`S2Swell` in
+  `app/Soft2Rules.swift`: fast up, slow down; under Reduce Motion three still steps), moved only by the level updates
+  that already arrive. Made smaller on 7 December 2026 (the owner: "it's covering half the screen"): while the user
+  speaks the notch is a glance, not a reader: the housing with 50 pt a side (the 22 pt character, its eye looking
+  around, left; the time right), one 12 pt line of the newest words cut at the start (fewer words, never a bigger
+  notch), the swell 4 pt at rest and 12 at the loudest: 285 by 26-34 pt under the menu bar on a 14-inch screen, a
+  300 by 36-42 row without a housing. No state word, "into" or keys while speaking (the line says "Listening", "No
+  microphone signal" or "Waking" before the first word). Every other state is back to main's (pre-Soft 2) footprint:
+  the note once stopped, the draft with Insert and Drop, the receipts, a recording, the offers and messages (the
+  character and state left of the housing, the keys as small notch key caps right, the words in lines of 20, a calm
+  edge of 8 taken out of main's bottom room); the record notch is main's band (housing + 46 a side) with a soft edge
+  of 3-8 pt under it; the call offer main's 400 by bar + 46 (one row of 48 without a housing). The caps are
+  `NotchCaps` in `app/NotchRules.swift`; `tests/notch_rules.swift` fails if any state is drawn larger. Render every
+  state on a 1512x982 screen at true scale with `PREVIEW_ONLY=notchscale zsh scripts/look-preview.sh <out>`; the
+  older `PREVIEW_ONLY=notch` shows them closer; `PREVIEW_ONLY=notchbench` prints what one level update costs.
 - Moved over: the caret (board S2Caret): ghost words in a mauve tint with a dotted line (`GhostRules.ghostColour`: a
   see-through deep tint over light fields, a pale one over dark fields, picked from the field's text colour; an
   opaque mauve when the field gives no colour), one small paper tip under the caret naming today's keys (⇥ take,
