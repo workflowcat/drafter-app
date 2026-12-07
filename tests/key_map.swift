@@ -125,5 +125,9 @@ struct KeyMapChecks {
         check(KeyMap.all.filter { KeyMap.norm($0.keys) == KeyMap.norm("⌥⇥") }.map(\.id) == ["rework"], "⌥⇥: no new key on it")
         check(!KeyMap.all.contains { $0.help.lowercased().contains("pin ") || $0.help.lowercased().contains("unpin") }, "Pin: no Help line names it")
         check(!KeyMap.all.contains { [.window, .picker].contains($0.surface) && KeyMap.norm($0.keys) == KeyMap.norm("⌘P") }, "⌘P stays free in the window and the picker")
+        check(KeyMap.entry("commandUndo") == nil, "Actions: ⌘Z in the command field is gone")
+        check(!KeyMap.all.contains { $0.scope == "command field" && KeyMap.norm($0.keys) == KeyMap.norm("⌘Z") }, "⌘Z stays free in the command field")
+        check(!KeyMap.all.contains { k in ["reminder", "remind me", "add to calendar", "ask drafter"].contains { k.help.lowercased().contains($0) } }, "Actions: no Help line names them")
+        check(KeyMap.entry("command")?.keys == "⌘K" && KeyMap.entry("commandAsk")?.keys == "↵", "⌘K and its ↵ keep their keys")
     }
 }

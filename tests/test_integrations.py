@@ -11,7 +11,7 @@ TMP = tempfile.TemporaryDirectory()
 CONFIG = Path(TMP.name) / "drafter.local.json"
 os.environ["DRAFTER_LOCAL"] = str(CONFIG)      # before any engine import: the module constants read it
 sys.path.insert(0, str(ROOT / "engine"))
-import local, integrations, actions
+import local, integrations
 import provider
 provider.SETTINGS = Path(TMP.name) / "settings.json"   # never the live settings: "connected through the CLI" there would turn claude on
 
@@ -30,14 +30,9 @@ class Off(unittest.TestCase):
         self.assertEqual(set(integrations.TABLE), set(integrations.CHECKS))
         self.assertEqual(set(integrations.TABLE), set(local.DEFAULTS["integrations"]))
 
-    def test_actions_that_need_an_integration_are_not_offered(self):
-        for a in actions.ALL:
-            self.assertTrue(hasattr(a, "NEEDS"), a.ID)
-            self.assertEqual(actions.usable(a), not a.NEEDS, a.ID)
-
     def test_command_plans_drop_off_integrations(self):
         import command
-        self.assertIsNone(command.option("note", {"title": "t", "text": "x"}))   # no note action any more
+        self.assertFalse(hasattr(command, "option"))   # actions were cut (owner, 7 December 2026): no options beyond a snippet
 
     def test_engine_never_starts_claude_when_off(self):
         import claude_type, claude_worker, router

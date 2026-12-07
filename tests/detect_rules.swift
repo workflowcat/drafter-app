@@ -271,8 +271,7 @@ struct DetectChecks {
         check(ids("https://example.com", .link) == ["open", "copy", "markdown"], "link actions")
         check(ids("anna@example.com", .email) == ["compose", "copy"], "email actions")
         check(ids("+380 67 123 45 67", .phone) == ["call", "copy"], "phone actions")
-        check(ids("завтра о 10", .date) == ["calendar", "iso", "remind"], "date actions")
-        check(DetectActions.actions(for: one("завтра", .date)!).last?.built == false, "remind me is not built yet")
+        check(ids("завтра о 10", .date) == ["iso"], "date actions: Add to Calendar and Remind me cut (owner, 7 December 2026)")
         check(ids("вул. Хрещатик 1, Київ", .address) == ["maps", "copy"], "address actions")
         check(ids("1 200 грн", .money) == ["number", "copy"], "money actions")
         check(ids("~/x/y", .path, DetectContext(exists: { _ in true })) == ["reveal", "copy"], "path that exists")
@@ -295,17 +294,6 @@ struct DetectChecks {
         check(DetectActions.refURL(one("PROJ-42", .issue)!, source: "https://acme.atlassian.net/browse/PROJ-1")?.absoluteString == "https://acme.atlassian.net/browse/PROJ-42", "Jira")
         check(DetectActions.refURL(one("ENG-7", .issue)!, source: "https://linear.app/acme/issue/ENG-1")?.absoluteString == "https://linear.app/acme/issue/ENG-7", "Linear")
         check(DetectActions.refURL(one("PROJ-42", .issue)!, source: nil, text: "PROJ-42 at https://acme.atlassian.net/browse/X-1")?.host == "acme.atlassian.net", "host from a link in the same text")
-        // event title and .ics
-        let text = "Дзвінок з Оленою завтра о 15:00. Інше."
-        let d = one(text, .date)!
-        check(DetectActions.eventTitle(text: text, around: d.range) == "Дзвінок з Оленою", "title from the sentence: \(DetectActions.eventTitle(text: text, around: d.range))")
-        let ics = DetectActions.ics(for: d, title: "Дзвінок з Оленою", notes: text, timeZone: tz, now: tue, uid: "u1")!
-        check(ics.contains("DTSTART:20261111T130000Z") && ics.contains("DTEND:20261111T140000Z") && ics.contains("SUMMARY:Дзвінок з Оленою"), "timed event in UTC, one hour")
-        check(ics.hasPrefix("BEGIN:VCALENDAR\r\n") && ics.hasSuffix("END:VCALENDAR\r\n"), "CRLF lines")
-        check(ics.split(separator: "\r\n").allSatisfy { $0.utf8.count <= 75 }, "folded at 75 bytes")
-        let day = DetectActions.ics(for: one("14-16 листопада", .dateRange)!, title: "Trip, two; days", notes: "a\nb", timeZone: tz, now: tue)!
-        check(day.contains("DTSTART;VALUE=DATE:20261114") && day.contains("DTEND;VALUE=DATE:20261117"), "all-day range ends the day after")
-        check(day.contains("SUMMARY:Trip\\, two\\; days") && day.contains("DESCRIPTION:a\\nb"), "escaped text")
     }
 
     static func speed() {

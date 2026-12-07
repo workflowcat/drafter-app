@@ -179,7 +179,7 @@ screen by screen; until a screen moves over, it keeps the look above.
   (number, time, round Mark up, Voice, Take again, Delete, the picture, its caption, Copy and Insert); the others
   folded to 52 pt rows (number, small picture, caption, time; on hover the same actions as round symbols); the foot
   with "All N, in order", Copy all and Insert all. No click area is larger than round 5's. Pin left the deck (its
-  button and ⌘P, the owner's cut on 7 December 2026); `app/Pin.swift` went in step 17. Not built (they need the owner): words
+  button and ⌘P, the owner's cut on 7 December 2026); app/Pin.swift went in step 17. Not built (they need the owner): words
   under the pill's buttons, the board's K and T without words, the shot flying into the stack, "Copied" after Copy,
   the folded rows' tilt and overlap, a typed caption field. Render with
   `PREVIEW_ONLY=capture zsh scripts/look-preview.sh <out>` (the overlay, the deck, markup and the scrolling capture).
@@ -329,20 +329,27 @@ screen by screen; until a screen moves over, it keeps the look above.
 
 ## Soft 2 step 17: the cuts in the app logic (owner, 7 December 2026)
 
-The owner cut Rework, Pin, Actions, the to-do list and anything AI-summarised, from the logic as well as the screen.
-Each group is its own commit, so one revert brings a group back. Stored data is never deleted, migrated or read: old
-pins, promises and summaries stay on disk as they are. A freed key stays free. `tests/window_controls_vs_main.sh` names
+The owner cut Rework, Pin, Actions and the to-do list, from the logic as well as the screen. AI summaries were on the
+first list and stay (owner, 8 December 2026): the live outline, the call summary and title, Ask your notes, Share notes
+and Share brief, day summaries and Topics. Each group is its own commit, so one revert brings a group back. Stored data is never deleted, migrated or read: old
+pins, promises and action files stay on disk as they are. A freed key stays free. `tests/window_controls_vs_main.sh` names
 every removed control (`removed`), and `tests/key_map.swift` (`cuts`) keeps them out of the key list and Help.
 
-- Rework: the ⌥⇥ list on a selection (`app/Rework.swift`), its offline synonyms (`app/SynonymRules.swift`,
-  `engine/synonyms.py`), the leftover rework mode in the clipboard picker, engine `/rework` and `/synonyms`, and the
+- Rework: the ⌥⇥ list on a selection (app/Rework.swift), its offline synonyms (app/SynonymRules.swift,
+  engine/synonyms.py), the leftover rework mode in the clipboard picker, engine `/rework` and `/synonyms`, and the
   Settings switch. ⌥⇥ still attaches a marked name's context in AI apps. ⌫ right after a rewrite still brings the text
   back (`app/TakeBack.swift`). `engine/rework.py` stays because the pause rewrite uses it. The `rework` value in
   settings stays on disk; nothing reads it for ⌥⇥.
 - Pin: the Journal row's Pin or Unpin (the open row's button, the right-click item, ⌘P and its hint), the shot row's
   Pin, the Pinned scope and its ⌘2 (⌘2 stays free; ⌘1 and ⌘3-9 keep their scopes), `is:pinned` in search, pins in the
   clipboard picker (`data/quick-pins.json` is no longer read or written), the Pinned entry of the old Tape sidebar, and
-  the floating shot pin (`app/Pin.swift`, no caller since the deck). The pin flag stored on a Journal draft and in the
+  the floating shot pin (app/Pin.swift, no caller since the deck). The pin flag stored on a Journal draft and in the
   picker's file stays on disk, unread. Left in place, always off: the search index's pin flag and its small lift, which
   are part of the index format and its speed tests. Kept and asked: pinning a tag ("Pin this tag" on a Related-to tag)
-  and the record window's keep-on-top pin. Old pins no longer keep a row out of a Tidy suggestion.
+  and the record window's keep-on-top pin. The Tidy and Combine guards against pinned rows stay as they were; nothing
+  sets the flag now, so old pins no longer keep a row out of them.
+- Actions: the chip actions at the caret (the engine's `/chip` ask and its action files), Ask Drafter (the ⌘K line's
+  Claude Haiku reading), the calendar, reminder and free-time jobs the app ran for the engine (`/pending`, `/done`,
+  `/free`, `/act` and the 1 s poll), Add to calendar and Remind on a date the found-thing reader saw, and ⌘Z in the old
+  command panel. The ⌘K field stays with its one plain row: a ;snippet looked up by its exact key, inserted or copied,
+  no model. Kept and asked: speaking over a selection (the cloud voice rewrite), which belongs to the `rewrite` switch.

@@ -14,7 +14,6 @@ import cloud
 START, END = "<!-- cloud-table:start -->", "<!-- cloud-table:end -->"
 WHAT = {
     "rewrite": "speak over a selection to rewrite it",
-    "command": "the command panel line, after you pick it",
     "ask": "a spoken question to your own notes",
     "call_notes": "the live outline and the summary of a call or long note",
     "entities": "the kind of a name no source knows (the name only), when you run it",

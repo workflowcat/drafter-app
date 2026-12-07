@@ -371,7 +371,7 @@ final class WindowModel: ObservableObject {
             guard mine == self.seq else { return }
             self.thinking = false
             self.options = (j?["options"] as? [[String: Any]]) ?? []
-            self.status = self.options.isEmpty ? "No suggestions. Try rephrasing." : "\((j?["by"] as? String) == "haiku" ? "Haiku" : "on this Mac") · click to run"
+            self.status = self.options.isEmpty ? "No snippet with that key." : "snippet · click to run"
         }
     }
 
@@ -380,23 +380,7 @@ final class WindowModel: ObservableObject {
         let report: (String, Bool) -> Void = { text, ok in DispatchQueue.main.async { self.status = (ok ? "✓ " : "") + text; if ok { self.options = [] } } }
         switch kind {
         case "copy", "insert": History.copy(r["text"] as? String ?? ""); report("Copied · ⌘V to paste", true)
-        case "snippet.save": Engine.shared.post("/snippet", ["key": r["key"] ?? "", "text": r["text"] ?? ""]) { j in report((j?["done"] as? String) ?? "Not saved", j != nil) }
-        case "eventkit.event": Actions.event(r, report)
-        case "eventkit.reminder": Actions.reminder(r, report)
-        case "eventkit.free":
-            Actions.freeSlots(r) { slots, err in
-                guard let slots else { report(err ?? "Cannot check the calendar", false); return }
-                if slots.isEmpty { report("No free slots", false); return }
-                self.options = slots.map { ["chip": $0.chip, "run": ["kind": "eventkit.event", "title": r["title"] as? String ?? "Meeting",
-                                                                    "start": $0.start, "minutes": r["minutes"] as? Int ?? 30] as [String: Any]] }
-                self.status = "from your calendars · click to book"
-            }
-        case "none": status = a["chip"] as? String ?? ""
-        default:
-            status = "Working…"
-            Engine.shared.post("/act", ["id": a["id"] ?? "", "fields": a["fields"] ?? [:]], timeout: 30) { j in
-                report((j?["done"] as? String) ?? (j?["error"] as? String) ?? "Could not complete this", j?["done"] != nil)
-            }
+        default: status = a["chip"] as? String ?? ""   // the calendar, reminder, free-slot and action rows were cut (step 17)
         }
     }
 }

@@ -48,17 +48,6 @@ class Sleep(unittest.TestCase):
         self.assertTrue(ns['wake'](m))
         self.assertEqual(load.call_count, 2)
 
-    def test_chip_checks_sleep_before_queue_and_again_inside_worker(self):
-        m = types.SimpleNamespace(asleep=True, loading=False)
-        actions = types.SimpleNamespace(detect=Mock(return_value='action'), cached=Mock())
-        run = Mock(side_effect=lambda fn: fn(lambda: False))
-        ns = extract('engine/server.py', {'chip'}, dict(model=m, actions=actions, run=run, time=time))
-        self.assertEqual(ns['chip']({'before': 'do a thing'}), {})
-        run.assert_not_called(); actions.cached.assert_not_called()
-        m.asleep = False
-        run.side_effect = lambda fn: (setattr(m, 'asleep', True) or fn(lambda: False))
-        self.assertEqual(ns['chip']({'before': 'do a thing'}), {})
-        actions.cached.assert_not_called()
 
 
 class RetrainEdges(unittest.TestCase):

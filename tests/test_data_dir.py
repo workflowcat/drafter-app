@@ -94,11 +94,11 @@ import voice
 for k, v in saved.items():
     if v is None: sys.modules.pop(k, None)
     else: sys.modules[k] = v
-import voice_settings, actions, snippets, command, edits, notes, word_fixes, router, model, names, know, gatecore, speakers, typos
+import voice_settings, snippets, command, edits, notes, word_fixes, router, model, names, know, gatecore, speakers, typos
 out = {
     "voice": [voice.MODEL, voice.CAREFUL, voice.HINT],
     "voice_settings": list(voice_settings.load_models()),
-    "actions": str(actions.SETTINGS), "snippets": str(snippets.FILE), "command": str(command.SNIPPETS),
+    "snippets": str(snippets.FILE), "command": str(command.SNIPPETS),
     "edits": [str(edits.TAKES), str(edits.EDITS)], "notes": str(notes.NOTES), "notes_names": notes.names(),
     "word_fixes": str(word_fixes.DATA), "router": router.online(), "model": model.HEAD_CACHE,
     "names": str(names.DATA), "gatecore": gatecore.load(),
@@ -113,7 +113,6 @@ print(json.dumps(out))
         got = __import__("json").loads(run.stdout.strip().splitlines()[-1])
         self.assertEqual(got["voice"], ["test/fast", "test/careful", "Glossary: Zorblat."])
         self.assertEqual(got["voice_settings"], ["test/fast", "test/careful"])
-        self.assertEqual(got["actions"], str(d / "settings.json"))
         self.assertEqual(got["snippets"], str(d / "snippets.json"))
         self.assertEqual(got["command"], str(d / "snippets.json"))
         self.assertEqual(got["edits"], [str(d / "takes.jsonl"), str(d / "edits.jsonl")])

@@ -87,7 +87,7 @@ struct HelpView: View {
                                  stat: m.stats.map { "today: \($0["takes"]?.shown ?? 0) takes" } ?? "")
                             part("Calls and long notes", glyph: "phone", "Audio goes to disk while it records, with screenshots when the screen changes. At the end: a transcript of both sides, a title from your calendar, people, a summary and to-dos. Calls & notes shows them as notes you can search; For agent hands one to Claude or Codex. A call is recorded only when you say so.",
                                  keys: KeyMap.help("calls"))
-                            part("Actions", glyph: "sparkle", "Press ⌘K in the window: book 30 minutes tomorrow, find a free slot, remind me …, ;snippet. The connected model handles requests; the model on this Mac is the fallback. Nothing runs until you click.",
+                            part("Command field", glyph: "sparkle", "Press ⌘K in the window and type a ;snippet key: its text is copied when you click it. Nothing runs until you click.",
                                  keys: KeyMap.help("actions"))
                             part("Elsewhere", glyph: "globe", "", keys: KeyMap.help("elsewhere"))
                         }
@@ -106,7 +106,7 @@ struct HelpView: View {
                          stat: m.stats.map { "today: \($0["takes"]?.shown ?? 0) takes" } ?? "")
                     part("Calls and long notes", glyph: "phone", "Audio goes to disk while it records, with screenshots when the screen changes. At the end: a transcript of both sides, a title from your calendar, people, a summary and to-dos. Calls & notes shows them as notes you can search; For agent hands one to Claude or Codex. A call is recorded only when you say so.",
                          keys: KeyMap.help("calls"))
-                    part("Actions", glyph: "sparkle", "Press ⌘K in the window: book 30 minutes tomorrow, find a free slot, remind me …, ;snippet. The connected model handles requests; the model on this Mac is the fallback. Nothing runs until you click.",
+                    part("Command field", glyph: "sparkle", "Press ⌘K in the window and type a ;snippet key: its text is copied when you click it. Nothing runs until you click.",
                          keys: KeyMap.help("actions"))
                     part("Elsewhere", glyph: "globe", "", keys: KeyMap.help("elsewhere"))
                 }

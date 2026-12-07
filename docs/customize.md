@@ -4,7 +4,7 @@ Drafter has three layers you can change, from easy to deep. None of them needs c
 
 1. **Settings in the app.** Switches, keys, models, voice modes. Saved in `data/settings.json`.
 2. **Your config file.** Who you are, how you write, which tools on your Mac Drafter may use. `data/drafter.local.json`.
-3. **The code.** Actions, rules and the model prompts. It is a normal repository: change it on a branch.
+3. **The code.** Rules and the model prompts. It is a normal repository: change it on a branch.
 
 `data/` is yours and never goes into git, so your changes there never clash with an update.
 
@@ -71,13 +71,10 @@ prints what is in effect.
 
 | Name | What it adds |
 |---|---|
-| `claude` | A signed-in `claude` CLI for actions of your own (`actions/_claude.py`) |
+| `claude` | A signed-in `claude` CLI as the connected model (Settings > Cloud > Connect a model) |
 
 ## 3. The code
 
-- **Actions** (`actions/*.py`): a chip offered at the caret when a line matches, for example "add to calendar". One
-  file per action: a trigger regex, a function that pulls the fields, and what it does. See `actions/README.md`. An
-  action that needs your own tools or skills belongs in your fork; give it `NEEDS` so it stays off until they are on.
 - **Keys**: `app/KeyMap.swift` is the one registry (job, place, default, Help line). `tests/key_map.swift` fails on a
   clash.
 - **Prompts**: the local model's prompt is built in `engine/server.py` from your config; the cloud prompts are in

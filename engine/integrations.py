@@ -14,7 +14,7 @@ import local
 
 # name: (what it is, what uses it)
 TABLE = {
-    "claude": ("a signed-in `claude` CLI", "every cloud feature on that connection (each also behind its own switch in engine/cloud.py) and your own Claude actions"),
+    "claude": ("a signed-in `claude` CLI", "every cloud feature on that connection (each also behind its own switch in engine/cloud.py)"),
 }
 
 _seen = {}   # name -> (at, answer): a tool's answer is kept 60 s

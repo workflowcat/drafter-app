@@ -134,7 +134,7 @@ final class Engine {
     }
 
     /// Dedicated local sessions: no disk/memory URLCache or cookie overhead on 127.0.0.1, higher connection cap for
-    /// typing, and a separate session for long-lived /pending polls so they never occupy a typing connection slot.
+    /// typing, and a separate session for long-lived polls so they never occupy a typing connection slot.
     private let session: URLSession = {
         let c = URLSessionConfiguration.default
         c.httpMaximumConnectionsPerHost = 12
@@ -273,7 +273,7 @@ enum Budget {
     /// prefilled again once it is back, so the first ghost costs what it did before. One-off prompts load it on demand.
     private static var idle = false, lastTyping = Date(), wokeFor: Date?
     static var isAsleep: Bool { asleep || idle }
-    static let typingPaths: Set<String> = ["/complete", "/prefill", "/chip"]
+    static let typingPaths: Set<String> = ["/complete", "/prefill"]   // /chip left with Actions (step 17)
 
     /// Engine.post / stream: a typing request is a sign of life; while idle-asleep it wakes the model.
     static func request(_ path: String) {

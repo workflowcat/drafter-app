@@ -8,7 +8,6 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "engine"))
-sys.path.insert(0, str(ROOT / "actions"))
 
 SECRET = "made-up line about the zebra invoice 4471"   # never real text
 
@@ -69,17 +68,11 @@ class ClaudeArgv(unittest.TestCase):
         for a in claude_worker.CMD[1:]:
             self.assertTrue(a.startswith("-") or len(a) < 40, a)   # flags and short values, no prompt
 
-    def test_action_prompt_goes_on_stdin(self):
-        import _claude
-        argv, stdin = _claude.command("notes-skill", "File this note: " + SECRET, ["Read", "Write"])
-        self.assertNotIn(SECRET, argv_text(argv))
-        self.assertIn(SECRET, stdin)
-
     def test_no_other_claude_spawn_in_the_code(self):
         # a new spawn site must be added here (and keep text off argv)
-        known = {"engine/claude_type.py", "engine/claude_worker.py", "actions/_claude.py"}
+        known = {"engine/claude_type.py", "engine/claude_worker.py"}
         found = set()
-        for d in ("engine", "actions"):
+        for d in ("engine",):
             for p in (ROOT / d).glob("*.py"):
                 s = p.read_text()
                 if ("local/bin/claude" in s or "ct.CLI" in s or "CLI," in s) and ("Popen(" in s or "subprocess.run(" in s):

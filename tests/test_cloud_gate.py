@@ -22,7 +22,6 @@ SITES = {
     ("worker_pool", "get_or_create"): "shared creation under each feature's _worker lock",
     ("server", "outline"): "call_notes",
     ("server", "voice_claude"): "voice_claude (Claude cleans a voice take after it went in)",
-    ("command", "plan"): "command (no owner: after he picks)",
     ("ask", "answer"): "ask (no owner: he asked)",
     ("notes", "claude_summary"): "call_notes: only when notes.make gets cloud=claude_on(\"call_notes\")",
     ("entities", "ask_claude"): "entities: cloud.allowed(\"entities\") + router.online() in the function itself; only the name goes",
@@ -36,7 +35,7 @@ ENTRIES = {
     "notes": ({"make"}, {"call_notes"}),
 }
 # called from the handler with no owning setting (AGENTS.md "What leaves the Mac": the user's own action)
-NO_OWNER = {("command", "plan"), ("notes_ask", "answer")}
+NO_OWNER = {("notes_ask", "answer")}   # the command line left with Actions (step 17): it calls no model
 
 
 def dotted(node):
@@ -71,7 +70,8 @@ class Gate(unittest.TestCase):
         self.assertFalse(cloud.allowed("call_notes", {"callNotes": False}))
 
     def test_only_his_own_actions_have_no_owner(self):
-        self.assertEqual({f for f, o in cloud.OWNERS.items() if not o}, {"command", "ask"})
+        self.assertEqual({f for f, o in cloud.OWNERS.items() if not o}, {"ask"})
+        self.assertNotIn("command", cloud.OWNERS)   # Actions cut (owner, 7 December 2026): the ⌘K line calls no model
 
     def test_defaults_match_the_app(self):
         main = (ENGINE.parent / "app/Settings.swift").read_text()
@@ -109,7 +109,7 @@ class Gate(unittest.TestCase):
                 name = dotted(n.func) or ""
                 mod, _, attr = name.rpartition(".")
                 if (mod, attr) in NO_OWNER:
-                    self.assertFalse(cloud.OWNERS[{"command": "command", "notes_ask": "ask"}[mod]])
+                    self.assertFalse(cloud.OWNERS[{"notes_ask": "ask"}[mod]])
                     continue
                 if mod in ENTRIES and attr in ENTRIES[mod][0]:
                     checked += 1

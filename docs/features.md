@@ -82,7 +82,9 @@ A recording is a call or a long spoken note. Meeting notes are a recording start
 Open it from the menu bar pen.
 
 - **Stream:** the window's main view: what you typed, said, copied and recorded, by day. Pinch or ⌘+ and ⌘− for zoom: days, weeks, topics.
-- **Search** from the field at the top; ⌘K opens the command field.
+- **Search** from the field at the top; ⌘K opens the command field, which looks up a ;snippet by its key. Actions are
+  gone (owner, 7 December 2026): no Ask Drafter model call, no calendar, reminder or free-time rows, no action chips at
+  the caret and no Add to calendar or Remind on a found date; files they wrote before stay untouched.
 - **Recordings:** each call or note with its transcript, chapters, speakers and notes.
 - **Dictionary** (⇧⌘D): words Drafter should know. It helps typing and dictation.
 - **Shortcuts** (⌘J): your snippets (`;mail` and so on).
@@ -144,7 +146,7 @@ All off until you turn them on in `data/drafter.local.json` ([customise](customi
 
 | Name | What it adds |
 |---|---|
-| `claude` | A signed-in `claude` CLI for actions of your own (`actions/_claude.py`) |
+| `claude` | A signed-in `claude` CLI as the connected model (Settings > Cloud > Connect a model) |
 
 ## What is not in this repository
 

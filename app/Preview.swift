@@ -221,9 +221,9 @@ enum UIShots {
         try shot("window", wait: 0.3)
         if short { model.show(.settings); try shot("settings"); return }
         // 12 a narrow window: the reader closed by itself
-        model.startCommand(); model.command = "book 30 min with Mila tomorrow"
-        model.options = [["chip": "Book «Design review» tomorrow 10:00-10:30"], ["chip": "Find a free 30 min slot tomorrow"]]
-        model.status = "Haiku · click to run"
+        model.startCommand(); model.command = ";sig"
+        model.options = [["chip": "Insert ;sig → «Ana Example, Example Studio»"]]
+        model.status = "snippet · click to run"
         try shot("command-options")
         model.commandMode = false; model.command = ""; model.options = []; model.status = ""
         // the pages: a call, its search, a long note, a call with no words
@@ -1024,7 +1024,7 @@ extension UIShots {
         try field(folder + "/ghost-fix.png", typed: "I did not recie", caret: caret, panel: g.panel)
         g.hide()
         try chip("snippet", "my mail is au", ["id": "snippet", "chip": "⇥ alex@example.com"])
-        try chip("action", "нагадай завтра о 10 надіслати акт Мілі", ["id": "reminder", "chip": "Нагадування · завтра 10:00 · надіслати акт Мілі"])
+        // the "action" chip (a reminder) left with Actions (owner, 7 December 2026, step 17)
         try chip("proofread", "I recieve it tommorow", ["id": "proofread", "chip": "⇥ Fix 2 · recieve → receive, tommorow → tomorrow"])
         try chip("person", "Mila's number is ", ["id": "person", "chip": "Mila Synthetic · phone · +380 00 000 0000"])
         // the next message: a card above an empty box

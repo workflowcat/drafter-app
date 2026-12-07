@@ -243,7 +243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Timer.scheduledTimer(withTimeInterval: 120, repeats: true) { _ in Learn.refresh() }.tolerance = 20
         Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in History.watchClipboard() }.tolerance = 0.1
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            if Engine.shared.ready { Actions.poll(); Budget.idleCheck() }
+            if Engine.shared.ready { Budget.idleCheck() }   // the /pending poll left with Actions (step 17)
         }.tolerance = 0.3
         // background touch of Parakeet every 4 min while the user is active (app/VoiceWarmRules.swift); checked each 30 s
         Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in VoiceEngine.shared.backgroundTouch() }.tolerance = 5

@@ -24,7 +24,7 @@ enum JournalKeys {
         ("⌘T", "Go to: a day (\"last Tuesday\", \"12 березня\"), a kind, a person, an app"),
         ("⌘[ ⌘]", "Back and forward: where you were before or after"),
         ("⌘1 ⌘3-9", "Scopes: everything, drafts, voice, calls, clips, links, screens, files"),
-        ("⌘F", "Search the journal"), ("⌘K", "Ask Drafter (a command)"),
+        ("⌘F", "Search the journal"), ("⌘K", "The command field: a ;snippet"),
         ("@name links calls screens in:app today", "Scope words in the field narrow the stream")]
 }
 
@@ -46,7 +46,7 @@ struct StreamBar: View {
                     Button("Go to a day…") { m.page = .tape; m.openPalette() }.keyboardShortcut("t")
                     Button("Back") { m.historyStep(true) }.keyboardShortcut("[").disabled(!m.canBack)
                     Button("Forward") { m.historyStep(false) }.keyboardShortcut("]").disabled(!m.canForward)
-                    Button("Ask Drafter…") { m.startCommand() }.keyboardShortcut("k")
+                    Button("Command…") { m.startCommand() }.keyboardShortcut("k")
                 }
                 Section("Find in the journal") {
                     Button("People and projects…") { m.query = "@"; m.focusField += 1 }
@@ -329,8 +329,8 @@ struct StreamField: View {
             } else {
                 ScopeMenu(q: q, query: query)
             }
-            TextField(m.commandMode ? "Ask Drafter" : "Search", text: m.commandMode ? $m.command : Binding(get: { q.text }, set: { m.query = $0 }),
-                      prompt: Text(m.commandMode ? "Book 30 min tomorrow · find a free slot · ;snippet" : "Search everything you typed, said and copied")
+            TextField(m.commandMode ? "Command" : "Search", text: m.commandMode ? $m.command : Binding(get: { q.text }, set: { m.query = $0 }),
+                      prompt: Text(m.commandMode ? ";snippet" : "Search everything you typed, said and copied")
                         .foregroundColor(S2Ink.g2))
                 .textFieldStyle(.plain).font(.system(size: 17, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.ink).focused($focused)
                 .accessibilityLabel(m.commandMode ? "Command" : "Search the journal")
@@ -340,7 +340,7 @@ struct StreamField: View {
                 Button { m.query = ""; m.focusField += 1 } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(S2Ink.g2) }
                     .buttonStyle(.plain).help("Clear (esc)")
             } else {
-                S2KeyCap(m.commandMode ? "esc" : "⌘K").help(m.commandMode ? "Back to search (esc)" : "Ask Drafter to do something (⌘K)")
+                S2KeyCap(m.commandMode ? "esc" : "⌘K").help(m.commandMode ? "Back to search (esc)" : "The command field: a ;snippet (⌘K)")
             }
         }
         .padding(.horizontal, 14).frame(height: 46)

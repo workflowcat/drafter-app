@@ -119,17 +119,17 @@ class ServerRoutes(unittest.TestCase):
         self.builder.refresh.assert_called_once()
         self.model.warm.assert_called_once()
 
-    def test_command_callback_is_model_ask_not_notes_module(self):
-        command = types.SimpleNamespace(plan=lambda text, ask: {'answer': ask(text)})
+    def test_command_line_is_snippet_only_no_model(self):
+        command = types.SimpleNamespace(plan=lambda text: {'options': [], 'line': text})
         with patch.dict('sys.modules', command=command):
-            self.assertEqual(self.post('/command', {'text': 'Synthetic command'}), (200, {'answer': 'synthetic answer'}))
-        self.ask.assert_called_once_with('Synthetic command', 90)
+            self.assertEqual(self.post('/command', {'text': 'Synthetic command'}), (200, {'options': [], 'line': 'Synthetic command'}))
+        self.ask.assert_not_called()                              # actions were cut: the command line calls no model
 
-    def test_notes_question_and_free_slots_remain_separate(self):
+    def test_notes_question_still_answers_and_free_slots_are_gone(self):
         with patch.dict('sys.modules', ask=types.SimpleNamespace(answer=lambda text: {'answer': text})):
             self.assertEqual(self.post('/ask', {'text': 'Synthetic question'}), (200, {'answer': 'Synthetic question'}))
-        self.assertEqual(self.post('/free', {'minutes': 30}), (200, {'slots': []}))
-        self.actions.queue_app.assert_called_once_with({'kind': 'eventkit.free', 'minutes': 30})
+        self.assertNotEqual(self.post('/free', {'minutes': 30})[0], 200)
+        self.actions.queue_app.assert_not_called()
 
     def test_browser_requests_still_blocked(self):
         self.assertEqual(self.post('/prefill', {}, Origin='https://example.com')[0], 403)

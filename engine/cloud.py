@@ -5,14 +5,13 @@ gets text; server.claude_on() adds the online check. Defaults are the app's own 
 missing key means the same here as in the app. tests/test_cloud_gate.py walks every Claude call site and fails when
 one is not in this table or its server function does not ask first.
 
-A feature with no owner is sent on the user's own action (AGENTS.md "What leaves the Mac"): the command line after the user picks,
-asking their notes. Call notes (the live outline and the final call summary) belong to `callNotes` since 2026-11-14;
+A feature with no owner is sent on the user's own action (AGENTS.md "What leaves the Mac"): asking their notes. The
+command line's model call left with Actions (owner, 7 December 2026, step 17). Call notes (the live outline and the final call summary) belong to `callNotes` since 2026-11-14;
 off, they take the same local-model path as offline (`data/offline`, router.online() false).
 """
 
 OWNERS = {
     "rewrite": ("rework",),                          # speak over a selection: the same selection, the same switch
-    "command": (),                                   # ⌘K line, after the user picks
     "ask": (),                                       # the user asked their notes by voice
     "call_notes": ("callNotes",),                    # the live outline and the final call summary (transcript to Haiku)
     "entities": ("entityClassify",),                 # a kind for a leftover name: only the name goes (engine/entities.py)

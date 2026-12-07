@@ -120,9 +120,9 @@ clear message when there is too little text. [Training](docs/training.md) explai
 
 ## Optional integrations, off by default
 
-One optional tool, off by default: a signed-in `claude` CLI for actions of your own (`actions/_claude.py`). It is
-turned on in `data/drafter.local.json`, and also when picked under Settings > Cloud > Connect a model. When it is off
-or does not answer, the actions that need it are not offered.
+One optional tool, off by default: a signed-in `claude` CLI as the connected model. It is turned on in
+`data/drafter.local.json`, and also when picked under Settings > Cloud > Connect a model. When it is off or does not
+answer, nothing that needs it is offered.
 
 `.venv/bin/python engine/integrations.py` prints each one's state on your Mac.
 

@@ -112,9 +112,9 @@ extension UIShots {
         q("in:telegram "); try shot("stream-app", 0.3)
         q("zzqx"); try shot("stream-empty", 0.3)
         q("")
-        model.startCommand(); model.command = "book 30 min with Mila tomorrow"
-        model.options = [["chip": "Book «Design review» tomorrow 10:00-10:30"], ["chip": "Find a free 30 min slot tomorrow"]]
-        model.status = "Haiku · click to run"
+        model.startCommand(); model.command = ";sig"
+        model.options = [["chip": "Insert ;sig → «Ana Example, Example Studio»"]]
+        model.status = "snippet · click to run"
         try shot("stream-command", 0.2)
         model.commandMode = false; model.command = ""; model.options = []; model.status = ""
         let frame = host.frame, w = model.width

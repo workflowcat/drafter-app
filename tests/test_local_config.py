@@ -17,9 +17,9 @@ MADE_UP = {"user": {"name": "Marta Example", "short_name": "Marta", "own_names":
 
 
 def prompts():
-    import local, prompt, rework, command, dictionary
+    import local, prompt, rework, dictionary
     return {"rules": prompt.rules(), "rework": rework.system(),
-            "command": command.PROMPT.replace("{user}", local.short_name()), "ask": local.possessive(),
+            "ask": local.possessive(),
             "skip": dictionary.SKIP.pattern}
 
 
@@ -45,7 +45,6 @@ class Config(unittest.TestCase):
         p = prompts()
         self.assertIn("Marta Example", p["rework"])
         self.assertEqual(p["rules"], "Marta writes short lines.")
-        self.assertIn("one line Marta typed", p["command"])
         self.assertEqual(p["ask"], "Marta's")
         self.assertIn("|^Marta\\b", p["skip"])
 

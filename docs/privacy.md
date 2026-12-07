@@ -68,7 +68,6 @@ when a call skips that check. The table is generated from `engine/cloud.py` by `
 What goes out, per feature:
 
 - `rewrite`: the selected text and the app name.
-- `command`: the one line you typed in the command panel.
 - `ask`: your spoken question and the snippets of your notes that match it.
 - `call_notes`: the transcript text of the call or long note. The recording itself stays on the Mac.
 
@@ -76,7 +75,6 @@ What goes out, per feature:
 | Feature | What it does | Settings switch that owns it (default) |
 |---|---|---|
 | `rewrite` | speak over a selection to rewrite it | `rework` (off) |
-| `command` | the command panel line, after you pick it | none: runs only on your own action |
 | `ask` | a spoken question to your own notes | none: runs only on your own action |
 | `call_notes` | the live outline and the summary of a call or long note | `callNotes` (off) |
 | `entities` | the kind of a name no source knows (the name only), when you run it | `entityClassify` (off) |
@@ -84,15 +82,15 @@ What goes out, per feature:
 | `pause_rewrite` | after a 1.5 s typing pause: the paragraph before the caret, with the keyboard line and the person it goes to | `pauseRewrite` (off) |
 <!-- cloud-table:end -->
 
-A feature marked "none" has no switch because it runs only when you ask: a command line you pick, or a spoken
-question to your notes. It still needs a connected model. If the Mac is offline, or the file `data/offline` exists,
-these helpers use the local model or stay quiet.
+A feature marked "none" has no switch because it runs only when you ask: a spoken question to your notes. It still
+needs a connected model. If the Mac is offline, or the file `data/offline` exists, these helpers use the local model
+or stay quiet.
 
 ## Optional integrations
 
 Drafter can work with other tools on your Mac. Each one is optional and off by default. One is on only when
-`data/drafter.local.json` turns it on (`integrations.<name>.enabled`) and its tool answers. Off, its chips and
-actions are not offered at all. `engine/integrations.py` holds the table, and
+`data/drafter.local.json` turns it on (`integrations.<name>.enabled`) and its tool answers. Off, nothing that needs it is offered.
+`engine/integrations.py` holds the table, and
 `.venv/bin/python engine/integrations.py` prints each one's state.
 
 ```mermaid
@@ -106,9 +104,9 @@ flowchart LR
 
 | Name | What it is | What uses it |
 |---|---|---|
-| `claude` | A signed-in `claude` CLI | Actions of your own that run it (`actions/_claude.py`); picking it under "Connect a model" also turns it on |
+| `claude` | A signed-in `claude` CLI | The cloud features above when it is the connected model; picking it under "Connect a model" also turns it on |
 
-No action sends a message for you.
+Nothing in Drafter sends a message for you.
 
 ## What is stored, and where
 

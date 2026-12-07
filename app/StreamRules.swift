@@ -409,7 +409,7 @@ enum StreamKeys {
     /// The keys of the place in focus, for the status line.
     static func hints(_ s: State) -> String {
         switch s.region {
-        case .search: return s.command ? "↵ ask · esc back" : "↓ results · ↵ open the best · esc " + (s.query ? "clear" : "leave")
+        case .search: return s.command ? "↵ look up · esc back" : "↓ results · ↵ open the best · esc " + (s.query ? "clear" : "leave")
         case .editor: return "⌘↵ save · esc cancel · ⌘Z undo after save"
         case .palette: return "↑↓ pick · ↵ go · esc close"
         case .list:

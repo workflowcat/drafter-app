@@ -10,16 +10,13 @@ POST /outline  {text, call?}              -> {title, points, todos}: live outlin
 POST /note     {text, audio?}             -> long note: title, people and projects named, follow-ups; saved in data/notes
 POST /rewrite  {text, instruction}         -> {text}: the selection rewritten (speak over a selection)
 POST /voice/claude {text, level, mode, note, app, context, kb, names} -> {text}: Claude's cleanup of a voice take, or "" (voiceClaude)
-POST /free     {from, to, minutes, title?, earliest?, latest?, count?} -> {slots: [{start, end, chip}]} from the user's calendars
-POST /command  {text}                     -> up to 3 runnable options for a typed direction (⌃⌥Space)
+POST /command  {text}                     -> the snippet whose key is the line (⌘K), or nothing; no model (Actions cut, step 17)
 POST /snippet  {key, text}                -> save a snippet (data/snippets.json)
 POST /ask      {text}                     -> answer from the user's notes and takes (Claude Haiku), for the strip
 POST /instant  {app, context}             -> {options}: three local one-line replies (yes, no, later) to their last message
 POST /fields   {app, context}             -> {name, first name, company, last link to them}: from the name on the screen's last line, local
-POST /chip     {before}                   -> {action?} for the line being typed (the app asks after a pause)
 POST /prefill  {before, app, title, context}  -> reads it into the cache (on focus), no suggestion
 POST /typed    {text, app, context?}      -> a line the user sent; kept in data/typed.jsonl (with the chat above) for the phrase memory and benches
-POST /act      {id, fields}               -> runs an action; app-side ones (EventKit) go to the app via /pending
 GET  /settings, POST /settings {paused?, skip?, actions_off?, model?, callNotes?, ...}   -> for local tools
 POST /words/remove {text}
 GET  /edits, POST /edits {heard, fixed, accept}   -> words the user changed after dictating; accepted ones join the dictionary
@@ -55,7 +52,6 @@ import cadence
 from prompt import Builder
 import prompt as prompt_mod
 import dictionary
-import actions
 import memory
 import edits
 import snippets
@@ -450,7 +446,7 @@ def run(fn, newest=True, timeout=10, low=False, seq=None, cancel=None, before=No
 
 
 def ask(prompt, max_tokens=90, cancelled=lambda: False):
-    """Field extraction for actions: a chat turn, greedy, stops at the closing brace."""
+    """A short JSON answer from the local model: a chat turn, greedy, stops at the closing brace."""
     msgs = [{"role": "user", "content": prompt}]
     ids = chat_ids(model, msgs)
     out = model.oneshot(ids, max_tokens=max_tokens, stop=re.compile(r"\}\s*$"), cancelled=cancelled)
@@ -616,21 +612,6 @@ def instant(req):
         INSTANT_CACHE[key] = out
         while len(INSTANT_CACHE) > 40: INSTANT_CACHE.popitem(last=False)
     return out
-
-
-def chip(req):
-    """Only the chip for the line being typed, or nothing. Asked by the app after a pause in typing."""
-    if model.asleep or model.loading: return {}
-    before = (req.get("before") or "")[-800:]
-    act = actions.detect(before)
-    if not act: return {}
-
-    def job(cancelled):
-        if model.asleep or model.loading: return {}
-        t = time.perf_counter()
-        found = actions.cached(act, before, lambda p, max_tokens=90: ask(p, max_tokens, cancelled))
-        return {"action": found, "ms": round((time.perf_counter() - t) * 1000)} if found else {}
-    return run(job)
 
 
 BEFORE_CHARS = int(os.environ.get("DRAFTER_BEFORE_CHARS", "800"))
@@ -974,9 +955,6 @@ def _complete(req, low=False, seq=None, pack=None, on_part=None, keep=None):
     after, after_line = mid_line(req) if req.get("mid") else ("", "")
     b = builder_for(req.get("fmt") or FMT)
     bars = tuple(req["bars"]) if req.get("bars") else None
-    # chips: the Drafter app asks for them separately (/chip, after a pause) so typing never waits for a chip read;
-    # other local callers still get them here
-    chips = req.get("chips", True)
     # a quick insert: ";m" -> the user's email, "my email is" -> the same (engine/snippets.py), before anything else
     snip = snippets.offer(before)
     if snip:
@@ -988,7 +966,7 @@ def _complete(req, low=False, seq=None, pack=None, on_part=None, keep=None):
         # the user's own phrase, said before: answer at once, the model is not asked (bench/memory_eval.py)
         t = time.perf_counter()
         said, hits = phrases.suggest(before)
-        if said and not short(req, clean(before, said)) and not (chips and actions.detect(before)):
+        if said and not short(req, clean(before, said)):
             return {"text": clean(before, said), "more": False, "src": "memory", "hits": hits,
                     "ms": round((time.perf_counter() - t) * 1000, 1)}
 
@@ -1050,11 +1028,6 @@ def _complete(req, low=False, seq=None, pack=None, on_part=None, keep=None):
             m, bb, gg = FAST["m"], FAST["b"], (fast_gate() or g) if g else None
             used["slot"] = "fast"; FAST["used"] += 1
         t = time.perf_counter()
-        act = actions.detect(before) if chips else None
-        if act:
-            found = actions.cached(act, before, lambda p, max_tokens=90: ask(p, max_tokens, cancelled))
-            if found:
-                return {"text": "", "action": found, "ms": round((time.perf_counter() - t) * 1000)}
         # /complete may carry Keys.contextFor's previous screen while a fresh read runs.
         # complete() tracks fresh context before any fast return; this job never moves it.
         if idle_form in ("turns", "chat"): ids, heal, stable = idle_ids(idle_form, b, app, context)
@@ -1447,17 +1420,9 @@ class H(BaseHTTPRequestHandler):
             st = settings_load()
             return self.send({"paused": st.get("paused", False), "voice": st.get("voice", False), "skip": st.get("skip", []), "model": st.get("model") or model.repo,
                               "voiceFast": st.get("voiceFast"), "voiceCareful": st.get("voiceCareful"),
-                              "actions": [{"id": a.ID, "on": a.ID not in set(st.get("actions_off", [])),
-                                           "about": (a.__doc__ or "").strip().splitlines()[0]} for a in actions.ALL],
                               "words": len(dictionary.load()["words"])})
         if self.path == "/edits":
             return self.send({"edits": edits.waiting()})
-        if self.path.split("?", 1)[0] == "/pending":
-            # ?wait=N (the app, 2026-11-14): held up to N s (max 30) until a job comes, in place of a request every second
-            from urllib.parse import urlsplit, parse_qs
-            try: wait = min(max(float(parse_qs(urlsplit(self.path).query).get("wait", ["0"])[0]), 0.0), 30.0)
-            except ValueError: wait = 0.0
-            return self.send({"jobs": actions.take_pending(wait)})
         if self.path == "/models": return self.send(models_view())
         if self.path == "/voice/models": return self.send({"models": catalog.voice_view(DOWNLOADS)})
         if self.path == "/training/status": return self.send(training_status(DATA))
@@ -1474,7 +1439,7 @@ class H(BaseHTTPRequestHandler):
                               "mlx_active_gb": round(act, 2), "mlx_peak_gb": round(peak, 2), "cap_gb": guard._cap[0],
                               "kv_gb": {"big": model.kv_gb(), "fast": FAST["m"].kv_gb() if FAST["m"] is not None else {}},
                               "asleep": model.asleep, "sleeps": model.sleeps, "dist_used": getattr(model, "dist_used", 0), "word_gate": bool(wordgate()), "combo": {"fast": FAST["m"] is not None, "used": FAST["used"], "loads": FAST["loads"], "refused": FAST["refused"]}, "boost": (gate() or {}).get("boost", 0), "ahead": ahead_stats(), "know": knowledge.stats(), "whom": who.stats,
-                              "words": len(dictionary.load()["words"]), "actions": [a.ID for a in actions.ALL],
+                              "words": len(dictionary.load()["words"]),
                               "model_link": {"provider": provider.kind(), "connected": provider.connected(), "error": provider.state["last_error"]},
                               "reader": sys.modules["reader"].stats() if "reader" in sys.modules else {},
                               "rework": sys.modules["rework"].stats() if "rework" in sys.modules else {}})
@@ -1514,14 +1479,13 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/pause_rewrite": return self.send(pause_rewrite(req))
         if self.path == "/marks": return self.send(edit_marks(req))
         if self.path == "/mystyle": return self.send(my_style(req))
-        if self.path == "/chip": return self.send(chip(req))
         if self.path == "/instant": return self.send(instant(req))
         if self.path == "/fields":   # smart snippet fields for the chat on screen (engine/whom.py Who.fields), local only
             try: return self.send(who.fields(str(req.get("app") or "")[:40], str(req.get("context") or "")[-2500:]))
             except Exception as e: return self.send({"error": str(e)})
         if self.path == "/command":
             import command
-            return self.send(command.plan(str(req.get("text") or ""), lambda p, max_tokens=90: ask(p, max_tokens)))
+            return self.send(command.plan(str(req.get("text") or "")))
         if self.path == "/snippet":
             import command
             return self.send({"done": command.save_snippet(str(req.get("key") or ""), str(req.get("text") or ""))})
@@ -1668,15 +1632,7 @@ class H(BaseHTTPRequestHandler):
             d["words"] = [w for w in d["words"] if w["text"].lower() != (req.get("text") or "").lower()]
             dictionary.save(d)
             return self.send({"ok": len(d["words"]) < n})
-        if self.path == "/done":
-            actions.finish(req.get("job", ""), req.get("result") or {})
-            return self.send({"ok": True})
-        if self.path == "/free":
-            # free slots from the user's own calendars, read by the Drafter app (EventKit) (2026-10-21)
-            job = {"kind": "eventkit.free", **{k: req[k] for k in ("from", "to", "minutes", "title", "earliest", "latest", "count") if k in req}}
-            return self.send(actions.queue_app(job))
-        if self.path == "/act":
-            return self.send(actions.run_python(req.get("id"), req.get("fields") or {}))
+        # /done, /free, /act and /pending (action jobs for the app) left with Actions (owner, 7 December 2026, step 17)
         if self.path == "/promises/done": return self.send({"ok": promise_book.done(str(req.get("id") or ""))})
         if self.path == "/promises/drop": return self.send({"ok": promise_book.drop(str(req.get("id") or ""))})
         self.send({"error": "not found"}, 404)

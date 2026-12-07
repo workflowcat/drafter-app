@@ -149,9 +149,9 @@ enum KeyMap {
         KeyDef(id: "dictUndo", keys: "⌘Z", job: "window", surface: .window, scope: "dictionary", help: "undo", section: "dictionary"),
         KeyDef(id: "agentCopy", keys: "⇧⌘A", job: "window", surface: .window, help: "copy the open item or recording for an agent", section: "calls"),
         KeyDef(id: "command", keys: "⌘K", job: "command", surface: .window, help: "go to the field", section: "actions"),
-        KeyDef(id: "commandAsk", keys: "↵", job: "command", surface: .window, scope: "command field", help: "suggest options", section: "actions"),
+        KeyDef(id: "commandAsk", keys: "↵", job: "command", surface: .window, scope: "command field", help: "look up a ;snippet", section: "actions"),
         KeyDef(id: "commandRun", keys: "click", job: "command", surface: .window, scope: "command field", help: "run one", section: "actions"),
-        KeyDef(id: "commandUndo", keys: "⌘Z", job: "command", surface: .window, scope: "command field"),
+        // commandUndo (⌘Z in the command field, undoing an event or reminder it made) left with Actions (step 17)
         KeyDef(id: "openLinks", keys: "⇧⌘L", job: "window", surface: .window, help: "Links & Files", section: "elsewhere"),
         KeyDef(id: "openScreen", keys: "⇧⌘I", job: "window", surface: .window, help: "What Drafter sees", section: "elsewhere"),
         KeyDef(id: "settings", keys: "⌘,", job: "window", surface: .window, help: "Settings", section: "elsewhere"),

@@ -39,7 +39,7 @@ and goes to the app. Docs write keys in macOS order (⌃⌥⇧⌘) and use "Esc"
 - Clipboard and screenshots: Quick* (the clipboard picker), Clip*, Pick*, Paste*, Capture*, Deck*, Markup*, ScrollShot,
   PictureLook*.
 - Snippets and commands: Snippets, SnippetRules, SpokenSnippetRules, Fields, SmartFields, Command*, Commands, Presets,
-  Dictionary, DictRules, Mention*, EmailRules, PersonCardRules, Actions, DetectActions.
+  Dictionary, DictRules, Mention*, EmailRules, PersonCardRules, Actions (the snippet run), DetectActions.
 - Glue: Main, MenuBar, Engine (the engine process), Connect (Connect a model), LocalConfig, Preview* (`--ui-preview`),
   DevHooks, build.sh, icon/.
 
@@ -48,13 +48,13 @@ fetch_model.py typing models · gatecore.py show/hide gate · prompt.py, chat_te
 finisher · memory.py phrase memory · fim.py mid-line ghosts · cadence.py, instant.py, idle_prompt.py · typos.py,
 word_fixes.py · whom.py keyboard hint · rework.py (behind pause_rewrite), pause_rewrite.py, voice_claude.py the cloud helpers ·
 cloud.py which switch owns each · provider.py Connect a model · claude_type.py, claude_worker.py, worker_pool.py the
-CLI workers · router.py online/offline · command.py, actions.py, snippets.py · notes.py, ask.py, promises.py,
+CLI workers · router.py online/offline · command.py (snippets on ⌘K), snippets.py · notes.py, ask.py, promises.py,
 speakers.py recordings · contacts.py vCard import · names.py, entities.py, know.py, dictionary.py knowledge ·
 journal_db.py · edits.py, marks.py, reader.py, tweaks.py · integrations.py optional tools · local.py local config · data_dir.py the data folder ·
 guard.py memory watchdog · voice.py voice process (Parakeet, Whisper), voice_settings.py, voice_language.py,
 voice_timing.py, whisper_mel.py, stand_ins.py.
 
-Also: `actions/` chip actions · `dictionary/` words, presets, cues · `bench/` benches, retrain, nightly.sh ·
+Also: `dictionary/` words, presets, cues · `bench/` benches, retrain, nightly.sh ·
 `scripts/` setup, doctor, downloads, checks, rotate_logs.py, prune_audio.py · `tests/` · `data/` the user's data, never in git.
 
 ## Build and test

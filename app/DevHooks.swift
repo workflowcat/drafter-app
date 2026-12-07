@@ -53,7 +53,7 @@ enum DevHooks {
             let shots: [(String, () -> Void)] = [
                 ("ghost", { Ghost.shared.unsure = 7; Ghost.shared.show("the slides tonight", action: nil, at: caret) }),
                 ("chip", { Ghost.shared.show("", action: ["id": "snippet", "chip": "⇥ alex@example.com"], at: caret) }),
-                ("action", { Ghost.shared.show("", action: ["id": "reminder", "chip": "Нагадування · завтра 10:00 · надіслати акт Мілі"], at: caret) }),
+                // ("action": a reminder chip) left with Actions (owner, 7 December 2026, step 17)
                 ("card", { Ghost.shared.showDraft([["text": "Thanks, Mila! I'll send the act tonight and we can go over the numbers on Thursday at 11 if that works for you.", "label": "thanks + act tonight"],
                                                    ["text": "b", "label": "b"], ["text": "c", "label": "c"]], field: CGRect(x: 300, y: 340, width: 520, height: 40), caret: caret) }),
             ]

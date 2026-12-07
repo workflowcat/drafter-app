@@ -206,9 +206,6 @@ final class Keys {
             if ContextPanel.shared.key(code, event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift]), typed) { return nil }
         }
         if Command.shared.isOpen {
-            if type == .keyDown, code == 6, event.flags.contains(.maskCommand) {   // ⌘Z on a receipt: undo what it made
-                if Thread.isMainThread, Command.shared.keyUndo() { return nil }
-            }
             if type != .flagsChanged { return pass }
         }
         // Right Option = voice (only once the user switched it over from Voice Notes). Works while typing help is paused.
@@ -720,24 +717,8 @@ final class Keys {
     var shownSeq = 0
     var shownRev: Int?       // keyRevision the grey text on screen was asked at (GhostRules.olderThanShown)
 
-    /// After 0.6 s without a key: is the line a task (event, reminder, draft…)? Asked apart from suggestions, so a chip
-    /// read (0.3-1 s) never holds up the next suggestion; any key stops it in the engine too.
-    func scheduleChip() {
-        chipTimer?.invalidate()
-        chipTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: false) { _ in
-            let mine = self.seq
-            guard let s = Focus.spot(skip: Drafter.shared.settings.skip).0, let r = s.rect,
-                  (s.before.components(separatedBy: "\n").last ?? "").split(separator: " ").count >= 3 else { return }
-            let before = s.before
-            Engine.shared.post("/chip", ["before": String(before.suffix(1500))], timeout: 4) { j in
-                guard mine == self.seq, let a = j?["action"] as? [String: Any],
-                      let now = Focus.spot(skip: Drafter.shared.settings.skip).0, now.before == before else { return }
-                self.spot = now
-                Ghost.shared.show("", action: a, at: now.rect ?? r)
-                log("chip \(a["id"] as? String ?? "?") \(j?["ms"] as? Int ?? 0)ms")
-            }
-        }
-    }
+    // The 0.6 s action-chip ask (engine /chip: an event or a reminder in the line) was cut with Actions (owner,
+    // 7 December 2026, step 17); chipTimer stays for the cancels that share it.
 
     func cancel(_ why: String = "cancel", keepStreams: Bool = false) {
         PeopleCards.clear(); EntityCard.shared.hide(); MentionCard.shared.hide(); if !CommandCard.shared.own { CommandCard.shared.hide() }
@@ -845,7 +826,6 @@ final class Keys {
         scheduleIdle(s, before: before, ctx: ctx, mine: mine)   // step 7: a rest after a finished sentence
         guard before.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 else { return }
         let t0 = Date()
-        scheduleChip()
         Reader.schedule(s, context: ctx, seq: mine)
         PauseRewrite.schedule(s, context: ctx, seq: mine)   // a rest: Claude's rewrite as a chip, when on (app/PauseRewrite.swift)
         // held: no ask, except for a word still being typed, whose "→ word" fix comes from the same ask (answer() drops

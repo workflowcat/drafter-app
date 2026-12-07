@@ -78,7 +78,7 @@ class EngineAuth(unittest.TestCase):
             conn.close()
 
     def test_missing_token_is_refused_on_get_and_post(self):
-        for method, path, body in (("GET", "/settings", None), ("GET", "/pending?wait=0", None), ("GET", "/edits", None),
+        for method, path, body in (("GET", "/settings", None), ("GET", "/models", None), ("GET", "/edits", None),
                                    ("GET", "/people?q=x", None), ("POST", "/complete", {"before": "hi"}),
                                    ("POST", "/model-key", {"provider": "anthropic", "key": "made-up"})):
             status, raw = self.call(method, path, body)

@@ -1,12 +1,9 @@
-// The command panel (Dock click or the menu, 2026-10-21): one line typed anywhere - "забукай 30 хв з Савою завтра після обіду", "find a
-// free hour on Thursday", "нагадай скинути акт Мілі в пʼятницю", ";sig" - becomes up to three options (engine
-// /command: Claude Haiku online, the local triggers and model offline). Nothing runs before the user picks: ↑↓ choose,
-// Enter or Tab runs the chosen one, Esc closes. Calendar and reminders are made here with EventKit and can be undone
-// with ⌘Z while the receipt shows. Free slots come from the user's real calendars only; with no
-// calendar access it says so and never makes slots up. Fixed size (Codex review 2026-10-21: switching options changes
-// words, never the shape), the shared card surface.
+// The command panel (2026-10-21; nothing opens it today): one line typed anywhere - a ";sig" snippet key, or words from a
+// recent voice take or recording - becomes options that insert or copy. Nothing runs before the user picks: ↑↓ choose,
+// Enter or Tab runs the chosen one, Esc closes. The Claude Haiku reading, the calendar, reminder and free-slot options,
+// the action files and their ⌘Z undo were cut with Actions (owner, 7 December 2026, Soft 2 step 17). Fixed size (Codex
+// review 2026-10-21: switching options changes words, never the shape), the shared card surface.
 import AppKit
-import EventKit
 
 final class CommandPanel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -31,7 +28,6 @@ final class Command: NSObject, NSTextFieldDelegate {
     private var seq = 0
     private var timer: Timer?
     private var origin: Spot?            // the field the user was in, for snippets and inserts
-    private var undo: (() -> Bool)?
     var isOpen: Bool { panel?.isVisible ?? false }
 
 
@@ -48,7 +44,7 @@ final class Command: NSObject, NSTextFieldDelegate {
         input.frame = NSRect(x: 18, y: 166 - 44, width: 584, height: 28)
         input.isBordered = false; input.drawsBackground = false; input.focusRingType = .exterior
         input.font = .systemFont(ofSize: 17); input.textColor = Native.ink
-        input.placeholderAttributedString = NSAttributedString(string: "What would you like to do? Book…  find a free slot…  task…  ;snippet",
+        input.placeholderAttributedString = NSAttributedString(string: "A ;snippet, or words from a recent take or recording",
             attributes: [.foregroundColor: Native.muted, .font: NSFont.systemFont(ofSize: 17)])
         input.delegate = self
         v.addSubview(input)
@@ -80,7 +76,7 @@ final class Command: NSObject, NSTextFieldDelegate {
         if panel == nil { panel = make() }
         origin = Focus.spot(skip: Drafter.shared.settings.skip).0
         Ghost.shared.hide()
-        input.stringValue = ""; planned = ""; chosen = 0; undo = nil; top = 0
+        input.stringValue = ""; planned = ""; chosen = 0; top = 0
         chosenMoved = false
         options = recent("")
         status.stringValue = options.isEmpty ? "↑↓ choose · ⏎ or ⇥ run · esc close"
@@ -131,7 +127,6 @@ final class Command: NSObject, NSTextFieldDelegate {
 
     func controlTextDidChange(_ n: Notification) {
         seq += 1; chosenMoved = false
-        undo = nil
         let q = input.stringValue.trimmingCharacters(in: .whitespaces)
         options = recent(q).prefix(q.isEmpty ? 9 : 3).map { $0 }; chosen = 0; top = 0; planned = ""
         draw()
@@ -151,16 +146,6 @@ final class Command: NSObject, NSTextFieldDelegate {
             return true
         default: return false
         }
-    }
-
-    /// ⌘Z while a receipt shows (the text field would otherwise take it as text undo).
-    func keyUndo() -> Bool { guard isOpen, undo != nil else { return false }; doUndo(); return true }
-
-    private func doUndo() {
-        let ok = undo?() ?? false
-        undo = nil
-        status.stringValue = ok ? "↩ Undone" : "Could not undo"
-        log("command: undo " + (ok ? "done" : "failed"))
     }
 
     private var top = 0                  // first option shown in the three rows
@@ -184,7 +169,7 @@ final class Command: NSObject, NSTextFieldDelegate {
             self.planned = t; self.chosen = 0
             self.options = ((j?["options"] as? [[String: Any]]) ?? []) + Array(self.recent(t).prefix(3))
             self.top = 0
-            let by = (j?["by"] as? String) == "haiku" ? "Haiku" : (j?["by"] as? String) == "snippet" ? "snippet" : "on this Mac"
+            let by = (j?["by"] as? String) == "snippet" ? "snippet" : "on this Mac"
             self.status.stringValue = self.options.isEmpty ? "No suggestions. Try rephrasing."
                 : "\(by) · " + String(format: "%.1f s", Date().timeIntervalSince(started)) + " · ↑↓ choose · ⏎ run"
             self.draw()
@@ -221,88 +206,15 @@ final class Command: NSObject, NSTextFieldDelegate {
             }
         case "copy":
             History.copy(run["text"] as? String ?? ""); done("Copied · ⌘V to paste")
-        case "snippet.save":
-            Engine.shared.post("/snippet", ["key": run["key"] ?? "", "text": run["text"] ?? ""]) { j in self.done((j?["done"] as? String) ?? "Not saved") }
-        case "eventkit.event": event(run)
-        case "eventkit.reminder": reminder(run)
-        case "eventkit.free": free(run)
-        case "none": status.stringValue = a["chip"] as? String ?? ""
-        default:
-            status.stringValue = "Working…"
-            Engine.shared.post("/act", ["id": a["id"] ?? "", "fields": a["fields"] ?? [:]], timeout: 30) { j in
-                self.done((j?["done"] as? String) ?? (j?["error"] as? String) ?? "Could not complete this")
-            }
+        default: status.stringValue = a["chip"] as? String ?? ""
         }
     }
 
-    /// The result stays in the line for a while (it can be undone there), then the panel goes.
-    private func done(_ text: String, undo: (() -> Bool)? = nil) {
-        self.undo = undo
-        status.stringValue = "✓ " + text + (undo != nil ? " · ⌘Z undo" : "")
+    /// The result stays in the line for a while, then the panel goes.
+    private func done(_ text: String) {
+        status.stringValue = "✓ " + text
         options = []; planned = input.stringValue; draw()
         let mine = seq
-        DispatchQueue.main.asyncAfter(deadline: .now() + (undo != nil ? 6 : 2.5)) { if mine == self.seq { self.close() } }
-    }
-
-    private var store: EKEventStore { Actions.store }
-
-    private func event(_ r: [String: Any]) {
-        store.requestFullAccessToEvents { ok, _ in
-            DispatchQueue.main.async {
-                guard ok else { self.status.stringValue = "Calendar access needed in System Settings › Privacy › Calendars"; return }
-                guard let start = Actions.date(r["start"]) else { self.status.stringValue = "No time specified"; return }
-                let e = EKEvent(eventStore: self.store)
-                e.title = r["title"] as? String ?? "Meeting"; e.startDate = start
-                e.endDate = start.addingTimeInterval(Double(r["minutes"] as? Int ?? 30) * 60)
-                e.notes = "Drafter"; e.calendar = self.store.defaultCalendarForNewEvents
-                do {
-                    try self.store.save(e, span: .thisEvent)
-                    let id = e.eventIdentifier
-                    log("command: event saved \(start)")
-                    self.done("Event «\(e.title ?? "")» in calendar \(e.calendar?.title ?? "")") {
-                        guard let id, let x = self.store.event(withIdentifier: id) else { return false }
-                        return (try? self.store.remove(x, span: .thisEvent)) != nil
-                    }
-                } catch { self.status.stringValue = "Failed: \(error.localizedDescription)" }
-            }
-        }
-    }
-
-    private func reminder(_ r: [String: Any]) {
-        store.requestFullAccessToReminders { ok, _ in
-            DispatchQueue.main.async {
-                guard ok else { self.status.stringValue = "Reminders access needed in System Settings › Privacy › Reminders"; return }
-                let x = EKReminder(eventStore: self.store)
-                x.title = r["title"] as? String ?? "Reminder"
-                x.calendar = self.store.defaultCalendarForNewReminders()
-                if let d = Actions.date(r["due"]) {
-                    x.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: d)
-                    x.addAlarm(EKAlarm(absoluteDate: d))
-                }
-                do {
-                    try self.store.save(x, commit: true)
-                    let id = x.calendarItemIdentifier
-                    self.done("Reminder «\(x.title ?? "")»") {
-                        guard let y = self.store.calendarItem(withIdentifier: id) as? EKReminder else { return false }
-                        return (try? self.store.remove(y, commit: true)) != nil
-                    }
-                } catch { self.status.stringValue = "Failed: \(error.localizedDescription)" }
-            }
-        }
-    }
-
-    /// Free time from the user's own calendars as options that book that slot (Actions.freeSlots). Nothing is invented
-    /// when the calendar cannot be read.
-    private func free(_ r: [String: Any]) {
-        Actions.freeSlots(r) { slots, err in
-            guard let slots else { self.status.stringValue = err ?? "Cannot check the calendar"; return }
-            let minutes = r["minutes"] as? Int ?? 30
-            guard !slots.isEmpty else { self.status.stringValue = "No \(minutes)-minute slots in this period"; return }
-            self.options = slots.map { ["chip": $0.chip, "run": ["kind": "eventkit.event", "title": r["title"] as? String ?? "Meeting",
-                                                                 "start": $0.start, "minutes": minutes] as [String: Any]] }
-            self.chosen = 0; self.top = 0; self.planned = self.input.stringValue
-            self.status.stringValue = "from your calendars · ⏎ book selected slot"
-            self.draw()
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { if mine == self.seq { self.close() } }
     }
 }
