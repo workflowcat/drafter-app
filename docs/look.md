@@ -184,6 +184,19 @@ screen by screen; until a screen moves over, it keeps the look above.
   (`PREVIEW_ONLY=pick` fails otherwise). Not built (new behaviour or unconfirmed keys): the title row with the clip's
   name and time, This clip | Pack of 4, numbers 1-7 that pick a part, ⌘C Copy, Return as Insert, entity pills in the
   text, the big 48 pt foot buttons, the lift and tilt of a picked row.
+- Moved over: the main window's shell (board S2Journal's frame; `app/WindowRail.swift`, `app/WindowSoft2.swift`, numbers
+  in `app/WindowLookRules.swift`). The same window as before (opens 1040x760, smallest 520x380, the system frame and
+  shadow) on Soft 2 paper. A wide window shows the sidebar on `--host` (226 pt, 8 from the edges): the window's lights
+  moved inside it, the character (idle, calm, 24) and "Drafter", then Journal, Names, Links, Screen, Words, Snippets,
+  and Settings and Help at the foot, each with its key cap as on the board (none for Journal, Settings, Help); the page
+  you are on on the flat selection pill. Below 714 pt it is main's icon rail in Soft 2 colours, so a page never gets
+  less room than main gave it. Each place takes clicks over main's 54 x 42 at the row's start only. Page heads: the
+  title 28/34 800, the count after it, the page's line under it. The bar above (Back, Record, ⋯) is unchanged but for
+  its hairline. First page: Shortcuts (board S2Snippets), the same sections, fields and buttons on `--host` panes,
+  labels, well fields, pills on a ledge drawn under them, a trigger as its key cap; every control keeps main's frame.
+  Render with `PREVIEW_ONLY=main zsh scripts/look-preview.sh <out>`; it fails when a control is larger than main's.
+  Not built (new behaviour or the owner's): the status card "Ready to listen", the page head's search field, the
+  board's list and detail layout with Copy and Insert, "Try it", the frame's own 32 pt corners and ledge.
 - Moved over, as far as AppKit allows: the menu-bar menu (board S2MenuBar). It stays a plain NSMenu with today's items,
   titles, keys and order; `MenuLook` in `app/MenuBar.swift` (`app/MenuBarLookRules.swift`) adds the board's marks in
   AppKit's own image column (red mic on Start meeting notes, Recent takes and Transcribe file, green copy on Clipboard

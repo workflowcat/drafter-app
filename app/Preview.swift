@@ -29,6 +29,7 @@ enum UIShots {
         if only == "names" { try namesShots(folder, dark: dark); return }
         if only == "markup" { try markupShots(folder); return }   // the markup editor with pen strokes (PreviewMarkup.swift)   // the Names page (made-up names)
         if only == "window" { try windowShots(folder, dark: dark); return }
+        if only == "main" { try MainWindowPreview.run(folder, dark: dark); return }   // Soft 2 step 15: the window shell and the Shortcuts page
         if only == "stream" { try streamShots(folder, dark: dark); return }   // the journal stream (PreviewStream.swift)
         // the strip style in use for these renders (never read from the settings file): STRIP_STYLE, default composer
         if Pill.shared.forced == nil { Pill.shared.forced = StripStyle.of(ProcessInfo.processInfo.environment["STRIP_STYLE"]) }
