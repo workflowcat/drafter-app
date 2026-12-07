@@ -109,7 +109,7 @@ enum StreamBench {
     /// Scrolling runs in alternating passes in one window, the rows and day heads drawn as main drew them and in Soft 2,
     /// three times each (five each when the first six are more than 5% apart, as on a busy machine); it fails when Soft 2
     /// is still more than 5% over main's: the median of each Soft 2 pass against the main pass beside it (scroll round,
-    /// 7 December 2026). Made-up rows only; numbers only.
+    /// 7 December 2026). The open row's editor keystroke is held to main's the same way. Made-up rows only; numbers only.
     static func journal(dark: Bool) throws {
         let model = WindowModel(); model.preview = true
         let now = TapeBuild.cal.date(from: DateComponents(year: 2026, month: 11, day: 14, hour: 12))!.timeIntervalSince1970
@@ -196,32 +196,59 @@ enum StreamBench {
         print(String(format: "journal bench (%@): keystroke in the search field: median %.2f ms, p90 %.2f ms, %d keys",
                      dark ? "dark" : "light", median(keys), p90(keys), keys.count))
         // the open row's editor: a made-up text row near the top opened and in its editor (E), then "made-up plan" typed
-        // at its end a letter at a time and deleted, two rounds; each keystroke = the draft set + one layout and draw
+        // at its end a letter at a time and deleted, two rounds a pass; each keystroke = the draft set + one layout and
+        // draw. Alternating passes like the scroll's: the rows and the editor's box as main drew them, and in Soft 2
+        // (the open row's other insides are the same in both); held to 5% the same way (editor round, 7 December 2026)
         frame()
+        var editOver = 0.0
         if let it = model.rows.prefix(40).first(where: { $0.doc == nil && !model.hasAudio($0) && !StreamRow.hasPicture($0) && !$0.current.isEmpty }) {
             model.choose(it.id); model.edit()
-            for _ in 0..<5 { frame(); RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
             let base = model.draft
-            var edits: [Double] = []
-            for _ in 0..<2 {
-                var cur = base
-                for ch in " " + word {
-                    cur.append(ch)
-                    let t = CACurrentMediaTime(); model.draft = cur; frame(); edits.append((CACurrentMediaTime() - t) * 1000)
+            func editPass(main: Bool) -> [Double] {
+                use(main: main)
+                for _ in 0..<5 { frame(); RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+                var edits: [Double] = []
+                for _ in 0..<2 {
+                    var cur = base
+                    for ch in " " + word {
+                        cur.append(ch)
+                        let t = CACurrentMediaTime(); model.draft = cur; frame(); edits.append((CACurrentMediaTime() - t) * 1000)
+                    }
+                    while cur.count > base.count {
+                        cur.removeLast()
+                        let t = CACurrentMediaTime(); model.draft = cur; frame(); edits.append((CACurrentMediaTime() - t) * 1000)
+                    }
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.2))
                 }
-                while cur.count > base.count {
-                    cur.removeLast()
-                    let t = CACurrentMediaTime(); model.draft = cur; frame(); edits.append((CACurrentMediaTime() - t) * 1000)
-                }
-                RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+                return edits
             }
+            var mainEdit: [Double] = [], soft2Edit: [Double] = [], soft2Keys: [Double] = []
+            func run(_ order: [Bool]) {
+                for main in order {
+                    let e = editPass(main: main)
+                    if main { mainEdit.append(median(e)) } else { soft2Edit.append(median(e)); soft2Keys += e }
+                }
+            }
+            func editOverNow() -> Double {
+                let r = zip(soft2Edit, mainEdit).compactMap { $1 > 0 ? ($0 / $1 - 1) * 100 : nil }.sorted()
+                return r.isEmpty ? 0 : r.count % 2 == 1 ? r[r.count / 2] : (r[r.count / 2 - 1] + r[r.count / 2]) / 2
+            }
+            run([true, false, false, true, true, false])
+            if editOverNow() > 5 { run([false, true, true, false]) }
+            editOver = editOverNow()
+            use(main: false)
             print(String(format: "journal bench (%@): keystroke in the open row's editor: median %.2f ms, p90 %.2f ms, %d keys",
-                         dark ? "dark" : "light", median(edits), p90(edits), edits.count))
+                         dark ? "dark" : "light", median(soft2Edit), p90(soft2Keys), soft2Keys.count / max(1, soft2Edit.count)))
+            print(String(format: "journal bench (%@): editor keystroke, Soft 2 vs main's drawing in the same run: %.2f vs %.2f ms (%+.1f%% pass by pass; passes Soft 2 %@, main %@)",
+                         dark ? "dark" : "light", median(soft2Edit), median(mainEdit), editOver, list(soft2Edit), list(mainEdit)))
             model.cancelEdit()
         } else { print("journal bench: no text row to edit") }
         w.orderOut(nil)
         if over > 5 {
             throw NSError(domain: "Preview", code: 7, userInfo: [NSLocalizedDescriptionKey: String(format: "the Journal scrolls %.1f%% slower than main's drawing (more than 5%%)", over)])
+        }
+        if editOver > 5 {
+            throw NSError(domain: "Preview", code: 7, userInfo: [NSLocalizedDescriptionKey: String(format: "a keystroke in the open row's editor is %.1f%% slower than main's drawing (more than 5%%)", editOver)])
         }
     }
 
@@ -316,5 +343,23 @@ struct BenchRoot: View {
     let dark: Bool
     var body: some View {
         WindowView(titlebar: true).id(flag.main).environment(\.colorScheme, dark ? .dark : .light)
+    }
+}
+
+/// The open row's editor box as main drew it (a paper face, a blue ring while typing), for the journal bench's
+/// baseline only (`StreamBench.reference`).
+struct TextEditorBoxMain: View {
+    @Binding var text: String
+    let height: CGFloat
+    @FocusState private var focused: Bool
+    var body: some View {
+        TextEditor(text: $text)
+            .font(NativeFont.text(14)).scrollContentBackground(.hidden)
+            .padding(6).frame(height: height)
+            .background(RoundedRectangle(cornerRadius: 6).fill(UIInk.paper))
+            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(focused ? UIInk.blue.opacity(0.6) : UIInk.line, lineWidth: focused ? 1 : 0.5) }
+            .focused($focused)
+            .onAppear { DispatchQueue.main.async { focused = true } }
+            .accessibilityLabel("Edit the text")
     }
 }

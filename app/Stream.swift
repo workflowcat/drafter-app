@@ -759,6 +759,10 @@ struct TextEditorBox: View {
         return min(320, max(minHeight, CGFloat(lines + 1) * 19 + 14))
     }
     var body: some View {
+        if StreamBench.reference { TextEditorBoxMain(text: $text, height: height) }   // the journal bench's baseline
+        else { soft2 }
+    }
+    private var soft2: some View {
         TextEditor(text: $text)
             .font(JournalType.editor).foregroundStyle(S2Ink.ink).scrollContentBackground(.hidden)
             .padding(6).frame(height: height)
