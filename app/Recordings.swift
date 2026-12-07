@@ -468,7 +468,7 @@ enum Mark {
             while let r = low.range(of: t, range: from..<low.endIndex) {
                 if let lo = AttributedString.Index(r.lowerBound, within: a), let hi = AttributedString.Index(r.upperBound, within: a) {
                     a[lo..<hi].backgroundColor = Color(nsColor: Native.blue).opacity(0.22)
-                    a[lo..<hi].foregroundColor = UIInk.ink
+                    a[lo..<hi].foregroundColor = S2Ink.ink
                 }
                 from = r.upperBound
             }
@@ -528,6 +528,9 @@ final class CallStudioNoteDraft: ObservableObject {
     }
 }
 
+/// Soft 2 (step 15): colours, grounds without outlines, the chosen chapter and the playing turn on the selection pill,
+/// people and the project as entity pills (shown only); every control keeps main's size and place
+/// (tests/window_controls_vs_main.sh).
 struct DocView: View {
     @EnvironmentObject var m: WindowModel
     let doc: CallDoc
@@ -563,7 +566,7 @@ struct DocView: View {
             VStack(spacing: 0) {
                 header.padding(.horizontal, 24).padding(.vertical, 16)
                 if !group.isEmpty { mergeOffer.padding(.horizontal, 24).padding(.bottom, 12) }
-                Rectangle().fill(UIInk.line).frame(height: 1)
+                Rectangle().fill(S2Ink.line).frame(height: 1)
                 if wide { wideLayout(proxy) } else { narrowLayout(proxy) }
                 if d.secs > 0 || !d.turns.isEmpty || !d.shots.isEmpty || videoURL != nil {
                     CallMasterTimeline(
@@ -582,7 +585,7 @@ struct DocView: View {
                     )
                 }
             }
-            .foregroundStyle(UIInk.ink).background(UIInk.paper)
+            .foregroundStyle(S2Ink.ink).background(S2Ink.paper)
             .task(id: studioSource) {
                 let source = studioSource
                 chapterTurns = []; chapters = []
@@ -642,7 +645,7 @@ struct DocView: View {
         HStack(alignment: .top, spacing: 0) {
             if chapters.count > 1 {
                 chapterRail(proxy).frame(width: 260)
-                Rectangle().fill(UIInk.line).frame(width: 1)
+                Rectangle().fill(S2Ink.line).frame(width: 1)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -663,7 +666,7 @@ struct DocView: View {
                     conversation(proxy)
                 }.padding(.horizontal, 28).padding(.vertical, 22).frame(maxWidth: .infinity, alignment: .leading)
             }.frame(maxWidth: .infinity)
-            Rectangle().fill(UIInk.line).frame(width: 1)
+            Rectangle().fill(S2Ink.line).frame(width: 1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     ownNotes(proxy)
@@ -680,7 +683,7 @@ struct DocView: View {
             let c = chapters[i]
             VStack(alignment: .leading, spacing: 4) {
                 Text("Chapter \(i + 1) of \(chapters.count) · \(CallTimelineRules.formatOffset(c.start))–\(CallTimelineRules.formatOffset(c.end))")
-                    .font(NativeFont.mono(11)).foregroundStyle(UIInk.muted)
+                    .font(NativeFont.mono(11)).foregroundStyle(S2Ink.g2)
                 Text(c.title).font(NativeFont.display(22)).textSelection(.enabled)
             }
         }
@@ -697,9 +700,9 @@ struct DocView: View {
                     }
                 }.padding(10)
             }
-            Text("↑ ↓ chapters").font(NativeFont.text(11)).foregroundStyle(UIInk.muted).padding(.horizontal, 20).padding(.bottom, 12)
+            Text("↑ ↓ chapters").font(NativeFont.text(11)).foregroundStyle(S2Ink.g2).padding(.horizontal, 20).padding(.bottom, 12)
         }
-        .background(UIInk.soft.opacity(0.5))
+        .background(S2Ink.host)
         .focusable().focusEffectDisabled()
         .onKeyPress(.upArrow) { stepChapter(-1, proxy); return .handled }
         .onKeyPress(.downArrow) { stepChapter(1, proxy); return .handled }
@@ -716,21 +719,20 @@ struct DocView: View {
         let shot = d.shots.first { $0.t >= c.start && $0.t < c.end }
         return HStack(spacing: 10) {
             ZStack {
-                RoundedRectangle(cornerRadius: 4).fill(UIInk.well)
+                RoundedRectangle(cornerRadius: 4).fill(S2Ink.well)
                 if let shot { CallStudioImage(url: d.dir.appendingPathComponent(shot.file), pixels: 120) }
             }
             .frame(width: 46, height: 29).clipShape(RoundedRectangle(cornerRadius: 4))
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(UIInk.line, lineWidth: 0.5))
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(c.title).font(NativeFont.text(13, on ? .semibold : .regular)).lineLimit(2).foregroundStyle(UIInk.ink)
+                Text(c.title).font(NativeFont.text(13, on ? .semibold : .regular)).lineLimit(2).foregroundStyle(S2Ink.ink)
                 Text("\(CallTimelineRules.formatOffset(c.start)) · \(max(1, Int(((c.end - c.start) / 60).rounded()))) min")
-                    .font(NativeFont.mono(11)).foregroundStyle(on ? UIInk.blue : UIInk.muted)
+                    .font(NativeFont.mono(11)).foregroundStyle(on ? S2Ink.main : S2Ink.g2)
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: Native.corner(2)).fill(on ? UIInk.selected : .clear))
+        .background(S2RowGround(on: on, radius: 14))
         .contentShape(Rectangle())
     }
 
@@ -802,7 +804,7 @@ struct DocView: View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(d.whyEmpty(warnings: m.warnings[d.id] ?? []).enumerated()), id: \.offset) { _, w in
                 HStack(alignment: .firstTextBaseline, spacing: 9) {
-                    Circle().fill(w.problem ? UIInk.coral : UIInk.faint).frame(width: 6, height: 6).offset(y: -2)
+                    Circle().fill(w.problem ? S2Ink.rec : S2Ink.disc).frame(width: 6, height: 6).offset(y: -2)
                         .accessibilityHidden(true)
                     Text(w.text).font(NativeFont.text(14)).fixedSize(horizontal: false, vertical: true)
                 }
@@ -811,7 +813,7 @@ struct DocView: View {
                 HStack(spacing: 8) {
                     if reading {
                         ProgressView().controlSize(.small)
-                        Text("Reading again…").font(NativeFont.text(13)).foregroundStyle(UIInk.muted)
+                        Text("Reading again…").font(NativeFont.text(13)).foregroundStyle(S2Ink.g2)
                     } else {
                         Button { m.reread(Entry(id: d.id, when: d.started, app: d.app, text: "", audio: d.id)) } label: {
                             Label("Read again", systemImage: "arrow.clockwise")
@@ -823,7 +825,7 @@ struct DocView: View {
     }
 
     var forAgent: some View {
-        Button { m.sendToAgent(d) } label: { Text("Copy for agent") + Text("  ⇧⌘A").foregroundStyle(UIInk.muted) }
+        Button { m.sendToAgent(d) } label: { Text("Copy for agent") + Text("  ⇧⌘A").foregroundStyle(S2Ink.g2) }
             .keyboardShortcut("a", modifiers: [.command, .shift])
             .help("Copy a line that points Claude or Codex at everything said\(d.shots.isEmpty ? "" : " and the screenshots")")
             .disabled(d.turns.isEmpty)
@@ -835,7 +837,7 @@ struct DocView: View {
                 Text(d.title).font(NativeFont.display(22)).textSelection(.enabled).lineLimit(2)
                 Spacer(minLength: 8)
                 Text([CallDoc.day.string(from: d.started), CallDoc.length(d.secs), d.app].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(NativeFont.text(12)).foregroundStyle(UIInk.muted).lineLimit(2)
+                    .font(NativeFont.text(12)).foregroundStyle(S2Ink.g2).lineLimit(2)
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) { peoplePills; Spacer(minLength: 8); actions }
@@ -845,16 +847,16 @@ struct DocView: View {
     }
     private var peoplePills: some View {
         HStack(spacing: 6) {
+            // the people as Soft 2 entity pills (small); shown only, as before: no click (no person page yet)
             ForEach(d.people, id: \.self) { name in
-                HStack(spacing: 4) { Glyph("user", size: 12); Text(name).lineLimit(1) }
-                    .font(NativeFont.text(12)).padding(.horizontal, 8).padding(.vertical, 4).background(Capsule().fill(UIInk.soft))
+                S2EntityPill(name: name, kind: .person, size: .small).allowsHitTesting(false).accessibilityRemoveTraits(.isButton)
             }
         }
     }
     /// Copy for agent, Share notes (the main one), the rest in More (meeting notes round, 26 November 2026).
     private var actions: some View {
         HStack(spacing: 8) {
-            if d.live { Button("Stop recording") { m.stopRecording() }.tint(UIInk.coral) }
+            if d.live { Button("Stop recording") { m.stopRecording() }.tint(S2Ink.rec) }
             forAgent
             Button { m.copyShareBrief(d, duration: totalSecs, chapters: chapters) } label: { Text("Share notes") }
                 .buttonStyle(.borderedProminent)
@@ -894,7 +896,7 @@ struct DocView: View {
         let what = [recs > 0 ? "\(recs) recording\(recs == 1 ? "" : "s")" : nil, takes > 0 ? "\(takes) voice note\(takes == 1 ? "" : "s")" : nil]
             .compactMap { $0 }.joined(separator: " and ")
         return HStack(spacing: 10) {
-            Image(systemName: "rectangle.stack.badge.plus").foregroundStyle(UIInk.blue).accessibilityHidden(true)
+            Image(systemName: "rectangle.stack.badge.plus").foregroundStyle(S2Ink.main).accessibilityHidden(true)
             Text("\(what) from the same time").font(NativeFont.text(13))
             Spacer(minLength: 8)
             Button("Combine into one") { m.combine(d, group); group = [] }.buttonStyle(.borderedProminent)
@@ -902,7 +904,7 @@ struct DocView: View {
             Button { group = [] } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).accessibilityLabel("Not now")
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
-        .background(RoundedRectangle(cornerRadius: Native.corner(1)).fill(UIInk.soft))
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(S2Ink.host))
     }
 
     private static let hour: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.dateFormat = "HH:mm"; return f }()
@@ -922,7 +924,10 @@ struct DocView: View {
             if d.secs >= 1 { fact("waveform", sides, "Length") }
             if let lang { fact("character.bubble", lang, "Language") }
             if !d.place.isEmpty { fact("mappin.and.ellipse", d.place, "Place") }
-            if !d.project.isEmpty { fact("folder", d.project, "Project") }
+            if !d.project.isEmpty {   // the project as a Soft 2 entity pill, shown only (no click, no project page)
+                S2EntityPill(name: d.project, kind: .project, size: .small).allowsHitTesting(false).accessibilityRemoveTraits(.isButton)
+                    .accessibilityLabel("Project: " + d.project)
+            }
             if !d.details.isEmpty { fact("text.alignleft", d.details, "Notes") }
             if !d.merged.isEmpty { fact("rectangle.stack", "Combined from \(d.merged.count)", "Combined") }
         }
@@ -930,7 +935,7 @@ struct DocView: View {
 
     func fact(_ glyph: String, _ text: String, _ what: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 9) {
-            Image(systemName: glyph).font(.system(size: 12)).foregroundStyle(UIInk.muted).frame(width: 16).accessibilityHidden(true)
+            Image(systemName: glyph).font(.system(size: 12)).foregroundStyle(S2Ink.g2).frame(width: 16).accessibilityHidden(true)
             Text(text).font(NativeFont.text(13)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }.accessibilityElement(children: .combine).accessibilityLabel(what + ": " + text)
     }
@@ -940,9 +945,9 @@ struct DocView: View {
         return VStack(alignment: .leading, spacing: 6) {
             ForEach(d.labels.filter { $0 != "Я" }, id: \.self) { label in
                 HStack(spacing: 8) {
-                    Circle().fill(label == "Я" ? UIInk.blue : UIInk.coral).frame(width: 6, height: 6).accessibilityHidden(true)
-                    Text(CallDoc.who(label)).font(NativeFont.mono(11)).foregroundStyle(UIInk.muted).frame(minWidth: 44, alignment: .leading)
-                    Image(systemName: "arrow.right").font(.system(size: 10)).foregroundStyle(UIInk.faint).accessibilityHidden(true)
+                    Circle().fill(label == "Я" ? S2Ink.main : S2Ink.rec).frame(width: 6, height: 6).accessibilityHidden(true)
+                    Text(CallDoc.who(label)).font(NativeFont.mono(11)).foregroundStyle(S2Ink.g2).frame(minWidth: 44, alignment: .leading)
+                    Image(systemName: "arrow.right").font(.system(size: 10)).foregroundStyle(S2Ink.disc).accessibilityHidden(true)
                     SwiftUI.Menu {
                         ForEach(names, id: \.self) { n in Button(n) { m.setSpeaker(d, label, n) } }
                         if !names.isEmpty { Divider() }
@@ -963,7 +968,7 @@ struct DocView: View {
     func section<C: View>(_ title: String, side: AnyView? = nil, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title).font(NativeFont.display(13)).foregroundStyle(UIInk.muted)
+                Text(title).font(NativeFont.display(13)).foregroundStyle(S2Ink.g2)
                 Spacer(minLength: 8)
                 if let side { side }
             }
@@ -973,14 +978,14 @@ struct DocView: View {
 
     func bullet(_ s: String, _ terms: [String]) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 9) {
-            Circle().fill(UIInk.ink).frame(width: 5, height: 5).offset(y: -3)
+            Circle().fill(S2Ink.ink).frame(width: 5, height: 5).offset(y: -3)
             Text(Mark.text(s, terms)).font(NativeFont.text(14)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     func todo(_ s: String, _ terms: [String]) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 9) {
-            Circle().strokeBorder(UIInk.muted, lineWidth: 1).frame(width: 11, height: 11).offset(y: 1)
+            Circle().strokeBorder(S2Ink.g2, lineWidth: 1).frame(width: 11, height: 11).offset(y: 1)
             Text(Mark.text(s, terms)).font(NativeFont.text(14)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -993,11 +998,11 @@ struct DocView: View {
         let turns = d.turns.filter { speaker == "All" || (speaker == "You" ? CallStudioRules.isMe($0.who) : !CallStudioRules.isMe($0.who)) }
             .filter { t in chapter.map { c in t.start.map { $0 >= c.start && ($0 < c.end || c == chapters.last) } ?? false } ?? true }
         return LazyVStack(alignment: .leading, spacing: 8) {
-            if turns.isEmpty { Text(d.live ? "Words appear here as they are heard." : "No turns for this speaker.").font(NativeFont.text(13)).foregroundStyle(UIInk.muted) }
+            if turns.isEmpty { Text(d.live ? "Words appear here as they are heard." : "No turns for this speaker.").font(NativeFont.text(13)).foregroundStyle(S2Ink.g2) }
             ForEach(turns) { t in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
-                        Circle().fill(CallStudioRules.isMe(t.who) ? UIInk.blue : UIInk.coral).frame(width: 6, height: 6)
+                        Circle().fill(CallStudioRules.isMe(t.who) ? S2Ink.main : S2Ink.rec).frame(width: 6, height: 6)
                         let speaker = CallStudioRules.isMe(t.who) ? "You" : { let n = d.name(t.who); return n == "them" ? "Them" : n }()
                         Text(speaker).font(NativeFont.text(12, .medium))
                         Spacer()
@@ -1005,12 +1010,12 @@ struct DocView: View {
                             Text(t.start.map(CallTimelineRules.formatOffset) ?? "--:--").font(NativeFont.mono(11))
                         }.buttonStyle(.borderless).disabled(t.start == nil || t.start?.isFinite == false)
                             .help("Play from this turn")
-                    }.foregroundStyle(UIInk.muted)
+                    }.foregroundStyle(S2Ink.g2)
                     Text(Mark.text(t.text, terms)).font(NativeFont.text(14)).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 }.padding(12)
-                .background(RoundedRectangle(cornerRadius: Native.corner(2)).fill(activeTurn == t.id ? UIInk.selected : hits.contains(t.id) ? UIInk.soft : .clear))
-                .overlay(alignment: .leading) { if activeTurn == t.id { RoundedRectangle(cornerRadius: 1).fill(UIInk.blue).frame(width: 2).padding(.vertical, 12) } }
+                .background(S2RowGround(on: activeTurn == t.id, hover: hits.contains(t.id), radius: 16))
+                .overlay(alignment: .leading) { if activeTurn == t.id { RoundedRectangle(cornerRadius: 1).fill(S2Ink.main).frame(width: 2).padding(.vertical, 12) } }
                 .id(t.id)
             }
         }
