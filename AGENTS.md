@@ -26,7 +26,7 @@ and goes to the app. Docs write keys in macOS order (⌃⌥⇧⌘) and use "Esc"
 
 ## Parts
 `app/` (all `*.swift` build into one binary; a `*Rules.swift` file is pure, with its test in `tests/`):
-- Typing: Keys, KeyHooks, KeyMap (every key, the one registry), Focus (Accessibility reads and inserts), Ghost, Fixer,
+- Typing: Keys, KeyHooks, KeyMap (every key, the one registry), Focus (Accessibility reads and inserts), Ghost and CaretSoft2 (its Soft 2 tip, glow and dotted lines), Fixer,
   Autocorrect, Typo*, Layout, Words, Typography, LiveType, Put*/Insert*, Rework, PauseRewrite, Reader, Screen and
   ScreenContext (text above the caret).
 - Voice: Voice (the voice process), VoicePipeline, Voice*Rules, Talk*, Mic, Duck, Speed.

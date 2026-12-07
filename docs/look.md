@@ -118,6 +118,17 @@ screen by screen; until a screen moves over, it keeps the look above.
   edge is the user's level: one smooth swell (`S2Swell` in `app/Soft2Rules.swift`: fast up, slow down; under Reduce
   Motion three still steps), moved only by the level updates that already arrive. Render it with
   `PREVIEW_ONLY=notch zsh scripts/look-preview.sh <out>`; `PREVIEW_ONLY=notchbench` prints what one level update costs.
+- Moved over: the caret (board S2Caret): ghost words in a mauve tint with a dotted line (`GhostRules.ghostColour`: a
+  see-through deep tint over light fields, a pale one over dark fields, picked from the field's text colour; an
+  opaque mauve when the field gives no colour), one small paper tip under the caret naming today's keys (⇥ take,
+  ⇧⇥ all when there is more than one word, ⌫ back right after a ⇥ while that setting is on), a short glow on the words
+  ⇥ just took (one Core Animation fade, none under Reduce Motion), the fix ghost as a dotted line in the main colour
+  under the user's letters with "→ word ⇥" in the tip, and a word Drafter changed as grey dots with a "yours: word"
+  tip over it (⇥ only while the caret is in the word). Parts: `app/CaretSoft2.swift`; panels `app/Ghost.swift` and
+  `app/FixMarks.swift`. The tip and the lines take the light or dark palette of the field under them, not the Mac's.
+  Chips, the next-message card and the mid-line and boxed ghost cards keep their look for now. Render with
+  `PREVIEW_ONLY=caret zsh scripts/look-preview.sh <out>`; `PREVIEW_ONLY=ghostbench` prints the ghost's cost per letter,
+  per new ghost, per ⇥ and per fix.
 - Copy is the main button, Insert sits beside it in ink. Colour lives only in chips, the selection, the state light and
   the one main button; no gradients, no blue.
 - Reduce Motion: parts sink at once instead of animating, and the character stands still (in working the ink shows full).

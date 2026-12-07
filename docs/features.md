@@ -11,7 +11,7 @@ below, which are set in `data/settings.json`. "Cloud" marks a feature that needs
 
 | Feature | Key | Default |
 |---|---|---|
-| Ghost text: grey words at the caret in any app, from the local model | | on |
+| Ghost text: tinted words with a dotted line at the caret in any app, from the local model; a small tip under the caret names the keys | | on |
 | Take one word, or run the chip shown | ⇥ | on |
 | Take the whole suggestion | ⇧⇥ | on |
 | Take it back right after ⇥ | ⌫ | on |
