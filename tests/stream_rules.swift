@@ -8,7 +8,7 @@ import Foundation
     static func check(_ ok: Bool, _ what: String) { if !ok { bad += 1; print("FAIL " + what) } }
 
     static func main() {
-        scopes(); keys(); player(); editing()
+        scopes(); keys(); player(); editing(); order()
         print(bad == 0 ? "stream rules: pass" : "stream rules: \(bad) failed"); exit(bad == 0 ? 0 : 1)
     }
 
@@ -124,5 +124,15 @@ import Foundation
         check(StreamRules.undo(original: "a", before: "b") == S.change("b"), "undo to the earlier change")
         check(StreamRules.points("• one\n\n- two\n  three  ") == ["one", "two", "three"], "points from the editor")
         check(StreamRules.canCombine(3, texts: 2) && !StreamRules.canCombine(3, texts: 1) && !StreamRules.canCombine(1, texts: 1), "combine needs two texts")
+    }
+
+    static func order() {
+        func o(_ w: [String]) -> [String] { StreamRules.openRowOrder(w).map { w[$0] } }
+        check(o(["Insert", "Copy", "Edit", "Pick parts"]) == ["Copy", "Insert", "Edit", "Pick parts"], "a text row: Copy main, Insert beside it")
+        check(o(["Insert", "Copy", "Copy as…", "Pick parts", "Revert"]) == ["Copy", "Insert", "Copy as…", "Pick parts", "Revert"], "nothing else moves")
+        check(o(["Open", "Edit", "Copy", "Copy for agent"]) == ["Open", "Edit", "Copy", "Copy for agent"], "a recording: no Insert, unchanged")
+        check(o(["Send again", "Copy"]) == ["Send again", "Copy"] && o(["Insert"]) == ["Insert"] && o([]) == [], "one of the two: unchanged")
+        check(o(["Copy", "Insert"]) == ["Copy", "Insert"], "already in order")
+        check(o(["Insert", "Copy"]).count == 2 && Set(StreamRules.openRowOrder(["Insert", "Copy", "Edit"])) == [0, 1, 2], "each button once")
     }
 }

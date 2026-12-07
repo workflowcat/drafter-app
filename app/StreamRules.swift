@@ -217,6 +217,15 @@ enum StreamRules {
     }
     /// Combine: enough items to make one draft (recordings and screenshots are not text).
     static func canCombine(_ picked: Int, texts: Int) -> Bool { picked >= 2 && texts >= 2 }
+    /// The open row's buttons in order (owner's ruling of 7 December 2026: Copy is the main button, Insert beside it, as
+    /// everywhere else): Copy moves to just before Insert when a row has both; nothing else moves, and a row with only one
+    /// of them keeps its order. The first is the main button unless the row plays sound (then Play is). Returns indexes.
+    static func openRowOrder(_ words: [String]) -> [Int] {
+        var order = Array(words.indices)
+        guard let ins = words.firstIndex(of: "Insert"), let copy = words.firstIndex(of: "Copy"), copy > ins else { return order }
+        order.remove(at: copy); order.insert(copy, at: ins)
+        return order
+    }
 }
 
 // MARK: - the player

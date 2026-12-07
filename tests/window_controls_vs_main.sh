@@ -8,7 +8,9 @@
 # palette and S2Ink), drawn backgrounds (.background, shapes only on these pages: no room, no clicks), outlines
 # (.overlay with a strokeBorder), comments, and the Soft 2 parts that keep main's frame (S2PagePill = PagePillButton,
 # S2PageSearchField = PageSearchField, S2PageField = PageField, S2PagePane(padding: 14) = PageCard, S2SectionHead =
-# PageSectionHead; their sizes are measured by PREVIEW_ONLY=main). Any other difference fails.
+# PageSectionHead; their sizes are measured by PREVIEW_ONLY=main). Named rulings (`ruled`): the open row's Copy is the
+# main button with Insert beside it (owner, 7 December 2026: the order only; the buttons, their sizes and keys are
+# main's). Any other difference fails.
 # Usage: zsh tests/window_controls_vs_main.sh
 set -e
 root=${0:A:h:h}
@@ -53,6 +55,12 @@ shown_only = {
     'peoplePills': (r'private var peoplePills: some View', 'a recording\'s people as entity pills, shown only'),
     'projectFact': (r'if !d\.project\.isEmpty', 'a recording\'s project as an entity pill, shown only'),
 }
+# rulings, named here and nowhere else: a line that differs from main's on purpose, mapped back to main's line
+ruled = {
+    'copyMain': (r'let raw = m\.actions\(it\), acts = StreamRules\.openRowOrder\(raw\.map\(\\\.word\)\)\.map \{ raw\[\$0\] \}',
+                 'let acts = m.actions(it)',
+                 "the open row: Copy is the main button, Insert beside it (owner's ruling of 7 December 2026); the same buttons, sizes and keys"),
+}
 def cut(b, pat):
     m = re.search(pat, b)
     if not m: return b
@@ -76,6 +84,8 @@ for name in sys.argv[2:]:
             t = t.replace(a, b2)
         t = re.sub(r'S2PagePane\(padding: (\d+)\)', lambda x: 'PageCard(padding: ' + x.group(1) + ')', t)
         t = re.sub(r'^return ', '', t)
+        for pat, main_line, _ in ruled.values():
+            if re.fullmatch(pat, t): t = main_line
         out.append(t)
 print('\n'.join(out))
 EOF
@@ -106,7 +116,7 @@ for spec in $pages; do
   { echo "== $f"; norm $root/$f "$@" } >> $tmp/here.txt
 done
 if diff -u $tmp/main.txt $tmp/here.txt > $tmp/diff.txt; then
-  echo "window controls vs $ref: same, $(wc -l < $tmp/main.txt | tr -d ' ') lines (Words, Links, Screen, Settings, Names, the Tidy sheets, the workspace, a recording, the Journal's row actions)"
+  echo "window controls vs $ref: same, $(wc -l < $tmp/main.txt | tr -d ' ') lines (Words, Links, Screen, Settings, Names, the Tidy sheets, the workspace, a recording, the Journal's row actions); rulings: the open row's Copy main, Insert beside it (owner, 7 December 2026)"
 else
   echo "window controls vs $ref: DIFFERENT"; cat $tmp/diff.txt; exit 1
 fi

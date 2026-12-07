@@ -279,8 +279,11 @@ screen by screen; until a screen moves over, it keeps the look above.
   level meter in Soft 2 colours. Standard macOS buttons, menus, the slider and the link buttons stay the system's.
   The row actions keep main's code for size and place: `RowMenu`, `ActionRow`, `EditorButtons`, a transcript line
   (`TurnLine`: its Save and Cancel, main's fonts) and the Combine card (main's fonts) are compared by
-  `tests/window_controls_vs_main.sh`. No action was added or moved: the open text row still shows Insert as the main
-  button with Copy beside it (the board's rule is Copy main, Insert beside it; left for the owner). Not built: the
+  `tests/window_controls_vs_main.sh`. No action was added. The open row's order follows the rule (owner's ruling of 7
+  December 2026): Copy is the main button with Insert beside it on every row that has both (typed, voice, copied text,
+  links, files, pictures, code and the other copied kinds; on a row with sound Play stays main and Copy, Insert follow
+  it); recordings (Copy, no Insert) and screenshots (Insert, no Copy) are unchanged (`StreamRules.openRowOrder`, a
+  named ruling in the controls check). Keys stay: ⌘C copy, ⌘↵ insert, ↵ edit on a text row. Not built: the
   native menus and buttons of the foot's notice and picked bar are unchanged system controls.
 - Idle cost (7 December 2026): the character is calm inside working surfaces and moves only on Welcome and empty
   states. The sidebar's and the recording window's characters are one still drawing (`S2Character.still`, no timer);

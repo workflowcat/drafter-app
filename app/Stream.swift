@@ -822,7 +822,7 @@ struct ActionRow: View {
     @EnvironmentObject var m: WindowModel
     let it: TapeItem
     var body: some View {
-        let acts = m.actions(it)
+        let raw = m.actions(it), acts = StreamRules.openRowOrder(raw.map(\.word)).map { raw[$0] }
         let audio = m.hasAudio(it)
         let mainWord = audio ? "" : acts.first?.word ?? ""   // audio: Play (the player) is the main action
         let main = acts.first { $0.word == mainWord }
