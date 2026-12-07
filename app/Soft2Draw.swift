@@ -166,6 +166,32 @@ enum S2Draw {
         NSGraphicsContext.restoreGraphicsState()
     }
 
+    /// A hover tip (`.s2-tip`, flipped view): a paper capsule on the tip drop, the word in ink and its key cap, above
+    /// `bar` (under it when there is no room), centred on `r`, kept inside `bounds`.
+    static func tip(_ word: String, key: String = "", over r: NSRect, bar: NSRect, bounds: NSRect) {
+        guard !word.isEmpty else { return }
+        let ww = width(word, .small), kw = key.isEmpty ? 0 : capWidth(key) + 8
+        let h = S2Space.keyCapMin.height + S2Ledge.keyCap.rest + 8, w = 12 + ww + kw + (key.isEmpty ? 12 : 6)
+        var y = bar.minY - 8 - h
+        if y < bounds.minY + 2 { y = bar.maxY + 8 }
+        let x = min(max(r.midX - w / 2, bounds.minX + 4), bounds.maxX - 4 - w)
+        let t = NSRect(x: x.rounded(), y: y.rounded(), width: w.rounded(.up), height: h)
+        panel(t, radius: h / 2, face: .paper, drop: .tip)
+        line(word, .small, c(.ink), x: t.minX + 12, mid: t.midY)
+        if !key.isEmpty { keyCap(key, x: t.minX + 12 + ww + 8, mid: t.midY) }
+    }
+    /// A small key cap for a tight place (the capture pill's buttons, a cap inside a 30 pt button): `h` high on its
+    /// 2 pt ledge, the key cap's type. Returns its width.
+    @discardableResult
+    static func miniCap(_ key: String, x: CGFloat, mid: CGFloat, h: CGFloat = 17, _ s: Cap = .plain) -> CGFloat {
+        let l = capLook(s), w = max(h + 2, width(key, .keyCap) + 10)
+        let r = NSRect(x: x, y: (mid - h / 2 - 1).rounded(), width: w, height: h)
+        ledged(r, radius: 6, face: c(l.face), ledge: 2, ledgeColor: c(l.ledge.color))
+        line(key, .keyCap, c(l.fg), x: r.minX + (w - width(key, .keyCap)) / 2, mid: r.midY)
+        return w
+    }
+    static func miniCapWidth(_ key: String, h: CGFloat = 17) -> CGFloat { max(h + 2, width(key, .keyCap) + 10) }
+
     /// The caret (`.s2-caret`): 3 wide, 1.05 em high, round ends, in the voice colour.
     static func caret(x: CGFloat, mid: CGFloat, size: CGFloat) {
         let h = (size * 1.05).rounded()

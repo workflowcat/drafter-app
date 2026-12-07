@@ -39,6 +39,7 @@ enum UIShots {
         if only == "strips" { try stripStyles(folder); return }   // every style, both themes, and the two contact sheets
         if only == "notchbench" { notchBench(); return }   // the voice strip's draw cost per level update
         if only == "ghostbench" { ghostBench(); return }
+        if only == "capture" { try Capture.preview(folder, dark: ""); return }   // Soft 2 step 12: the capture overlay and pill, the deck, markup and scroll next to it
         if only == "caret" { try caretShots(folder); return }   // Soft 2 step 8: ghost, tip, glow, fix, fix mark on three grounds   // the ghost's main-thread cost per keystroke and per new ghost
         if only == "notch" { try notchShots(folder); return }   // Soft 2 step 7: the strip at three levels, recording, the call offer
         if only == "quick" { try Quick.shared.preview(folder); return }

@@ -521,7 +521,9 @@ final class CaptureView: NSView {
     override func mouseUp(with e: NSEvent) { model?.up(at(e)) }
     override func mouseMoved(with e: NSEvent) { model?.moved(at(e)); if model?.pick == .region || model?.pick == .scroll { needsDisplay = true } }
 
-    /// The dim, the hole (the region or the window under the mouse) with a hairline and its size, the hint line.
+    /// Soft 2 (7 December 2026, the S2Capture board): the warm dim, the hole (the region or the window under the
+    /// mouse) ringed in paper, a dragged region's 8 knobs and its size chip, the hint at the top and the pill at the
+    /// bottom of the screen under the mouse. Look only: what is taken and every key are as before.
     override func draw(_ dirty: NSRect) {
         guard let m = model else { return }
         let local = { (r: NSRect) in r.offsetBy(dx: -self.screen.minX, dy: -self.screen.minY) }
@@ -530,21 +532,59 @@ final class CaptureView: NSView {
         if m.pick == .window, let h = m.hover { hole = local(h.frame) }
         let path = NSBezierPath(rect: bounds)
         if let hole { path.append(NSBezierPath(rect: hole)); path.windingRule = .evenOdd }
-        NSColor.black.withAlphaComponent(0.38).setFill(); path.fill()
+        S2Draw.c(.s2pDim).setFill(); path.fill()
         if let hole, hole.width > 0 {
-            NSColor.white.withAlphaComponent(0.9).setStroke()
-            let edge = NSBezierPath(rect: hole.insetBy(dx: -0.5, dy: -0.5)); edge.lineWidth = 1; edge.stroke()
+            let ring = NSBezierPath(roundedRect: hole.insetBy(dx: -1, dy: -1), xRadius: 3, yRadius: 3); ring.lineWidth = 2
+            S2Draw.c(S2Draw.dark ? .g1 : .paper).setStroke(); ring.stroke()
             if m.pick == .region || m.pick == .scroll {
-                let s = "\(Int(hole.width)) × \(Int(hole.height))", a = TapeDraw.at(Native.mono(11), .white)
-                let w = TapeDraw.width(s, a) + 12
-                let r = NSRect(x: hole.maxX - w, y: max(4, hole.minY - 24), width: w, height: 20)
-                NSColor.black.withAlphaComponent(0.6).setFill(); NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4).fill()
-                (s as NSString).draw(at: NSPoint(x: r.minX + 6, y: r.minY + 3), withAttributes: a)
+                // the knobs (`.s2p-knob`): 14 pt, paper on the key cap's ledge (drawn upright: the ledge goes down)
+                for x in [hole.minX, hole.midX, hole.maxX] { for y in [hole.minY, hole.midY, hole.maxY] where !(x == hole.midX && y == hole.midY) {
+                    let k = NSRect(x: x - 7, y: y - 7, width: 14, height: 14)
+                    S2Draw.c(S2Draw.dark ? .depth : .kcLedge).setFill(); NSBezierPath(ovalIn: k.offsetBy(dx: 0, dy: -2)).fill()
+                    S2Draw.c(S2Draw.dark ? .ink : .paper).setFill(); NSBezierPath(ovalIn: k).fill()
+                } }
+                // the size chip (`.s2p-size`): under the region's right end, inside it when there is no room under it
+                let s = "\(Int(hole.width)) × \(Int(hole.height))", t = S2Type(size: 13, line: 18, weight: 800, tabular: true)
+                let w = S2Draw.width(s, t) + 24, h: CGFloat = 24
+                var y = hole.minY - 14 - h
+                if y < 4 { y = hole.minY + 12 }
+                let r = NSRect(x: max(4, hole.maxX - w), y: y, width: w, height: h)
+                S2Draw.c(.depth).setFill(); NSBezierPath(roundedRect: r.offsetBy(dx: 0, dy: -2), xRadius: h / 2, yRadius: h / 2).fill()
+                S2Draw.c(.paper).setFill(); NSBezierPath(roundedRect: r, xRadius: h / 2, yRadius: h / 2).fill()
+                S2Draw.line(s, t, S2Draw.c(.g1), x: r.minX + 12, mid: r.midY)
             }
         }
-        // the toolbar: bottom centre of the screen under the mouse
+        // the hint and the pill: on the screen under the mouse
         guard preview || screen.contains(NSEvent.mouseLocation) else { return }
+        CaptureView.hint(m.pick, dragging: m.from != nil, in: bounds)
         CaptureView.toolbar(m.mode, pick: m.pick, hover: m.hoverTool, in: bounds)
+    }
+
+    /// The hint at the top (`.s2p-bubble`): the screenshot chip, what to do, then the keys that work now (all of them
+    /// already in ShotRules.key: space window or region, ↵ whole screen, esc). Drawn only; it takes no click.
+    static func hint(_ pick: ShotRules.Pick, dragging: Bool, in b: NSRect) {
+        let lead: String, keys: [(String, String)]
+        switch pick {
+        case .window: lead = "Click a window"; keys = [("space", "region"), ("↵", "whole screen"), ("esc", "")]
+        case .scroll: lead = "Drag a region, then scroll"; keys = [("esc", "")]
+        default: lead = "Drag a region"; keys = dragging ? [("esc", "")] : [("space", "window"), ("↵", "whole screen"), ("esc", "")]
+        }
+        let bold = S2Type(size: 14, line: 20, weight: 800), h: CGFloat = 40
+        let parts = keys.map { S2Draw.capWidth($0.0) + ($0.1.isEmpty ? 0 : 7 + S2Draw.width($0.1, .base)) }
+        let w = 10 + 24 + 10 + S2Draw.width(lead, bold) + parts.reduce(0) { $0 + 14 + $1 } + 16
+        let top = b.maxY - 34   // under the menu bar
+        let area = NSRect(x: ((b.width - w) / 2).rounded() - 10, y: top - h - 14, width: w + 20, height: h + 14)
+        ShotPill.drawUnflipped(area) { _ in
+            let r = NSRect(x: 10, y: 4, width: w, height: h)
+            S2Draw.ledged(r, radius: h / 2, face: S2Draw.c(.paper), ledge: 3, ledgeColor: S2Draw.c(.depth))
+            S2Draw.chip(.screen, center: NSPoint(x: r.minX + 10 + 12, y: r.midY), side: 24)
+            var x = r.minX + 10 + 24 + 10
+            x += S2Draw.line(lead, bold, S2Draw.c(.ink), x: x, mid: r.midY)
+            for (k, words) in keys {
+                x += 14
+                x += words.isEmpty ? S2Draw.keyCap(k, x: x, mid: r.midY) : S2Draw.hint(k, words, x: x, mid: r.midY, type: .base, color: S2Draw.c(.g1))
+            }
+        }
     }
 
     /// The pill's faces: the picked capture mode and the on options lifted; the send-to button shows the last target's
@@ -568,16 +608,67 @@ final class CaptureView: NSView {
         }
     }
 
-    /// The capture pill (ShotRules.toolbarPill), drawn flipped through an image over its area and its tip's room.
+    /// The capture pill (ShotRules.toolbarPill: today's 42 pt buttons, groups and hit areas), drawn in Soft 2 (the
+    /// S2Capture board's `.s2p-strip`): a paper bar on its ledge and drop, each button a symbol over its key cap, the
+    /// chosen ones lifted on the selection tint, a hovered one on the well, 2 pt group lines; the word comes up in the
+    /// tip. The markup pill and the strip keep app/ShotPill.swift. Drawn flipped through an image over its area.
     static func toolbar(_ mode: ShotRules.Mode, pick: ShotRules.Pick, hover: ShotRules.Tool? = nil, in b: NSRect) {
         let p = ShotRules.toolbarPill(screen: b.size)
-        let area = NSRect(x: 0, y: p.bar.minY - 12, width: b.width, height: p.bar.height + 12 + 44)
+        let below: CGFloat = min(p.bar.minY, 60), above: CGFloat = 52
+        let area = NSRect(x: 0, y: p.bar.minY - below, width: b.width, height: p.bar.height + below + above)
         let faces = Self.faces(mode, pick: pick)
         ShotPill.drawUnflipped(area) { box in
-            // flipped inside the area: y from its top
             func flip(_ r: CGRect) -> CGRect { CGRect(x: r.minX, y: area.maxY - r.maxY, width: r.width, height: r.height) }
             let fp = ShotRules.Pill(bar: flip(p.bar), items: p.items.map(flip), dividers: p.dividers)
-            ShotPill.draw(fp, faces: faces, hover: hover?.rawValue, bounds: box)
+            S2Pill.draw(fp, faces: faces, tools: ShotRules.Tool.allCases, hover: hover?.rawValue, bounds: box)
+        }
+    }
+}
+
+/// The Soft 2 capture pill's drawing (flipped). Only the capture overlay draws with it.
+enum S2Pill {
+    static func symbol(_ t: ShotRules.Tool) -> String {
+        switch t {
+        case .region: return "plus.viewfinder"; case .window: return "macwindow"; case .screen: return "display"
+        case .scroll: return "arrow.down.doc"; case .keep: return "bookmark"; case .text: return "text.alignleft"
+        case .target: return "paperplane"; case .cancel: return "xmark"
+        }
+    }
+    static func draw(_ p: ShotRules.Pill, faces: [PillFace], tools: [ShotRules.Tool], hover: Int?, bounds: NSRect) {
+        S2Draw.panel(p.bar, radius: p.bar.height / 2, face: .paper, drop: S2Drop(ledge: 6, y: 24, blur: 50))
+        for x in p.dividers {
+            S2Draw.c(.line).setFill()
+            NSBezierPath(roundedRect: NSRect(x: x.rounded() - 1, y: p.bar.minY + 12, width: 2, height: p.bar.height - 24), xRadius: 1, yRadius: 1).fill()
+        }
+        for (i, r) in p.items.enumerated() where i < faces.count && i < tools.count {
+            let f = faces[i], over = hover == i
+            let body = {
+                let fg = S2Draw.c(f.on || over ? .ink : .g1)
+                let gr = NSRect(x: r.minX, y: r.minY + 2, width: r.width, height: 20)
+                if let icon = f.icon {
+                    icon.draw(in: NSRect(x: r.midX - 9, y: gr.midY - 9, width: 18, height: 18), from: .zero, operation: .sourceOver, fraction: 1,
+                              respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high])
+                } else {
+                    S2Draw.symbol(symbol(tools[i]), in: gr, size: 14, color: fg, weight: .semibold)
+                }
+                let cw = S2Draw.miniCapWidth(f.key)
+                S2Draw.miniCap(f.key, x: (r.midX - cw / 2).rounded(), mid: r.maxY - 11)
+            }
+            if f.on {
+                // `.s2p-tool-on`: lifted 3 pt and turned 1.5 degrees on the selection tint and its 4 pt ledge
+                NSGraphicsContext.saveGraphicsState()
+                let t = NSAffineTransform()
+                t.translateX(by: r.midX, yBy: r.midY - 3); t.rotate(byDegrees: -1.5); t.translateX(by: -r.midX, yBy: -r.midY); t.concat()
+                S2Draw.ledged(r, radius: 16, face: S2Draw.c(.selT), ledge: 4, ledgeColor: S2Draw.c(.selS))
+                body()
+                NSGraphicsContext.restoreGraphicsState()
+            } else {
+                if over { S2Draw.ledged(r, radius: 16, face: S2Draw.c(.well), ledge: 0) }
+                body()
+            }
+        }
+        if let h = hover, h < faces.count, h < p.items.count {
+            S2Draw.tip(faces[h].word, key: faces[h].key, over: p.items[h], bar: p.bar, bounds: bounds)
         }
     }
 }
@@ -676,6 +767,7 @@ extension Capture {
         try previewScroll(folder, dark: dark)
         for (name, setup) in [("capture-scroll", { (m: Capture) in m.pick = .scroll; m.from = NSPoint(x: 180, y: 140); m.to = NSPoint(x: 880, y: 560); m.hoverTool = .scroll }),
                               ("capture-region", { (m: Capture) in m.from = NSPoint(x: 260, y: 200); m.to = NSPoint(x: 820, y: 520); m.hoverTool = .window }),
+                              ("capture-region-start", { (m: Capture) in m.hoverTool = nil }),
                               ("capture-window-keep", { (m: Capture) in m.pick = .window; m.mode = .keep
                                   m.hover = (1, NSRect(x: 140, y: 110, width: 760, height: 500)) })] {
             m.from = nil; m.to = nil; m.hover = nil; m.hoverTool = nil; m.pick = .region; m.mode = .paste
@@ -773,9 +865,23 @@ extension Capture {
         four[1].caption = "this is the order form, the second step"
         note.pics = four; note.picked = 2
         note.view.reset(); note.view.maxH = .greatestFiniteMagnitude; note.view.fit(); try save(note.view, "capture-deck-four")
+        // click targets against round 5's (Panel buttons): none larger
+        let oldFoot = [DeckRules.FootAct.copyAll, .insertAll].map { f in Panel.buttonWidth(Panel.Button(glyph: f.glyph, word: f.word(count: 4), key: f.key(captureKey: "⌘⇧5", returnKey: true), prominent: f == .insertAll)) }
+        let oldWords = [DeckRules.ShotAct.copy, .insert].map { a in Panel.buttonWidth(Panel.Button(glyph: a.glyph, word: a.word()), font: Panel.hint) }
+        let newFoot = note.view.footButtons().map { "\($0.0) \(Int($0.1.width))x\(Int($0.1.height))" }
+        let newShot = note.view.shotButtons(2).map { "\($0.0) \(Int($0.1.width))x\(Int($0.1.height))" } + note.view.shotButtons(1).prefix(1).map { "row \($0.0) \(Int($0.1.width))x\(Int($0.1.height))" }
+        print("deck targets: round 5 foot copyAll/insertAll \(oldFoot.map { Int($0) }) x 30, next 36x30, words copy/insert \(oldWords.map { Int($0) }) x 26, tools 26x26, close 24x24")
+        print("deck targets: Soft 2 \(newFoot + newShot), close \(Int(note.view.closeRect.width))x\(Int(note.view.closeRect.height))")
+        let tb = ShotRules.toolbarPill(screen: size)
+        print("capture pill: \(tb.items.count) buttons \(Int(tb.items[0].width))x\(Int(tb.items[0].height)), bar \(Int(tb.bar.width))x\(Int(tb.bar.height))")
         let r1 = note.view.box(1)
         note.view.hovered = 1; note.view.hoverAct = (1, .markup)
         try save(note.view, "capture-deck-tip")
+        note.view.hovered = 2; note.view.hoverAct = (2, .retake)
+        try save(note.view, "capture-deck-card-tip")
+        note.view.hovered = nil; note.view.hoverAct = nil; note.view.hoverFoot = .next
+        try save(note.view, "capture-deck-next-tip")
+        note.view.hoverFoot = nil
         note.view.hovered = nil; note.view.hoverAct = nil
         note.listeningFor = four[2].id; note.levels = [0.2, 0.55, 0.9, 0.7, 0.4]; note.heardLive = "and here the button does nothing"
         note.view.previewTalking = true
@@ -808,8 +914,9 @@ extension Capture {
                 if dim {
                     let hole = NSRect(x: 820, y: 150, width: 360, height: 220)
                     let p = NSBezierPath(rect: r); p.append(NSBezierPath(rect: hole)); p.windingRule = .evenOdd
-                    NSColor.black.withAlphaComponent(0.38).setFill(); p.fill()
-                    NSColor.white.setStroke(); NSBezierPath(rect: hole.insetBy(dx: -0.5, dy: -0.5)).stroke()
+                    S2Draw.c(.s2pDim).setFill(); p.fill()
+                    let ring = NSBezierPath(roundedRect: hole.insetBy(dx: -1, dy: -1), xRadius: 3, yRadius: 3); ring.lineWidth = 2
+                    S2Draw.c(S2Draw.dark ? .g1 : .paper).setStroke(); ring.stroke()
                 }
                 // the panel's own shadow, as the window server casts it from the drawn shapes
                 NSGraphicsContext.saveGraphicsState()

@@ -1,12 +1,14 @@
 // The capture deck, round 5 "Stack" (23 November 2026; the user: the deck "must not wander", one column instead of a
 // long strip, larger images, the actions on each shot). Rounds 4-4c ("Hand": a fan of cards above the caret, one bar
-// under it) are in docs/rounds/2026-11-17-deck.md. Now: one panel in the floating-panel style (app/Panel.swift): a head
-// with the count (drag it to move the deck) and a close x; one column of shots, newest at the bottom, each 272 pt wide in
-// its own shape, left edges aligned, 10 pt apart, the selected one with a 2 pt accent ring; on the hovered or selected
-// shot its own buttons: Insert, Copy, Delete at its foot, Voice, Mark up, Pin, Take again as round symbols at its top
-// right; its caption under it. The foot: Next shot, Copy all, Insert all (filled, with ↵ while ↵ still inserts). The
-// column scrolls up and down only past 70% of the screen (DeckRules.placeStack); a new shot scrolls it to the bottom.
-// A click on a shot selects it; nothing is inserted by a click on a picture. A drag up or down reorders.
+// under it) are in docs/rounds/2026-11-17-deck.md. Soft 2 look (7 December 2026, the S2Stack board): one paper panel on
+// its ledge; the head: the screenshot chip, "Shots", the count, a round + for the next shot and the close x (drag the
+// head to move the deck); one column, oldest at the top: the selected shot open on the selection tint (its number and
+// time, round Mark up, Voice, Take again and Delete, the picture, its caption, Copy and Insert for this one), the others
+// folded to 52 pt rows (number, a small picture, the caption, the time; on hover the same actions as round symbols);
+// the foot: "All N, in order", Copy all, Insert all (ink, with ↵ while ↵ still inserts). Every action and key is the
+// one round 5 had; Pin left the deck (the owner's cut, 7 December 2026: app/Pin.swift stays). The column scrolls up
+// and down only past 70% of the screen (DeckRules.placeStack); a new shot scrolls it to the bottom. A click on a shot
+// selects it; nothing is inserted by a click on a picture. A drag up or down reorders.
 // The deck never takes the user's keys: its panel never becomes key, so their caret stays in their app. Rules: app/DeckRules.swift.
 import AppKit
 
@@ -18,7 +20,12 @@ final class HandView: NSView {
 
     // MARK: geometry (flipped view points)
 
-    static let pad = DeckRules.stackPad, corner: CGFloat = Panel.corner, tool: CGFloat = 26
+    static let pad = DeckRules.stackPad, corner: CGFloat = S2Radius.panel, tool: CGFloat = 26
+    /// A folded shot's row, the space between shots, the open card's inner pad, its picture's most width.
+    static let rowH: CGFloat = 52, gap: CGFloat = 8, cardPad: CGFloat = 12, small: CGFloat = 24
+    static var imageW: CGFloat { DeckRules.stackW - 2 * cardPad }
+    static let titleType = S2Type(size: 18, line: 24, weight: 800), countType = S2Type(size: 13, line: 18, weight: 800, tabular: true)
+    static let rowType = S2Type(size: 14, line: 20, weight: 600), captionType = S2Type(size: 15, line: 21, weight: 700)
     /// The most the panel may be high before the list scrolls (CaptureNote sets it from the screen when it places it).
     var maxH: CGFloat = .greatestFiniteMagnitude
     private var count: Int { model?.pics.count ?? 0 }
@@ -26,34 +33,42 @@ final class HandView: NSView {
     private var width: CGFloat { DeckRules.stackW + 2 * Self.pad }
     var headRect: NSRect { NSRect(x: Self.pad, y: Self.pad, width: DeckRules.stackW, height: DeckRules.stackHeadH) }
     var closeRect: NSRect { NSRect(x: headRect.maxX - 24, y: headRect.midY - 12, width: 24, height: 24) }
+    /// The next shot: a round + left of the close x (28 pt, under round 5's 36 x 30 button).
+    var nextRect: NSRect { NSRect(x: closeRect.minX - 8 - 28, y: headRect.midY - 14, width: 28, height: 28) }
     var listTop: CGFloat { headRect.maxY + 8 }
-    /// One shot's box and its caption lines, in list coordinates (0 at the list's top).
+    private func open(_ i: Int) -> Bool { i == selected }
+    /// The caption lines of shot `i` (and a take's words so far, faint).
     private func caption(_ i: Int) -> [(String, Bool)] {
         guard let m = model, m.pics.indices.contains(i) else { return [] }
         let p = m.pics[i]
-        var out = DeckRules.label(p.caption, width: 44, lines: 2).map { ($0, false) }
+        var out = DeckRules.label(p.caption, width: 30, lines: 2).map { ($0, false) }
         if m.listeningFor == p.id, talking {
             let live = m.heardLive.trimmingCharacters(in: .whitespaces)
-            if !live.isEmpty { out += DeckRules.labelTail(live, width: 44).map { ($0.line, true) } }
+            if !live.isEmpty { out += DeckRules.labelTail(live, width: 30).map { ($0.line, true) } }
         }
         return Array(out.suffix(3))
     }
-    private func boxSize(_ i: Int) -> CGSize {
-        guard let m = model, m.pics.indices.contains(i) else { return CGSize(width: DeckRules.stackW, height: DeckRules.stackMinH) }
-        return DeckRules.stackBox(pixels: CGSize(width: m.pics[i].shot.width, height: m.pics[i].shot.height))
+    /// The open card's picture: the column's picture size, narrowed to the card's inside.
+    private func imageSize(_ i: Int) -> CGSize {
+        guard let m = model, m.pics.indices.contains(i) else { return CGSize(width: Self.imageW, height: 150) }
+        let s = DeckRules.stackImage(pixels: CGSize(width: m.pics[i].shot.width, height: m.pics[i].shot.height))
+        let k = min(1, Self.imageW / max(1, s.width))
+        return CGSize(width: (s.width * k).rounded(), height: max(24, (s.height * k).rounded()))
     }
-    private static let capLH: CGFloat = 17
-    private func cardHeight(_ i: Int) -> CGFloat {
-        let n = caption(i).count
-        return boxSize(i).height + (n > 0 ? 6 + CGFloat(n) * Self.capLH : 0)
+    private func captionH(_ i: Int) -> CGFloat { max(40, CGFloat(max(1, caption(i).count)) * Self.captionType.line + 12) }
+    private func itemHeight(_ i: Int) -> CGFloat {
+        guard open(i) else { return Self.rowH }
+        let p = Self.cardPad
+        return p + Self.tool + 10 + imageSize(i).height + 10 + captionH(i) + 10 + Self.tool + p
     }
     /// Where each shot sits in the list (deck order: oldest at the top, newest at the bottom).
     private func offsets() -> [CGFloat] {
         var y: CGFloat = 0, out: [CGFloat] = []
-        for i in 0..<count { out.append(y); y += cardHeight(i) + DeckRules.stackGap }
+        for i in 0..<count { out.append(y); y += itemHeight(i) + Self.gap }
         return out
     }
-    var contentH: CGFloat { count == 0 ? 0 : offsets().last! + cardHeight(count - 1) }
+    /// The open card stands 6 pt on its ledge: the list keeps room for it under the last shot.
+    var contentH: CGFloat { count == 0 ? 0 : offsets().last! + itemHeight(count - 1) + 6 }
     var listH: CGFloat { max(0, min(contentH, maxH - DeckRules.stackChrome)) }
     var listRect: NSRect { NSRect(x: 0, y: listTop, width: width, height: listH) }
     var footY: CGFloat { listRect.maxY + 10 }
@@ -61,14 +76,23 @@ final class HandView: NSView {
     private var scrolls: Bool { contentH > listH + 0.5 }
     /// Shot `i`'s box in the view (it can be scrolled out of the list).
     func box(_ i: Int) -> NSRect {
-        let o = offsets(), s = boxSize(i)
-        return NSRect(x: Self.pad, y: listTop + (o.indices.contains(i) ? o[i] : 0) - scrollY, width: s.width, height: s.height)
+        let o = offsets()
+        return NSRect(x: Self.pad, y: listTop + (o.indices.contains(i) ? o[i] : 0) - scrollY, width: DeckRules.stackW, height: itemHeight(i))
+    }
+    /// The open card's parts: its head row, picture, caption field and the row of Copy and Insert.
+    private func cardParts(_ b: NSRect, _ i: Int) -> (head: NSRect, image: NSRect, caption: NSRect, acts: NSRect) {
+        let p = Self.cardPad, im = imageSize(i)
+        let head = NSRect(x: b.minX + p, y: b.minY + p, width: b.width - 2 * p, height: Self.tool)
+        let image = NSRect(x: b.minX + p + ((Self.imageW - im.width) / 2).rounded(), y: head.maxY + 10, width: im.width, height: im.height)
+        let cap = NSRect(x: b.minX + p, y: image.maxY + 10, width: b.width - 2 * p, height: captionH(i))
+        let acts = NSRect(x: b.minX + p, y: cap.maxY + 10, width: b.width - 2 * p, height: Self.tool)
+        return (head, image, cap, acts)
     }
 
     @discardableResult
     func fit(room: CGFloat = 0) -> NSSize {
         scrollY = DeckRules.clampScroll(scrollY, content: contentH, room: listH)
-        let s = NSSize(width: width, height: (footY + DeckRules.stackFootH + Self.pad).rounded(.up))
+        let s = NSSize(width: width, height: (footY + DeckRules.stackFootH + Self.pad + DeckRules.stackLedge).rounded(.up))
         frame = NSRect(origin: .zero, size: s)
         return s
     }
@@ -85,33 +109,40 @@ final class HandView: NSView {
     var previewReturn = false
     var returnHint: Bool { previewReturn || model?.returnHint == true }
     private var captureKey: String { Capture.keys.first ?? "" }
-    private func footButton(_ f: DeckRules.FootAct) -> Panel.Button {
-        let key = f.key(captureKey: captureKey, returnKey: returnHint)
-        return Panel.Button(glyph: f.glyph, word: f == .next ? "" : f.word(count: count), key: f == .next ? "" : key, prominent: f == .insertAll)
+    /// A pill button's width: its symbol, its word, a small key cap.
+    private static func pillW(_ word: String, glyph: Bool, key: String = "", type: S2Type = .button) -> CGFloat {
+        (glyph ? 26 : 14) + S2Draw.width(word, type) + (key.isEmpty ? (glyph ? 9 : 14) : 8 + S2Draw.miniCapWidth(key, h: 18) + 6)
     }
-    /// The foot: the next shot as a round-cornered symbol button at the left, Copy all and Insert all at the right.
+    /// The deck's own buttons: the next shot in the head, Copy all and Insert all at the foot's right.
     func footButtons() -> [(DeckRules.FootAct, NSRect)] {
         let y = footY, h = DeckRules.stackFootH, right = Self.pad + DeckRules.stackW
-        let ia = Panel.buttonWidth(footButton(.insertAll)), ca = Panel.buttonWidth(footButton(.copyAll))
-        return [(.next, NSRect(x: Self.pad, y: y, width: h + 6, height: h)),
+        let ia = Self.pillW(DeckRules.FootAct.insertAll.word(count: count), glyph: false, key: returnHint ? "↵" : "", type: .buttonMain)
+        let ca = Self.pillW(DeckRules.FootAct.copyAll.word(count: count), glyph: false, type: .buttonMain)
+        return [(.next, nextRect),
                 (.copyAll, NSRect(x: right - ia - 8 - ca, y: y, width: ca, height: h)),
                 (.insertAll, NSRect(x: right - ia, y: y, width: ia, height: h))]
     }
-    /// Shot `i`'s own buttons: Insert, Copy, Delete in its box's foot, the symbols at its top right.
+    /// Shot `i`'s own buttons. Open: Mark up, Voice, Take again, Delete as round symbols in its head; Copy (main) and
+    /// Insert (ink) under its caption. Folded: the same six as 24 pt round symbols at the row's right.
     func shotButtons(_ i: Int) -> [(DeckRules.ShotAct, NSRect)] {
-        let b = box(i), h: CGFloat = 26
+        let b = box(i)
         var out: [(DeckRules.ShotAct, NSRect)] = []
-        var x = b.minX + 8
-        for a in DeckRules.ShotAct.words {
-            let w = Panel.buttonWidth(Panel.Button(glyph: a.glyph, word: a.word()), font: Panel.hint)
-            out.append((a, NSRect(x: x, y: b.maxY - 8 - h, width: w, height: h))); x += w + 6
-        }
-        var tx = b.maxX - 8 - Self.tool
-        for a in DeckRules.ShotAct.tools.reversed() {
-            out.append((a, NSRect(x: tx, y: b.minY + 8, width: Self.tool, height: Self.tool))); tx -= Self.tool + 6
+        if open(i) {
+            let parts = cardParts(b, i), t = Self.tool
+            var tx = parts.head.maxX - t
+            for a in Self.cardTools.reversed() { out.append((a, NSRect(x: tx, y: parts.head.minY, width: t, height: t))); tx -= t + 6 }
+            let cw = Self.pillW(DeckRules.ShotAct.copy.word(), glyph: true), iw = Self.pillW(DeckRules.ShotAct.insert.word(), glyph: true)
+            out.append((.copy, NSRect(x: parts.acts.minX, y: parts.acts.minY, width: cw, height: t)))
+            out.append((.insert, NSRect(x: parts.acts.minX + cw + 8, y: parts.acts.minY, width: iw, height: t)))
+        } else {
+            let s = Self.small, n = CGFloat(Self.rowActs.count)
+            var x = b.maxX - 10 - n * s - (n - 1) * 3
+            for a in Self.rowActs { out.append((a, NSRect(x: x, y: (b.midY - s / 2).rounded(), width: s, height: s))); x += s + 3 }
         }
         return out
     }
+    static let cardTools: [DeckRules.ShotAct] = [.markup, .voice, .retake, .delete]
+    static let rowActs: [DeckRules.ShotAct] = [.insert, .copy, .voice, .markup, .retake, .delete]
     private func enabled(_ a: DeckRules.ShotAct) -> Bool {
         guard let m = model else { return false }
         switch a { case .insert: return DeckRules.mayInsert(busy: m.inserting, count: m.pics.count); case .retake: return !m.collecting; default: return true }
@@ -120,8 +151,6 @@ final class HandView: NSView {
         guard let m = model else { return false }
         switch f { case .insertAll: return DeckRules.mayInsert(busy: m.inserting, count: m.pics.count); case .next: return !m.collecting; case .copyAll: return !m.pics.isEmpty }
     }
-    /// The shot whose own buttons show: the one under the mouse, else the selected one.
-    private var active: Int? { hovered ?? selected }
 
     // MARK: state
 
@@ -162,9 +191,10 @@ final class HandView: NSView {
     }
     override func mouseMoved(with e: NSEvent) { hover(convert(e.locationInWindow, from: nil)) }
     override func mouseExited(with e: NSEvent) { hover(nil) }
+    /// A shot's button under the mouse: the open card's always, a folded row's while the mouse is on it.
     private func actAt(_ p: NSPoint) -> (Int, DeckRules.ShotAct)? {
-        guard let a = active, listRect.contains(p) else { return nil }
-        return shotButtons(a).first { $0.1.contains(p) }.map { (a, $0.0) }
+        guard let i = shot(at: p) else { return nil }
+        return shotButtons(i).first { $0.1.contains(p) }.map { (i, $0.0) }
     }
     private func hover(_ p: NSPoint?) {
         guard held == nil, dragDeck == nil else { return }
@@ -173,7 +203,7 @@ final class HandView: NSView {
         let s = p.flatMap { shot(at: $0) }
         if s != hovered { hovered = s }
         hoverAct = p.flatMap { actAt($0) }
-        if let q = p, headRect.contains(q), !hoverClose { NSCursor.openHand.set() } else { NSCursor.arrow.set() }
+        if let q = p, headRect.contains(q), !hoverClose, hoverFoot == nil { NSCursor.openHand.set() } else { NSCursor.arrow.set() }
         needsDisplay = true
     }
     override func scrollWheel(with e: NSEvent) {
@@ -254,7 +284,6 @@ final class HandView: NSView {
             let on = m.listeningFor.flatMap { id in m.pics.firstIndex { $0.id == id } }
             m.micTap(on ?? i)
         case .markup: m.markup(i)
-        case .pin: m.pin(i)
         case .retake: m.retake(i)
         }
         needsDisplay = true
@@ -264,21 +293,27 @@ final class HandView: NSView {
     override func accessibilityLabel() -> String? {
         "Screenshot deck, \(count) pictures, picture \((selected ?? 0) + 1) selected. Buttons on each picture: " +
             DeckRules.ShotAct.allCases.map { $0.word(listening: listening) }.joined(separator: ", ") +
-            ". At the foot: " + DeckRules.FootAct.allCases.map { $0.word(count: count) }.joined(separator: ", ")
+            ". Next shot in the head. At the foot: " + [DeckRules.FootAct.copyAll, .insertAll].map { $0.word(count: count) }.joined(separator: ", ")
     }
 
-    // MARK: drawing
+    // MARK: drawing (Soft 2 tokens: app/Soft2Draw.swift)
+
+    private static let clock: DateFormatter = { let f = DateFormatter(); f.dateFormat = "H:mm"; return f }()
+    private func c(_ t: S2Token) -> NSColor { S2Draw.c(t) }
 
     override func draw(_ dirty: NSRect) {
         guard let m = model else { return }
-        Panel.ground(bounds, radius: Self.corner)
+        let face = NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height - DeckRules.stackLedge)
+        S2Draw.ledged(face, radius: Self.corner, face: c(.paper), ledge: DeckRules.stackLedge, ledgeColor: c(.depth))
         drawHead()
         NSGraphicsContext.saveGraphicsState()
-        NSRect(x: 0, y: listRect.minY - 3, width: width, height: listRect.height + 6).clip()
+        NSRect(x: 0, y: listRect.minY - 4, width: width, height: listRect.height + 8).clip()
         for i in 0..<count where held?.i != i || held?.moved != true { drawShot(i, at: box(i)) }
         if let h = held, h.moved, m.pics.indices.contains(h.i) {
             let to = box(dropAt(h))
-            Native.blue.setFill(); NSRect(x: Self.pad, y: (h.dy < 0 ? to.minY - 6 : to.maxY + 4).rounded(), width: DeckRules.stackW, height: 2).fill()
+            c(.main).setFill()
+            NSBezierPath(roundedRect: NSRect(x: Self.pad + 8, y: (h.dy < 0 ? to.minY - 6 : to.maxY + 2).rounded(), width: DeckRules.stackW - 16, height: 3),
+                         xRadius: 1.5, yRadius: 1.5).fill()
             drawShot(h.i, at: box(h.i).offsetBy(dx: 0, dy: h.dy), lifted: true)
         }
         NSGraphicsContext.restoreGraphicsState()
@@ -287,109 +322,191 @@ final class HandView: NSView {
         drawTip()
     }
 
+    /// The head: the screenshot chip, "Shots" and the count (or "Taking the next one…"), the round + and the close x.
     private func drawHead() {
-        let h = headRect, f = Panel.strong, a = TapeDraw.at(f, Native.ink)
-        let title = count == 1 ? "1 shot" : "\(count) shots"
-        TapeDraw.glyph("image", NSRect(x: h.minX + 2, y: h.midY - 8, width: 16, height: 16), color: Native.muted)
-        (title as NSString).draw(at: NSPoint(x: h.minX + 26, y: TapeDraw.lineTop(f, mid: h.midY)), withAttributes: a)
+        let h = headRect, mid = h.midY
+        S2Draw.chip(.screen, center: NSPoint(x: h.minX + 2 + 13, y: mid), side: 26)
+        var x = h.minX + 2 + 26 + 10
         if model?.collecting == true {
-            let ha = TapeDraw.at(Panel.hint, Native.blue), tx = h.minX + 26 + TapeDraw.width(title, a) + 10
-            ("taking the next one…" as NSString).draw(at: NSPoint(x: tx, y: TapeDraw.lineTop(Panel.hint, mid: h.midY)), withAttributes: ha)
+            S2Draw.line("Taking the next one…", Self.rowType, c(.g1), x: x, mid: mid, width: nextRect.minX - 8 - x)
+        } else {
+            x += S2Draw.line("Shots", Self.titleType, c(.ink), x: x, mid: mid) + 8
+            let n = "\(count)", cw = max(28, S2Draw.width(n, Self.countType) + 16)
+            let cr = NSRect(x: x, y: mid - 12, width: cw, height: 24)
+            S2Draw.ledged(cr, radius: 12, face: c(.well), ledge: 0)
+            S2Draw.line(n, Self.countType, c(.g1), x: cr.minX + (cw - S2Draw.width(n, Self.countType)) / 2, mid: cr.midY)
         }
-        let c = closeRect
-        if hoverClose { Native.hover.setFill(); NSBezierPath(ovalIn: c).fill() }
-        TapeDraw.glyph("close", c.insetBy(dx: 7, dy: 7), color: hoverClose ? Native.ink : Native.muted)
-        Panel.divider(x0: 0, x1: width, y: h.maxY + 4)
+        let nr = nextRect, over = hoverFoot == .next, down = pressed?.key == "foot\(DeckRules.FootAct.next.rawValue)", on = enabled(.next)
+        S2Draw.ledged(nr.offsetBy(dx: 0, dy: down ? 1 : 0), radius: 14, face: c(over ? .well : .paper), ledge: down ? 1 : 2, ledgeColor: c(.depth))
+        let ring = NSBezierPath(ovalIn: nr.offsetBy(dx: 0, dy: down ? 1 : 0).insetBy(dx: 0.75, dy: 0.75)); ring.lineWidth = 1.5; c(.line).setStroke(); ring.stroke()
+        S2Draw.symbol("plus", in: nr.offsetBy(dx: 0, dy: down ? 1 : 0), size: 13, color: c(on ? .ink : .g2), weight: .bold)
+        let cr = closeRect
+        if hoverClose { c(.well).setFill(); NSBezierPath(ovalIn: cr).fill() }
+        S2Draw.symbol("xmark", in: cr, size: 11, color: c(hoverClose ? .ink : .g2), weight: .bold)
     }
 
-    /// One shot: its box on the card ground, the picture in its own shape at the left, a 2 pt accent ring when it is
-    /// the selected one of two or more; its buttons on hover or selection; a take listening for it; its caption under it.
+    /// One shot: open on the selection tint, or folded to a row; a take listening for it rings it in the voice colour.
     private func drawShot(_ i: Int, at b: NSRect, lifted: Bool = false) {
         guard let m = model, m.pics.indices.contains(i) else { return }
-        let pc = m.pics[i], on = listens(i), sel = i == selected && count > 1
-        let shape = NSBezierPath(roundedRect: b, xRadius: Panel.control, yRadius: Panel.control)
-        NSGraphicsContext.saveGraphicsState()
-        if lifted { Panel.softShadow().set() }
-        Native.soft.setFill(); shape.fill()
-        NSGraphicsContext.restoreGraphicsState()
-        let im = DeckRules.stackImage(pixels: CGSize(width: pc.shot.width, height: pc.shot.height))
-        let ir = NSRect(x: b.minX, y: (b.midY - im.height / 2).rounded(), width: min(im.width, b.width), height: im.height)
-        if let th = pc.thumb {
+        if lifted {
             NSGraphicsContext.saveGraphicsState()
-            shape.addClip()
-            th.draw(in: ir, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high])
+            let sh = NSShadow(); sh.shadowColor = c(.drop); sh.shadowBlurRadius = 14; sh.shadowOffset = NSSize(width: 0, height: -8); sh.set()
+            c(.paper).setFill(); NSBezierPath(roundedRect: b, xRadius: open(i) ? 22 : 20, yRadius: open(i) ? 22 : 20).fill()
             NSGraphicsContext.restoreGraphicsState()
         }
-        let edge = NSBezierPath(roundedRect: b.insetBy(dx: 0.25, dy: 0.25), xRadius: Panel.control, yRadius: Panel.control)
-        Native.line.setStroke(); edge.lineWidth = 0.5; edge.stroke()
-        if sel || on {
-            let rr = NSBezierPath(roundedRect: b.insetBy(dx: -2, dy: -2), xRadius: Panel.control + 2, yRadius: Panel.control + 2)
-            rr.lineWidth = 2; (on ? Native.coral : Native.blue).setStroke(); rr.stroke()
+        if open(i) { drawCard(i, b) } else { drawRow(i, b) }
+        if listens(i) {
+            let rr = NSBezierPath(roundedRect: b.insetBy(dx: -2, dy: -2), xRadius: 24, yRadius: 24)
+            rr.lineWidth = 2; c(.cVoice).setStroke(); rr.stroke()
         }
-        if on { drawListening(b) }
-        if !lifted, held == nil, i == active { drawButtons(i) }
-        for (k, (l, faint)) in caption(i).enumerated() {
-            TapeDraw.line(l, NSRect(x: b.minX + 2, y: b.maxY + 6 + CGFloat(k) * Self.capLH, width: b.width - 4, height: Self.capLH + 2),
-                          TapeDraw.at(Panel.hint, faint ? Native.faint : Native.muted))
+        _ = m
+    }
+    /// The number chip (`.s2-nchip`): ink round, its number on it.
+    private func number(_ i: Int, center p: NSPoint) {
+        let r = NSRect(x: p.x - 12, y: p.y - 12, width: 24, height: 24)
+        c(.solid).setFill(); NSBezierPath(ovalIn: r).fill()
+        let n = "\(i + 1)", t = Self.countType
+        S2Draw.line(n, t, c(.onSolid), x: r.minX + (24 - S2Draw.width(n, t)) / 2, mid: r.midY)
+    }
+    private func picture(_ i: Int, in r: NSRect, radius: CGFloat, fill: Bool) {
+        guard let m = model, m.pics.indices.contains(i), let th = m.pics[i].thumb else { return }
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius).addClip()
+        let s = th.size, k = fill ? max(r.width / max(1, s.width), r.height / max(1, s.height)) : min(r.width / max(1, s.width), r.height / max(1, s.height))
+        let d = NSRect(x: r.midX - s.width * k / 2, y: r.midY - s.height * k / 2, width: s.width * k, height: s.height * k)
+        th.draw(in: d, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high])
+        NSGraphicsContext.restoreGraphicsState()
+        let e = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius); e.lineWidth = 1; c(.line).setStroke(); e.stroke()
+    }
+    /// A folded shot (`.s2p-strow`): number, a small picture, the caption (or "No caption"), the time; on hover its
+    /// actions as round symbols over the caption's end and the time.
+    private func drawRow(_ i: Int, _ b: NSRect) {
+        guard let m = model else { return }
+        let over = hovered == i && held == nil
+        S2Draw.ledged(NSRect(x: b.minX, y: b.minY, width: b.width, height: b.height - 3), radius: 20,
+                      face: c(over ? .host : .host2), ledge: 3, ledgeColor: c(.depth))
+        let mid = (b.minY + (b.height - 3) / 2).rounded()
+        number(i, center: NSPoint(x: b.minX + 8 + 12, y: mid))
+        picture(i, in: NSRect(x: b.minX + 40, y: mid - 19, width: 58, height: 38), radius: 8, fill: true)
+        let tx = b.minX + 40 + 58 + 10
+        let actsX = over ? (shotButtons(i).first?.1.minX ?? b.maxX) - 6 : b.maxX - 12
+        if !over {
+            let t = Self.clock.string(from: m.pics[i].at)
+            let tw = S2Draw.width(t, .time)
+            S2Draw.line(t, .time, c(.g2), x: b.maxX - 14 - tw, mid: mid)
+            let cap = m.pics[i].caption.trimmingCharacters(in: .whitespacesAndNewlines)
+            S2Draw.line(cap.isEmpty ? "No caption" : cap, Self.rowType, c(cap.isEmpty ? .g2 : .ink), x: tx, mid: mid, width: max(0, b.maxX - 14 - tw - 10 - tx))
+        } else {
+            let cap = m.pics[i].caption.trimmingCharacters(in: .whitespacesAndNewlines)
+            if actsX - tx > 30 { S2Draw.line(cap, Self.rowType, c(.ink), x: tx, mid: mid, width: actsX - tx) }
+            drawButtons(i)
         }
     }
-    /// A take listening for the shot: its live level and "listening" at its bottom right.
-    private func drawListening(_ b: NSRect) {
+    /// The open shot (`.s2p-card-sel`): on the selection tint and its ledge; number, time and round tools; the picture;
+    /// its caption in a paper field (a take's level and words while it listens); Copy and Insert, "this one".
+    private func drawCard(_ i: Int, _ b: NSRect) {
         guard let m = model else { return }
-        let lr = NSRect(x: b.maxX - 8 - 112, y: b.maxY - 8 - 26, width: 112, height: 26)
-        Panel.ground(lr, radius: 13)
-        TapeDraw.glyph("microphone", NSRect(x: lr.minX + 8, y: lr.midY - 7, width: 14, height: 14), color: Native.coral)
-        for (k, v) in DeckRules.bars(m.levels, n: 4).enumerated() {
-            let h = max(3, v * 14)
-            (v > 0.05 ? Native.coral : Native.faint).setFill()
-            NSBezierPath(roundedRect: NSRect(x: lr.minX + 27 + CGFloat(k) * 5, y: lr.midY - h / 2, width: 3, height: h), xRadius: 1.5, yRadius: 1.5).fill()
+        let parts = cardParts(b, i)
+        S2Draw.ledged(b, radius: 22, face: c(.selT), ledge: 6, ledgeColor: c(.selS))
+        number(i, center: NSPoint(x: parts.head.minX + 12, y: parts.head.midY))
+        S2Draw.line(Self.clock.string(from: m.pics[i].at), .time, c(.g2), x: parts.head.minX + 32, mid: parts.head.midY)
+        c(.paper).setFill(); NSBezierPath(roundedRect: parts.image.insetBy(dx: -4, dy: -4), xRadius: 14, yRadius: 14).fill()
+        picture(i, in: parts.image, radius: 10, fill: false)
+        // the caption field
+        let cf = parts.caption
+        S2Draw.ledged(cf, radius: 18, face: c(.paper), ledge: 0)
+        let lines = caption(i)
+        var tx = cf.minX + 14
+        if listens(i) {
+            S2Draw.symbol("mic.fill", in: NSRect(x: tx - 2, y: cf.midY - 9, width: 18, height: 18), size: 13, color: c(.cVoice))
+            tx += 20
+            for (k, v) in DeckRules.bars(m.levels, n: 4).enumerated() {
+                let h = max(3, v * 16)
+                c(v > 0.05 ? .cVoice : .g2).setFill()
+                NSBezierPath(roundedRect: NSRect(x: tx + CGFloat(k) * 5, y: cf.midY - h / 2, width: 3, height: h), xRadius: 1.5, yRadius: 1.5).fill()
+            }
+            tx += 28
         }
-        ("listening" as NSString).draw(at: NSPoint(x: lr.minX + 52, y: TapeDraw.lineTop(Panel.hint, mid: lr.midY)), withAttributes: TapeDraw.at(Panel.hint, Native.ink))
+        if lines.isEmpty {
+            S2Draw.line(listens(i) ? "Listening…" : "Say a caption with the mic", .base, c(.g2), x: tx, mid: cf.midY, width: cf.maxX - 14 - tx)
+        } else {
+            let top = cf.midY - CGFloat(lines.count) * Self.captionType.line / 2
+            for (k, (l, faint)) in lines.enumerated() {
+                S2Draw.line(l, Self.captionType, c(faint ? .g2 : .ink), x: tx, mid: top + (CGFloat(k) + 0.5) * Self.captionType.line, width: cf.maxX - 14 - tx)
+            }
+        }
+        drawButtons(i)
+        if count > 1, let last = shotButtons(i).last?.1 {
+            let w = S2Draw.width("this one", .small)
+            if parts.acts.maxX - w > last.maxX + 8 { S2Draw.line("this one", .small, c(.g2), x: parts.acts.maxX - w, mid: parts.acts.midY) }
+        }
+    }
+    private func symbolName(_ a: DeckRules.ShotAct, live: Bool) -> String {
+        switch a {
+        case .insert: return "arrow.turn.down.right"; case .copy: return "doc.on.doc"; case .delete: return "trash"
+        case .voice: return live ? "stop.fill" : "mic"; case .markup: return "pencil"; case .retake: return "arrow.counterclockwise"
+        }
     }
     private func drawButtons(_ i: Int) {
         let down = pressed?.key
-        for (a, r) in shotButtons(i) {
-            let over = hoverAct.map { $0.0 == i && $0.1 == a } ?? false, d = down == "shot\(i).\(a.rawValue)"
-            if DeckRules.ShotAct.words.contains(a) {
-                NSGraphicsContext.saveGraphicsState(); Panel.softShadow().set()
-                Native.card.setFill(); NSBezierPath(roundedRect: r, xRadius: Panel.control, yRadius: Panel.control).fill()
-                NSGraphicsContext.restoreGraphicsState()
-                Panel.button(Panel.Button(glyph: a.glyph, word: a.word(), destructive: a == .delete), in: r, hover: over, down: d, enabled: enabled(a), font: Panel.hint)
-            } else {
-                let live = a == .voice && listens(i)
-                NSGraphicsContext.saveGraphicsState(); Panel.softShadow().set()
-                (live ? Native.coral : over ? Native.card : Native.card.withAlphaComponent(0.92)).setFill(); NSBezierPath(ovalIn: r).fill()
-                NSGraphicsContext.restoreGraphicsState()
-                let e = NSBezierPath(ovalIn: r.insetBy(dx: 0.25, dy: 0.25)); e.lineWidth = 0.5; (over ? Native.controlEdge : Native.line).setStroke(); e.stroke()
-                TapeDraw.glyph(live ? "stop.fill" : a.glyph, r.insetBy(dx: 6.5, dy: 6.5), color: live ? .white : enabled(a) ? (over ? Native.ink : Native.muted) : Native.faint)
+        for (a, r0) in shotButtons(i) {
+            let over = hoverAct.map { $0.0 == i && $0.1 == a } ?? false, d = down == "shot\(i).\(a.rawValue)", on = enabled(a)
+            let r = r0.offsetBy(dx: 0, dy: d ? 1 : 0)
+            if open(i), a == .copy || a == .insert {
+                // Copy is the main button, Insert sits beside it in ink (.s2-main, .s2-inkbtn)
+                let main = a == .copy
+                S2Draw.ledged(r, radius: r.height / 2, face: c(main ? .main : .solid), ledge: d ? 1 : 3, ledgeColor: c(main ? .mainLedge : .solidLedge))
+                if over && !d { c(.onMain).withAlphaComponent(0.12).setFill(); NSBezierPath(roundedRect: r, xRadius: r.height / 2, yRadius: r.height / 2).fill() }
+                let fg = c(main ? .onMain : .onSolid).withAlphaComponent(on ? 1 : 0.5)
+                S2Draw.symbol(symbolName(a, live: false), in: NSRect(x: r.minX + 8, y: r.minY, width: 14, height: r.height), size: 11, color: fg, weight: .bold)
+                S2Draw.line(a.word(), .button, fg, x: r.minX + 26, mid: r.midY)
+                continue
             }
+            let live = a == .voice && listens(i)
+            S2Draw.ledged(r, radius: r.height / 2, face: c(live ? .cVoice : over ? .well : .paper), ledge: d ? 0 : 2, ledgeColor: c(.depth))
+            let fg: NSColor = live ? c(.onChip) : !on ? c(.g2).withAlphaComponent(0.5) : a == .delete && over ? c(.cVoice) : c(over ? .ink : .g1)
+            S2Draw.symbol(symbolName(a, live: live), in: r, size: r.width > 25 ? 12 : 11, color: fg, weight: .semibold)
         }
     }
     private func drawScroller() {
         let r = listRect, th = max(24, r.height * r.height / max(1, contentH))
         let ty = r.minY + (r.height - th) * scrollY / max(1, contentH - r.height)
-        Native.faint.setFill(); NSBezierPath(roundedRect: NSRect(x: width - 6, y: ty, width: 3, height: th), xRadius: 1.5, yRadius: 1.5).fill()
+        c(.g2).withAlphaComponent(0.5).setFill(); NSBezierPath(roundedRect: NSRect(x: width - 6, y: ty, width: 3, height: th), xRadius: 1.5, yRadius: 1.5).fill()
     }
+    /// The foot (`.s2p-dfoot`): a 2 pt line, "All N, in order", Copy all (main) and Insert all (ink, ↵ while ↵ inserts).
     private func drawFoot() {
-        Panel.divider(x0: 0, x1: width, y: footY - 5)
-        for (f, r) in footButtons() {
-            let over = hoverFoot == f, d = pressed?.key == "foot\(f.rawValue)"
-            Panel.button(footButton(f), in: r, hover: over, down: d, enabled: enabled(f))
+        c(.line).setFill(); NSRect(x: 0, y: footY - 6, width: width, height: 2).fill()
+        let buttons = footButtons().filter { $0.0 != .next }
+        let mid = footY + DeckRules.stackFootH / 2
+        if let first = buttons.first?.1 {
+            let room = first.minX - 8 - (Self.pad + 4)
+            let long = count > 1 ? "All \(count), in order" : "1 shot", short = count > 1 ? "All \(count)" : ""
+            let s = S2Draw.width(long, .small) <= room ? long : short
+            S2Draw.line(s, .small, c(.g2), x: Self.pad + 4, mid: mid, width: room)
+        }
+        for (f, r0) in buttons {
+            let over = hoverFoot == f, d = pressed?.key == "foot\(f.rawValue)", on = enabled(f), main = f == .copyAll
+            let r = r0.offsetBy(dx: 0, dy: d ? 1 : 0)
+            S2Draw.ledged(r, radius: r.height / 2, face: c(main ? .main : .solid), ledge: d ? 1 : 4, ledgeColor: c(main ? .mainLedge : .solidLedge))
+            if over && !d { c(.onMain).withAlphaComponent(0.12).setFill(); NSBezierPath(roundedRect: r, xRadius: r.height / 2, yRadius: r.height / 2).fill() }
+            let fg = c(main ? .onMain : .onSolid).withAlphaComponent(on ? 1 : 0.5)
+            S2Draw.line(f.word(count: count), .buttonMain, fg, x: r.minX + 14, mid: r.midY)
+            if f == .insertAll, returnHint {
+                S2Draw.miniCap("↵", x: r.maxX - 6 - S2Draw.miniCapWidth("↵", h: 18), mid: r.midY, h: 18, .onInk)
+            }
         }
     }
-    /// The tip for what the mouse is on: a symbol button's word (and key), the close x, the head.
+    /// The tip for what the mouse is on: a symbol button's word, the next shot and its key, Insert all, the close x.
     private func drawTip() {
         guard pressed == nil, held == nil, dragDeck == nil else { return }
-        if let (i, a) = hoverAct, DeckRules.ShotAct.tools.contains(a), let r = shotButtons(i).first(where: { $0.0 == a })?.1 {
-            Panel.tip(word: a == .voice && listens(i) ? "Stop the caption" : a.tip, over: r, bar: r, bounds: bounds)
-        } else if let (i, a) = hoverAct, a == .delete, let r = shotButtons(i).first(where: { $0.0 == a })?.1 {
-            Panel.tip(word: a.tip, over: r, bar: r, bounds: bounds)
-        } else if hoverFoot == .next, let r = footButtons().first?.1 {
-            Panel.tip(word: "Take the next shot", key: captureKey, over: r, bar: r, bounds: bounds)
+        if let (i, a) = hoverAct, let r = shotButtons(i).first(where: { $0.0 == a })?.1, !(open(i) && (a == .copy || a == .insert)) {
+            S2Draw.tip(a == .voice && listens(i) ? "Stop the caption" : a.tip, over: r, bar: r, bounds: bounds)
+        } else if hoverFoot == .next {
+            S2Draw.tip("Take the next shot", key: captureKey, over: nextRect, bar: nextRect, bounds: bounds)
         } else if hoverFoot == .insertAll, let r = footButtons().last?.1 {
-            Panel.tip(word: count > 1 ? "Insert all \(count) shots into your field" : "Insert the shot into your field", key: returnHint ? "↵" : "", over: r, bar: r, bounds: bounds)
+            S2Draw.tip(count > 1 ? "Insert all \(count) shots into your field" : "Insert the shot into your field", key: returnHint ? "↵" : "", over: r, bar: r, bounds: bounds)
         } else if hoverClose {
-            Panel.tip(word: "Close · the shots stay in the journal", over: closeRect, bar: closeRect, bounds: bounds)
+            S2Draw.tip("Close · the shots stay in the journal", over: closeRect, bar: closeRect, bounds: bounds)
         }
     }
 }

@@ -144,6 +144,20 @@ screen by screen; until a screen moves over, it keeps the look above.
   Chips, the next-message card and the mid-line and boxed ghost cards keep their look for now. Render with
   `PREVIEW_ONLY=caret zsh scripts/look-preview.sh <out>`; `PREVIEW_ONLY=ghostbench` prints the ghost's cost per letter,
   per new ghost, per ⇥ and per fix.
+- Moved over: capture (boards S2Capture and S2Stack). The overlay (`CaptureView` in `app/Capture.swift`): the warm dim
+  (`s2pDim`), the hole ringed in paper, a dragged region's 8 knobs and its size chip, a paper hint at the top naming
+  the keys that work now (space window or region, ↵ whole screen, esc), and the capture pill (`S2Pill`): a paper bar on
+  its ledge, each 42 pt button a symbol over its key cap, the chosen ones lifted on the selection tint, the word in the
+  tip. Its buttons, keys, words and hit areas are round 5's; the markup pill and the strip keep `app/ShotPill.swift`.
+  The deck (`HandView` in `app/DeckHand.swift`): one paper panel on a 6 pt ledge; the head with the screenshot chip,
+  "Shots", the count, a round + for the next shot and the close x; the selected shot open on the selection tint
+  (number, time, round Mark up, Voice, Take again, Delete, the picture, its caption, Copy and Insert); the others
+  folded to 52 pt rows (number, small picture, caption, time; on hover the same actions as round symbols); the foot
+  with "All N, in order", Copy all and Insert all. No click area is larger than round 5's. Pin left the deck (its
+  button and ⌘P, the owner's cut on 7 December 2026); `app/Pin.swift` stays. Not built (they need the owner): words
+  under the pill's buttons, the board's K and T without words, the shot flying into the stack, "Copied" after Copy,
+  the folded rows' tilt and overlap, a typed caption field. Render with
+  `PREVIEW_ONLY=capture zsh scripts/look-preview.sh <out>` (the overlay, the deck, markup and the scrolling capture).
 - Copy is the main button, Insert sits beside it in ink. Colour lives only in chips, the selection, the state light and
   the one main button; no gradients, no blue.
 - Reduce Motion: parts sink at once instead of animating, and the character stands still (in working the ink shows full).
