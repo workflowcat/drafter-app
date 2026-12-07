@@ -35,25 +35,44 @@ struct StripRulesTest {
                 }
             }
         }
-        // speaking (made smaller, 7 December 2026): the housing and 50 a side, the character left, the time right, one
-        // small line under the band, then the swell: 4 at rest, 12 at the loudest, its room part of the size
+        // speaking (made smaller, 7 December 2026; one width, 8 December 2026): the housing and the record notch's 46 a
+        // side (the black 1 pt in from each side of the panel), the character left, the time right, one small line under
+        // the band, then the swell: 3 at rest, 18 at the loudest, its room part of the size
         let t = StripRules.layout(.take(lines: 2, level: true), notch: 185, bar: 38)
-        check(t.size.width == 185 + 100 && t.state == nil && t.hints == nil && t.foot == nil, "speaking: no state word, no keys, no foot")
-        check(t.mark.size == CGSize(width: 22, height: 22) && t.mark.maxX <= t.notch.minX && t.count!.minX >= t.notch.maxX + StripRules.gap, "left: the character, right: the time")
-        check(t.text!.minY >= t.band && t.text!.height == 16 && t.body == 38 + 22 && t.size.height == t.body + 12, "one small line under the band: \(t.body)")
-        check(t.level! == CGRect(x: 0, y: t.body, width: t.size.width, height: 12) && t.edge == 4, "the swell's room under the body")
-        check(StripRules.below(t) == 22 + 12 && t.body + t.edge - 38 == 26, "under the menu bar: 26 at rest, 34 at the loudest")
+        check(t.size.width == 185 + 92 - 2 && t.voice && t.state == nil && t.hints == nil && t.foot == nil, "speaking: 275 black, no state word, no keys, no foot")
+        check(t.mark.size == CGSize(width: 22, height: 22) && t.mark.maxX <= t.notch.minX && t.count!.minX >= t.notch.maxX + 4, "left: the character, right: the time")
+        check(t.text!.minY >= t.band && t.text!.height == 16 && t.body == 38 + 18 && t.size.height == t.body + 18, "one small line under the band: \(t.body)")
+        check(t.level! == CGRect(x: 0, y: t.body, width: t.size.width, height: 18) && t.edge == 3 && t.loud == 18, "the swell's room under the body")
+        check(StripRules.below(t) == 18 + 18 && t.body + t.edge - 38 == 21, "under the menu bar: 21 at rest, 36 at the loudest")
         let dm = StripRules.levelDirty(t)[1]
         check(dm.minX <= t.mark.minX - 4 && dm.maxX >= t.mark.maxX + 4 && dm.minY <= t.mark.minY - 4 && dm.maxY >= t.mark.maxY + 4 && dm.maxY <= t.text!.minY, "the character's redraw: its room, above the words: \(dm)")
         let t4 = StripRules.layout(.take(lines: 4, level: true), notch: 185, bar: 38), t9 = StripRules.layout(.take(lines: 9, level: true), notch: 185, bar: 38)
         check(t4.size == t.size && t9.size == t.size && StripRules.layout(.take(lines: 0, level: true), notch: 185, bar: 38).size == t.size, "it never grows with the words")
         let f0 = StripRules.layout(.take(lines: 3, level: true), notch: 0, bar: 24)
-        check(!f0.hangs && f0.size == CGSize(width: 300, height: 30 + 12) && f0.text!.minX >= f0.mark.maxX && f0.count!.minX >= f0.text!.maxX, "without a housing: one row, the character, the line, the time")
-        // once the user stops: main's footprint, the state left, the keys right, lines of 20
+        check(!f0.hangs && f0.size == CGSize(width: 300, height: 30 + 14) && f0.text!.minX >= f0.mark.maxX && f0.count!.minX >= f0.text!.maxX, "without a housing: one row, the character, the line, the time")
+        // one width for the whole dictation: every voice state, every count of lines, with and without buttons, on
+        // every housing and menu bar; the top never moves, the state line where the speaking line was; it only grows down
+        for n: CGFloat in [0, 160, 185, 200, 230] {
+            for bar: CGFloat in [24, 32, 38] {
+                let sp = StripRules.layout(.take(lines: 0, level: true), notch: n, bar: bar)
+                for k in 0...6 {
+                    for keys in [false, true] {
+                        let a = StripRules.layout(.take(lines: k, level: false, buttons: keys), notch: n, bar: bar, buttons: 170)
+                        check(a.size.width == sp.size.width && a.voice && a.top == sp.top && a.centre == sp.centre && a.mark == sp.mark && a.count == sp.count, "one width, one top: notch \(n) bar \(bar) \(k) lines \(keys)")
+                        check(a.state == sp.text && a.body >= sp.body && a.edge == sp.edge, "the state where the line was, only down: notch \(n) \(k) \(keys)")
+                        if k == 0 && !keys { check(a.body == sp.body && a.body + a.edge == sp.body + sp.edge, "no words: the speaking notch at rest") }
+                        if let x = a.text { check(x.width == StripRules.wordsWidth(notch: n) && x.height == CGFloat(min(k, StripRules.maxLines)) * StripRules.speakLine, "small lines under the state") }
+                    }
+                }
+            }
+        }
+        // once the user stops: the same notch, the state line, then the words, a draft's buttons under them at the right
         let k2 = StripRules.layout(.take(lines: 2, level: false), notch: 185, bar: 38)
-        check(k2.size == CGSize(width: 185 + 344, height: 38 + 4 + 40 + 12) && k2.edge == 8 && k2.state!.maxX <= k2.notch.minX - StripRules.gap && k2.hints!.minX >= k2.notch.maxX, "a note once stopped: main's size")
+        check(k2.size == CGSize(width: 275, height: 38 + 17 + 2 + 32 + 4 + 3) && k2.edge == 3 && k2.state!.minY == 39 && k2.text!.minY == k2.state!.maxY + 2, "a note once stopped: \(k2.size)")
         let d = StripRules.layout(.take(lines: 2, level: false, buttons: true), notch: 185, bar: 38, buttons: 170)
-        check(d.buttons!.minY >= d.text!.maxY && abs(d.buttons!.maxX - (d.size.width - 12)) < 0.5 && d.foot!.maxX <= d.buttons!.minX && d.size.height == 38 + 4 + 40 + 4 + 26 + 10, "the draft's buttons under the words, right")
+        check(d.buttons!.minY >= d.text!.maxY + 4 && abs(d.buttons!.maxX - (d.size.width - 12)) < 0.5 && d.buttons!.height == 29 && d.size.height == 38 + 17 + 2 + 32 + 4 + 29 + 5 + 3, "the draft's buttons under the words, right: \(d.size)")
+        let d4 = StripRules.layout(.take(lines: 4, level: false, buttons: true), notch: 185, bar: 38, buttons: 170)
+        check(StripRules.drawn(d4).height - 38 <= 124, "the largest draft hangs \(StripRules.drawn(d4).height - 38) under the bar")
         // a short receipt in the band, beside the mark; its button right of the housing; the edge inside the band
         let rb = StripRules.layout(.message(lines: 1, button: true, inBand: true), notch: 185, bar: 38, buttons: 70)
         check(rb.size.height == 38 && rb.body + rb.edge == 38 && rb.text!.maxY <= rb.body && rb.buttons!.minX >= rb.notch.maxX && rb.text!.maxX <= rb.notch.minX, "a receipt in the band: \(rb.size.height)")
@@ -80,10 +99,14 @@ struct StripRulesTest {
         check(StripRules.problems(bad, .take(lines: 2, level: true)).contains("words in the band"), "catches words in the band")
         bad = t; bad.level = bad.count
         check(!StripRules.problems(bad, .take(lines: 2, level: true)).isEmpty, "catches the level over the time")
-        var bk = k2; bk.text = CGRect(x: 18, y: 42, width: 400, height: 24)
+        var bk = k2; bk.text = CGRect(x: 12, y: 58, width: 251, height: 24)
         check(StripRules.problems(bk, .take(lines: 2, level: false)).contains("no room for 2 lines"), "catches lines without room")
-        bk = k2; bk.hints = nil
-        check(StripRules.problems(bk, .take(lines: 2, level: false)).contains("a note without its keys"), "catches a note without its keys")
+        bk = k2; bk.state = nil
+        check(StripRules.problems(bk, .take(lines: 2, level: false)).contains("a note without its state line"), "catches a note without its state line")
+        bk = k2; bk.voice = false
+        check(StripRules.problems(bk, .take(lines: 2, level: false)).contains("a note not in the voice notch"), "catches a note in another notch")
+        var bd = d; bd.buttons!.origin.y = d.text!.minY
+        check(StripRules.problems(bd, .take(lines: 2, level: false, buttons: true)).contains("the buttons over the words"), "catches buttons over the words")
         bad = t; bad.text = CGRect(x: 12, y: 40, width: 200, height: 10)
         check(StripRules.problems(bad, .take(lines: 2, level: true)).contains("no room for the line"), "catches the line without room")
         bad = t; bad.level = CGRect(x: 0, y: t.body - 20, width: t.size.width, height: 12)
@@ -96,6 +119,8 @@ struct StripRulesTest {
         let ls = StripRules.lines(words, room: 100, measure: m)
         check(ls.count == 4 && ls.last!.hasSuffix("w40") && ls[0].hasPrefix("… "), "scrolls: \(ls)")
         check(ls.allSatisfy { m($0) <= 100 }, "every line fits")
+        let cutStart = StripRules.lines("aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj", room: 80, max: 2, measure: m)
+        check(cutStart.count == 2 && cutStart[0].hasPrefix("… ") && cutStart[0] == "… hhhh" && cutStart[1] == "iiii jjjj" && cutStart.allSatisfy { m($0) <= 80 }, "the first line loses its start, never its end: \(cutStart)")
         let long = StripRules.lines(String(repeating: "x", count: 40) + "END", room: 80, measure: m)
         check(long.count == 1 && long[0].hasSuffix("END") && m(long[0]) <= 80, "a long word keeps its newest letters")
         check(StripRules.newestFrom("a bb ccc dddd", words: 3) == 2 && StripRules.newestFrom("a bb", words: 3) == 0, "newest words")
