@@ -212,11 +212,12 @@ enum SecureInput {
         if holder == nil {
             holder = name() ?? "an app"
             log("secure input: on, held by \(holder!)")
-            // keys no longer reach Drafter: nothing of the ghost, its tip or the fix marks stays over the field
-            if Ghost.shared.visible { Ghost.shared.hide("secure input") }
-            FixMarks.shared.clear()
             Menu.shared.refresh()
         }
+        // keys no longer reach Drafter: nothing of the ghost, its tip or the fix marks stays over the field, at every
+        // check while it is on (drawing that was already on its way also stops itself: Ghost.show, FixMarks.draw)
+        if Ghost.shared.visible || Ghost.shared.tipPanel.isVisible { Ghost.shared.hide("secure input") }
+        if !FixMarks.shared.marks.isEmpty || FixMarks.shared.chipVisible { FixMarks.shared.clear(); FixMarks.shared.hideChip() }
         if !told, Date().timeIntervalSince(since!) > 20 { told = true; tell() }
     }
 
