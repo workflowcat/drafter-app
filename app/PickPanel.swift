@@ -7,7 +7,9 @@
 // through Capture.put, the Quick panel's way (never a skipped app, a password field or under secure input).
 // Soft 2 (build step 11, board S2Parts): a paper panel on its ledge, the levels as a segmented well, picked rows as
 // tinted pills, Copy (↵) the main button with Insert (⌘↵) beside it. Keys, picks and output are unchanged
-// (tests/pick_output_vs_main.sh); no control is larger than before (PickLookRules, `PREVIEW_ONLY=pick`).
+// (tests/pick_output_vs_main.sh); no control is larger than before (PickLookRules, `PREVIEW_ONLY=pick`). The window is
+// main's 640x470 card: its drop and ledge are painted by a GroundPanel behind it that never takes the mouse, so a
+// click just outside the card goes to the app below and Pick closes, as before.
 import AppKit
 import Carbon
 
@@ -59,16 +61,19 @@ final class PickPanel {
     var preview = false
     let panel: PickWindow
     let view = PickView()
+    /// The card's soft drop and ledge, behind the window, never taking the mouse.
+    let ground = GroundPanel(reach: .all(PickView.pad)) { S2Draw.panel($0) }
 
     init() {
-        panel = PickWindow(contentRect: NSRect(origin: .zero, size: PickView.frameSize), styleMask: [.borderless], backing: .buffered, defer: false)
-        panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false   // the view draws its drop and ledge
+        panel = PickWindow(contentRect: NSRect(origin: .zero, size: PickView.size), styleMask: [.borderless], backing: .buffered, defer: false)
+        panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false   // the ground panel paints the drop
         panel.level = .floating; panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         panel.isReleasedWhenClosed = false
-        view.frame = NSRect(origin: .zero, size: PickView.frameSize)
+        view.frame = NSRect(origin: .zero, size: PickView.size)
         view.model = self
-        panel.contentView = view   // Soft 2: an opaque paper panel that draws its own ledge and drop (no glass)
+        panel.contentView = view   // Soft 2: the paper card (no glass); its drop and ledge are the ground's
+        ground.attach(to: panel)
         NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: panel, queue: .main) { [weak self] _ in
             self?.close("away", back: false)
         }
@@ -105,10 +110,9 @@ final class PickPanel {
         let mouse = NSEvent.mouseLocation
         let s = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
         let vis = s?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let size = PickView.size, p = PickView.pad
+        let size = PickView.size
         let y = min(max(vis.maxY - vis.height / 3 - size.height / 2, vis.minY + 8), vis.maxY - size.height - 8)
-        // the card where it was; the frame around it holds the drop
-        panel.setFrame(NSRect(x: vis.midX - size.width / 2 - p, y: y - p, width: size.width + 2 * p, height: size.height + 2 * p), display: false)
+        panel.setFrame(GroundRules.interactive(card: NSRect(x: vis.midX - size.width / 2, y: y, width: size.width, height: size.height)), display: false)
     }
 
     // MARK: keys and actions
@@ -172,12 +176,15 @@ final class PickPanel {
         let dark = Native.dark ? "-dark" : ""
         func shot(_ name: String) throws {
             view.needsDisplay = true
-            guard let rep = UIShots.bitmap(view), let d = rep.representation(using: .png, properties: [:]) else { throw NSError(domain: "Pick", code: 1) }
+            // the card with its ground round it, as the two panels stack on screen
+            guard let rep = GroundProof.bitmap(view, reach: ground.reach, paint: { S2Draw.panel($0) }),
+                  let d = rep.representation(using: .png, properties: [:]) else { throw NSError(domain: "Pick", code: 1) }
             try d.write(to: URL(fileURLWithPath: folder + "/pick-\(name)\(dark).png"))
             try targetCheck(name)
         }
         func load(_ t: String, _ l: PickLevel? = nil) { state = PickState(text: t, level: l, things: FoundRules.pickThings(written: Date(timeIntervalSince1970: 1_794_729_600))); note = ""; view.top = 0; isOpen = true }
 
+        try frameCheck()
         load(Self.prose, .sentences)
         state.picked = [1, 4, 7]; state.cursor = 4
         try shot("sentences")
@@ -195,16 +202,47 @@ final class PickPanel {
         _ = state.key(.enter)
         if case .nothing(let w) = state.key(.enter) { note = w }
         try shot("nothing")
+        // a long list: the last row in view runs under the foot (it takes no clicks there)
+        load(Self.long, .sentences)
+        state.picked = [2]; state.cursor = 0
+        try shot("long")
     }
 
-    /// Every head and foot control drawn in the last shot against main's (rows keep main's rects by construction):
-    /// none wider or taller (PickLookRules.noLarger). Fails the preview run otherwise.
+    /// Every head and foot control drawn in the last shot against main's (none wider or taller), and clicks through
+    /// the view's real hit code: at the centre of each of main's controls and 1 pt outside each of its edges, the
+    /// answer is main's (rows inside the list); in the foot, no point reaches a row. Fails the preview run otherwise.
     private func targetCheck(_ name: String) throws {
         func z(_ s: CGSize) -> String { "\(Int(s.width.rounded()))x\(Int(s.height.rounded()))" }
         let t = view.targets
         let bigger = t.filter { !PickLookRules.noLarger($0.now, than: $0.main) }
         print("pick targets (\(name)): " + t.map { "\($0.name) \(z($0.now)) (main \(z($0.main)))" }.joined(separator: "; "))
+        var points: [NSPoint] = []
+        for h in view.mainHits {
+            let r = h.r
+            points += [NSPoint(x: r.midX, y: r.midY), NSPoint(x: r.minX - 1, y: r.midY), NSPoint(x: r.maxX + 1, y: r.midY),
+                       NSPoint(x: r.midX, y: r.minY - 1), NSPoint(x: r.midX, y: r.maxY + 1)]
+        }
+        let differ = points.filter { view.hit($0) != view.mainHit($0, clipped: true) }
+        // the foot, every 4 pt: main reached a row running under it in the gaps; now nothing there is a row
+        var foot = 0, mainRow = 0, nowRow = 0
+        for y in stride(from: PickView.H - PickView.footH + 1, to: PickView.H, by: 4) {
+            for x in stride(from: CGFloat(1), to: PickView.W, by: 4) {
+                let p = NSPoint(x: x, y: y); foot += 1
+                if case .piece = view.mainHit(p, clipped: false) { mainRow += 1 }
+                if case .piece = view.hit(p) { nowRow += 1 }
+            }
+        }
+        print("pick clicks (\(name)): \(points.count) points at main's controls and 1 pt outside: \(differ.isEmpty ? "all as main" : "\(differ.count) differ \(differ.prefix(4))"); foot \(foot) points: main reached a row at \(mainRow), now \(nowRow)")
         if !bigger.isEmpty { throw NSError(domain: "Pick", code: 2, userInfo: [NSLocalizedDescriptionKey: "pick controls larger than main's: \(bigger.map(\.name))"]) }
+        if !differ.isEmpty || nowRow > 0 { throw NSError(domain: "Pick", code: 3, userInfo: [NSLocalizedDescriptionKey: "pick clicks differ from main's"]) }
+    }
+    /// The panels: the key window is main's 640x470 card; the ground behind it never takes the mouse or the keys.
+    private func frameCheck() throws {
+        let ok = panel.frame.size == PickView.size && view.frame.size == PickView.size && ground.panel.ignoresMouseEvents
+            && !ground.panel.canBecomeKey && !ground.panel.canBecomeMain && (panel.childWindows ?? []).contains(ground.panel)
+            && GroundRules.frame(owner: panel.frame, ground.reach).contains(panel.frame)
+        print("pick panels: window \(Int(panel.frame.width))x\(Int(panel.frame.height)) (main 640x470), ground behind it takes no mouse and no keys: \(ok)")
+        if !ok { throw NSError(domain: "Pick", code: 4, userInfo: [NSLocalizedDescriptionKey: "pick panels: window or ground wrong"]) }
     }
 
     static let prose = """
@@ -214,6 +252,7 @@ final class PickPanel {
 
     For the drawings, use the shared folder at https://example.com/fair/drawings. Iryna will check them on Wednesday. Questions go to the fair chat, not to email.
     """
+    static let long = (1...24).map { "Step \($0) of the made-up checklist goes here, with a few more words so that some of the steps wrap onto a second line in the panel." }.joined(separator: " ")
     static let list = """
     Packing for the fair:
     - two folding tables
@@ -234,6 +273,9 @@ final class PickPanel {
     """
 }
 
+/// What a click in Pick parts acts on.
+enum PickHit: Equatable { case level(PickLevel), key(PickKey), piece(Int), none }
+
 /// A panel that takes the keys (the Quick panel's never does: it works through the event tap).
 final class PickWindow: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -251,10 +293,9 @@ final class PickView: NSView {
 
     static let W: CGFloat = 640, H: CGFloat = 470
     static let headH: CGFloat = 44, footH: CGFloat = 76, gutter: CGFloat = 44, side: CGFloat = 16
-    /// The card's size; the view (and the panel) is larger by `pad` all round for the drop.
+    /// The card's size, the window's and the view's (main's); the ground panel reaches `pad` round it for the drop.
     static var size: NSSize { NSSize(width: W, height: H) }
     static let pad: CGFloat = 56
-    static var frameSize: NSSize { NSSize(width: W + 2 * pad, height: H + 2 * pad) }
     static var listY: CGFloat { headH + 1 }
     static var listH: CGFloat { H - listY - footH }
     static var textX: CGFloat { gutter }
@@ -270,8 +311,11 @@ final class PickView: NSView {
     private var rowRects: [(piece: Int, r: NSRect)] = []
     private var levelRects: [(PickLevel, NSRect)] = []
     private var actionRects: [(PickKey, NSRect)] = []
-    /// Every control drawn at the last draw against main's size for it (the preview's check).
+    /// Preview only: every control drawn at the last draw against main's size for it, main's rects with their action,
+    /// and main's rows as main kept them (unclipped), for the click checks.
     private(set) var targets: [(name: String, now: CGSize, main: CGSize)] = []
+    private(set) var mainHits: [(r: NSRect, hit: PickHit)] = []
+    private(set) var mainRows: [(piece: Int, r: NSRect)] = []
 
     /// Lines a piece may take: sentences and items 3, paragraphs 4, lines and things 2.
     private func maxLines(_ l: PickLevel) -> Int { l == .paragraphs ? 4 : (l == .lines || l == .things) ? 2 : 3 }
@@ -300,36 +344,36 @@ final class PickView: NSView {
 
     override func draw(_ dirty: NSRect) {
         guard let m = model else { return }
-        let P = Self.pad, card = NSRect(x: P, y: P, width: Self.W, height: Self.H)
-        S2Draw.panel(card)
+        let card = NSRect(x: 0, y: 0, width: Self.W, height: Self.H)
         NSGraphicsContext.saveGraphicsState()
-        NSBezierPath(roundedRect: card, xRadius: S2Radius.panel, yRadius: S2Radius.panel).addClip()
-        let t = NSAffineTransform(); t.translateX(by: P, yBy: P); t.concat()
+        let shape = NSBezierPath(roundedRect: card, xRadius: S2Radius.panel, yRadius: S2Radius.panel)
+        shape.addClip()
+        S2Draw.c(.paper).setFill(); card.fill()
         drawCard(m)
         NSGraphicsContext.restoreGraphicsState()
     }
 
     private func drawCard(_ m: PickPanel) {
         let s = m.state, W = Self.W, L = PickLookRules.self
-        targets = []
+        let checking = m.preview   // the click-target data is only gathered for the preview's checks
+        targets = []; mainHits = []
         func c(_ t: S2Token) -> NSColor { S2Draw.c(t) }
 
-        // head: the filter at the left, the five levels at the right as a segmented well (digits 1-5 as today)
+        // head: the filter at the left, the five levels at the right as a segmented well (digits 1-5 as today); each
+        // level inside main's rect for it
         let midH = Self.headH / 2
         levelRects = []
-        var lx = W - Self.side - 3
+        let mainLv = L.mainLevelRects(widths: PickLevel.allCases.map { Self.mainLevelW($0, on: $0 == s.level) }, W: W, side: Self.side, headH: Self.headH)
         var cells: [(PickLevel, NSRect, Bool)] = []
-        for l in PickLevel.allCases.reversed() {
+        for (l, main) in zip(PickLevel.allCases, mainLv) {
             let on = l == s.level, digit = "\(l.rawValue)"
-            let mainW = L.mainLevel(wordW: TapeDraw.width(l.word, TapeDraw.at(Native.text(13, on ? .medium : .regular), Native.ink))).width
             let content = S2Draw.miniCapWidth(digit, h: 16) + 5 + S2Draw.width(l.word, on ? Self.levelType : Self.levelOff)
-            let w = L.width(natural: content + 14, main: mainW), h: CGFloat = 24
-            let r = NSRect(x: lx - w, y: (midH - h / 2).rounded(), width: w, height: h)
+            let r = L.inside(main, width: content + 14, height: 24)
             cells.append((l, r, on)); levelRects.append((l, r))
-            targets.append(("level " + l.word, r.size, L.mainLevel(wordW: mainW - 36)))
-            lx = r.minX - 2
+            if checking { targets.append(("level " + l.word, r.size, main.size)); mainHits.append((main, .level(l))) }
         }
-        if let first = cells.last?.1, let last = cells.first?.1 {
+        let lx = (cells.first?.1.minX ?? W - Self.side) - 3
+        if let first = cells.first?.1, let last = cells.last?.1 {
             let well = NSRect(x: first.minX - 3, y: first.minY - 3, width: last.maxX - first.minX + 6, height: first.height + 6)
             c(.well).setFill(); NSBezierPath(roundedRect: well, xRadius: well.height / 2, yRadius: well.height / 2).fill()
         }
@@ -342,14 +386,14 @@ final class PickView: NSView {
             S2Draw.miniCap(digit, x: x0, mid: face.midY, h: 16)
             S2Draw.line(l.word, on ? Self.levelType : Self.levelOff, c(on ? .ink : .g2), x: x0 + cw + 5, mid: face.midY, width: r.maxX - x0 - cw - 5)
         }
+        // the filter: a keyboard hint while idle (the glyph, the / cap, "Filter"; it takes no clicks, as on main); a
+        // field on the well once typing starts
         let fx = Self.side
-        let filterW = lx - 12 - fx
-        let field = NSRect(x: fx, y: midH - 14, width: max(60, filterW), height: 28)
-        c(.well).setFill(); NSBezierPath(roundedRect: field, xRadius: 14, yRadius: 14).fill()
-        S2Draw.symbol(s.filtering || !s.query.isEmpty ? "line.3.horizontal.decrease" : "magnifyingglass",
-                      in: NSRect(x: field.minX + 8, y: field.minY + 6, width: 16, height: 16), size: 12, color: c(s.filtering ? .ink : .g2))
-        let qx = field.minX + 30, qw = field.maxX - 8 - qx
         if s.filtering || !s.query.isEmpty {
+            let field = NSRect(x: fx, y: midH - 14, width: max(60, lx - 12 - fx), height: 28)
+            c(.well).setFill(); NSBezierPath(roundedRect: field, xRadius: 14, yRadius: 14).fill()
+            S2Draw.symbol("line.3.horizontal.decrease", in: NSRect(x: field.minX + 8, y: field.minY + 6, width: 16, height: 16), size: 12, color: c(s.filtering ? .ink : .g2))
+            let qx = field.minX + 30, qw = field.maxX - 8 - qx
             let qa = S2Draw.attrs(.base, c(.ink), cut: .byTruncatingHead)
             TapeDraw.line(s.query, NSRect(x: qx, y: TapeDraw.lineTop(Soft2.nsFont(.base), mid: midH), width: qw, height: 22), qa)
             if s.filtering {
@@ -357,8 +401,9 @@ final class PickView: NSView {
                 S2Draw.caret(x: qx + ww, mid: midH, size: 14)
             }
         } else {
-            S2Draw.line("Filter", .small, c(.g2), x: qx, mid: midH, width: qw - 30)
-            S2Draw.miniCap("/", x: field.maxX - 6 - S2Draw.miniCapWidth("/", h: 16), mid: midH, h: 16)
+            S2Draw.symbol("magnifyingglass", in: NSRect(x: fx, y: midH - 8, width: 16, height: 16), size: 12, color: c(.g2))
+            let cw = S2Draw.miniCap("/", x: fx + 24, mid: midH, h: 17)
+            S2Draw.line("Filter", .small, c(.g2), x: fx + 24 + cw + 7, mid: midH, width: max(0, lx - 12 - (fx + 24 + cw + 7)))
         }
 
         // the pieces: each row is its click area (as before); a picked row a tinted pill on its ledge, the row the keys
@@ -375,6 +420,8 @@ final class PickView: NSView {
         }
         var y = y0, vi = top
         let q = PickRules.fold(s.query)
+        let listRect = NSRect(x: 0, y: y0, width: W, height: Self.listH)
+        if checking { mainRows = [] }
         while vi < shown.count, y < y0 + Self.listH {
             let i = shown[vi], p = s.pieces[i], h = rowH(s, i)
             let r = NSRect(x: 0, y: y, width: W, height: h)
@@ -405,7 +452,8 @@ final class PickView: NSView {
                     S2Draw.line(p.kind, .small, c(.g2), x: W - Self.side - S2Draw.width(p.kind, .small), mid: y + Self.pad0 + Self.lh / 2)
                 }
             }
-            rowRects.append((i, r))
+            if let hit = L.rowHit(r, list: listRect) { rowRects.append((i, hit)) }   // never under the foot
+            if checking { mainRows.append((i, r)) }
             y += h; vi += 1
         }
         // a thin bar at the right when the list runs past the view
@@ -428,45 +476,60 @@ final class PickView: NSView {
         }
         actionRects = []
         let ky = fy + 38
-        var kx = Self.side
-        for f in L.foot {
-            let mainCapW = Panel.capWidth(f.cap), mainWordW = TapeDraw.width(L.mainWord(f.key), TapeDraw.at(Panel.font, Native.ink))
-            let main = L.mainAction(capW: mainCapW, wordW: mainWordW)
-            let r = footButton(f.word, cap: f.cap, style: f.style, x: kx, top: ky, main: main.width,
-                               dim: f.key == .enter && s.picked.isEmpty)
-            actionRects.append((f.key, r)); targets.append((f.word, r.size, main))
-            kx = r.maxX + 10
+        let mainAc = L.mainActionRects(widths: L.foot.map { Self.mainActionW($0.key, cap: $0.cap) }, side: Self.side, top: ky)
+        for (f, main) in zip(L.foot, mainAc) {
+            let r = footButton(f.word, cap: f.cap, style: f.style, in: main, dim: f.key == .enter && s.picked.isEmpty)
+            actionRects.append((f.key, r))
+            if checking { targets.append((f.word, r.size, main.size)); mainHits.append((main, .key(f.key))) }
         }
         // list marks kept or dropped (M), right of the foot, when the text has list marks: a tick when kept
         if s.pieces.contains(where: { $0.body != $0.range }) {
-            let main = L.mainMarks(wordW: TapeDraw.width(L.marksWord, TapeDraw.at(Native.text(13), Native.ink)))
+            let main = L.mainMarksRect(width: Self.mainMarksW, W: W, side: Self.side, top: ky)
             let cw = S2Draw.miniCapWidth(L.marksCap, h: 17), ww = S2Draw.width(L.marksWord, Self.footType)
-            let w = L.width(natural: 6 + cw + 6 + ww + 6 + 14 + 6, main: main.width)
-            let r = NSRect(x: W - Self.side - w, y: ky, width: w, height: 24)
+            let content = cw + 5 + ww + 4 + 10
+            let r = L.inside(main, width: content + 8, height: 24)
             c(.well).setFill(); NSBezierPath(roundedRect: r, xRadius: 12, yRadius: 12).fill()
-            S2Draw.miniCap(L.marksCap, x: r.minX + 6, mid: r.midY, h: 17)
-            S2Draw.line(L.marksWord, Self.footType, c(s.marks ? .ink : .g2), x: r.minX + 6 + cw + 6, mid: r.midY)
-            if s.marks { S2Draw.symbol("checkmark", in: NSRect(x: r.maxX - 20, y: r.minY + 5, width: 14, height: 14), size: 10, color: c(.tick), weight: .heavy) }
-            actionRects.append((.char("m"), r)); targets.append(("Marks", r.size, main))
+            let x0 = r.minX + L.pad(content: content, in: r.width, least: 2)
+            S2Draw.miniCap(L.marksCap, x: x0, mid: r.midY, h: 17)
+            S2Draw.line(L.marksWord, Self.footType, c(s.marks ? .ink : .g2), x: x0 + cw + 5, mid: r.midY, width: ww + 1)
+            if s.marks { S2Draw.symbol("checkmark", in: NSRect(x: x0 + cw + 5 + ww + 4, y: r.minY + 7, width: 10, height: 10), size: 9, color: c(.tick), weight: .heavy) }
+            actionRects.append((.char("m"), r))
+            if checking { targets.append(("Marks", r.size, main.size)); mainHits.append((main, .key(.char("m")))) }
         }
     }
 
-    /// A foot button: a pill on its ledge with the word and its key, centred, never wider than main's area, 24 high.
-    /// Main's areas are small (a 24 pt cap and the word), so the key is written in the key-cap type inside the pill
-    /// rather than on a cap of its own.
-    private func footButton(_ word: String, cap: String, style: PickLookRules.Style, x: CGFloat, top: CGFloat, main: CGFloat, dim: Bool) -> NSRect {
+    // MARK: main's measured widths (its fonts; invariant, measured once)
+
+    private static var widths: [String: CGFloat] = [:]
+    private static func measured(_ key: String, _ make: () -> CGFloat) -> CGFloat {
+        if let w = widths[key] { return w }
+        let w = make(); widths[key] = w; return w
+    }
+    static func mainLevelW(_ l: PickLevel, on: Bool) -> CGFloat {
+        measured("level\(l.rawValue)\(on)") { PickLookRules.mainLevel(wordW: TapeDraw.width(l.word, TapeDraw.at(Native.text(13, on ? .medium : .regular), Native.ink))).width }
+    }
+    static func mainActionW(_ k: PickKey, cap: String) -> CGFloat {
+        measured("action" + cap) { PickLookRules.mainAction(capW: Panel.capWidth(cap), wordW: TapeDraw.width(PickLookRules.mainWord(k), TapeDraw.at(Panel.font, Native.ink))).width }
+    }
+    static var mainMarksW: CGFloat {
+        measured("marks") { PickLookRules.mainMarks(wordW: TapeDraw.width(PickLookRules.marksWord, TapeDraw.at(Native.text(13), Native.ink))).width }
+    }
+
+    /// A foot button inside main's rect for its action: a pill on its ledge with the word and its key, centred, never
+    /// larger than main's. Main's areas are small (a 24 pt cap and the word), so the key is written in the key-cap type
+    /// inside the pill rather than on a cap of its own.
+    private func footButton(_ word: String, cap: String, style: PickLookRules.Style, in main: NSRect, dim: Bool) -> NSRect {
         let ww = S2Draw.width(word, Self.footType), kw = S2Draw.width(cap, .keyCap)
         let content = ww + 5 + kw
-        let w = PickLookRules.width(natural: content + 20, main: main), h: CGFloat = 24
+        let r = PickLookRules.inside(main, width: content + 20, height: 24)
         let face: S2Token = style == .main ? .main : style == .ink ? .solid : .well
         let fg: S2Token = style == .main ? .onMain : style == .ink ? .onSolid : .ink
         let ledge: S2Ledge = style == .main ? .main : style == .ink ? .ink : .plain
-        let r = NSRect(x: x, y: top, width: w, height: h)
         let faceR = NSRect(x: r.minX, y: r.minY, width: r.width, height: r.height - 3)
         NSGraphicsContext.saveGraphicsState()
         if dim { NSGraphicsContext.current?.cgContext.setAlpha(0.55) }
         S2Draw.ledged(faceR, radius: faceR.height / 2, face: S2Draw.c(face), ledge: 3, ledgeColor: S2Draw.c(ledge.color))
-        let x0 = r.minX + PickLookRules.pad(content: content, in: w, least: 3)
+        let x0 = r.minX + PickLookRules.pad(content: content, in: r.width, least: 3)
         S2Draw.line(word, Self.footType, S2Draw.c(fg), x: x0, mid: faceR.midY, width: ww + 1)
         S2Draw.line(cap, .keyCap, S2Draw.c(fg).withAlphaComponent(0.7), x: x0 + ww + 5, mid: faceR.midY, width: kw + 1)
         NSGraphicsContext.restoreGraphicsState()
@@ -512,15 +575,35 @@ final class PickView: NSView {
 
     private var down: Int?, dragged = false
     private func piece(at p: NSPoint) -> Int? { rowRects.first { $0.r.contains(p) }?.piece }
-    /// A point in the card (the view is larger by `pad` all round for the drop).
-    private func inCard(_ e: NSEvent) -> NSPoint { let p = convert(e.locationInWindow, from: nil); return NSPoint(x: p.x - Self.pad, y: p.y - Self.pad) }
+    /// A point in the card (the view is the card).
+    private func inCard(_ e: NSEvent) -> NSPoint { convert(e.locationInWindow, from: nil) }
+
+    /// What a click at `p` (card coordinates) acts on: a level, a foot action, a piece, or nothing (main's order).
+    func hit(_ p: NSPoint) -> PickHit {
+        if let l = levelRects.first(where: { $0.1.contains(p) })?.0 { return .level(l) }
+        if let k = actionRects.first(where: { $0.1.contains(p) })?.0 { return .key(k) }
+        if let i = piece(at: p) { return .piece(i) }
+        return .none
+    }
+    /// Main's answer for the same point (preview only): its controls, then its rows (`clipped`: as fixed now, rows
+    /// only inside the list; else as main kept them, running under the foot).
+    func mainHit(_ p: NSPoint, clipped: Bool) -> PickHit {
+        if let h = mainHits.first(where: { $0.r.contains(p) })?.hit { return h }
+        let list = NSRect(x: 0, y: Self.listY, width: Self.W, height: Self.listH)
+        if let i = mainRows.first(where: { (clipped ? $0.r.intersection(list) : $0.r).contains(p) })?.piece { return .piece(i) }
+        return .none
+    }
 
     override func mouseDown(with e: NSEvent) {
         guard let m = model else { return }
         let p = inCard(e)
-        if let l = levelRects.first(where: { $0.1.contains(p) })?.0 { m.state.setLevel(l); needsDisplay = true; return }
-        if let k = actionRects.first(where: { $0.1.contains(p) })?.0 { m.key(k); return }
-        down = piece(at: p); dragged = false
+        switch hit(p) {
+        case .level(let l): m.state.setLevel(l); needsDisplay = true; return
+        case .key(let k): m.key(k); return
+        case .piece(let i): down = i
+        case .none: down = nil
+        }
+        dragged = false
     }
     override func mouseDragged(with e: NSEvent) {
         guard let m = model, let a = down, let b = piece(at: inCard(e)) else { return }
