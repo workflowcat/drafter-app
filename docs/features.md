@@ -88,7 +88,9 @@ Open it from the menu bar pen.
 - **Promises are gone** (owner, 7 December 2026): sent lines are no longer read for promises, and the Open Promises
   list, a name's Promises tab and the pre-meeting brief before a call are gone; `data/promises.json` stays on disk,
   unread. A call's own summary and to-dos stay.
-- **Recordings:** each call or note with its transcript, chapters, speakers and notes.
+- **Recordings** (the sidebar, no key): every call and long note, newest first, grouped by day, with its title, date and
+  time, length and who or which app; a click opens it with its transcript, chapters, speakers and notes, and Esc comes
+  back to the list.
 - **Dictionary** (⇧⌘D): words Drafter should know. It helps typing and dictation.
 - **Shortcuts** (⌘J): your snippets (`;mail` and so on).
 - **Links & Files**, **What Drafter sees** (⇧⌘I), **Settings**, **Help**.

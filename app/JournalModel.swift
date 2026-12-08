@@ -281,8 +281,14 @@ extension WindowModel {
         if !query.isEmpty { query = "" }
     }
 
-    func back() { stopPlaying(); page = .tape; focusField += 1 }
-    func openDoc(_ d: CallDoc) { stopPlaying(); doc = d; page = .doc; if d.turns.isEmpty { loadWarnings(d) } }
+    /// Esc and Back: a recording opened from the Recordings page goes back there, everything else to the journal.
+    func back() {
+        stopPlaying()
+        let to: Page = page == .doc && docFrom == .recordings ? .recordings : .tape
+        docFrom = .tape; page = to
+        if to == .tape { focusField += 1 }
+    }
+    func openDoc(_ d: CallDoc, from: Page = .tape) { stopPlaying(); docFrom = from; doc = d; page = .doc; if d.turns.isEmpty { loadWarnings(d) } }
     func show(_ p: Page) { page = page == p ? .tape : p; if page == .tape { focusField += 1 } }
     func startCommand() { page = .tape; commandMode = true; nav.region = .search; focusField += 1 }
 

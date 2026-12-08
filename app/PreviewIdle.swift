@@ -45,7 +45,8 @@ enum IdleCheck {
         while Date() < until && (model.rows.isEmpty || model.lines.isEmpty) { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
         let host = CountingHost(rootView: WindowView(titlebar: true).environmentObject(model).environment(\.colorScheme, scheme))
         let w = window(host, NSSize(width: 1280, height: 860)); model.width = 1280
-        let pages: [(String, WindowModel.Page)] = [("Journal", .tape), ("Names", .names), ("Links", .links), ("Screen", .screen),
+        model.docs = RecordingsPreview.sample(now: now)   // the Recordings page's made-up rows (set after the journal was built)
+        let pages: [(String, WindowModel.Page)] = [("Journal", .tape), ("Recordings", .recordings), ("Names", .names), ("Links", .links), ("Screen", .screen),
                                                     ("Words", .dictionary), ("Snippets", .shortcuts), ("Settings", .settings), ("Help", .help)]
         for (name, page) in pages {
             counts.append(("main window, \(name): layout passes", idle({ model.page = page }, { host.layouts }, reset: { host.layouts = 0 })))

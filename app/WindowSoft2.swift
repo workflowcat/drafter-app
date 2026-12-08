@@ -27,7 +27,7 @@ struct S2PlaceRow: View {
             Text(place.short).font(.system(size: 15.5, weight: on ? .bold : .medium, design: .rounded))
                 .foregroundStyle(p[.ink]).lineLimit(1)
             Spacer(minLength: 4)
-            if WindowLookRules.showsKey(place.short) {
+            if WindowLookRules.showsKey(place.short), !place.key.isEmpty {
                 Text(place.key).font(.system(size: 11.5, weight: .bold, design: .rounded)).foregroundStyle(p[.kcFg])
                     .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 22)
                     .background {
@@ -58,7 +58,7 @@ struct S2PlaceRow: View {
                     .frame(width: hit.width, height: hit.height)
                     .offset(x: hit.minX, y: hit.minY)
                     .onHover { hover = $0 }
-                    .help("\(place.word) (\(place.key))")
+                    .help(place.key.isEmpty ? place.word : "\(place.word) (\(place.key))")
                     .accessibilityLabel(place.word)
                     .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             }
@@ -80,6 +80,7 @@ struct S2RailButton: View {
             VStack(spacing: 2) {
                 Image(systemName: place.symbol).font(.system(size: 14, weight: on ? .bold : .medium, design: .rounded))
                 Text(place.short).font(.system(size: 10, weight: on ? .bold : .medium, design: .rounded)).lineLimit(1)
+                    .minimumScaleFactor(0.75)   // "Recordings" fits main's 54 wide button; the shorter words are unchanged
             }
             .foregroundStyle(p[on || hover ? .ink : .g2])
             .frame(width: WindowLookRules.mainPlace.width, height: WindowLookRules.mainPlace.height)
@@ -93,7 +94,7 @@ struct S2RailButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .help("\(place.word) (\(place.key))")
+        .help(place.key.isEmpty ? place.word : "\(place.word) (\(place.key))")
         .accessibilityLabel(place.word)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }

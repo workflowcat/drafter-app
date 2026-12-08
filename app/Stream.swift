@@ -56,6 +56,7 @@ struct StreamBar: View {
                     Toggle("Fold past days into summaries", isOn: Binding(get: { m.stream.foldPast }, set: { m.stream.foldPast = $0 }))
                 }
                 Section("Pages") {
+                    Button("Recordings") { m.show(.recordings) }
                     Button("Names") { m.show(.names) }.keyboardShortcut("n", modifiers: [.command, .shift])
                     Button("Links & Files") { m.show(.links) }.keyboardShortcut("l", modifiers: [.command, .shift])
                     Button("What Drafter sees") { m.show(.screen) }.keyboardShortcut("i", modifiers: [.command, .shift])

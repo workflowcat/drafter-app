@@ -98,7 +98,9 @@ final class AppWindow: NSObject, NSWindowDelegate {
 
 final class WindowModel: ObservableObject {
     /// Where the window is: the tape, or a page over it (Esc goes back).
-    enum Page { case tape, doc, names, links, screen, dictionary, shortcuts, settings, help }
+    enum Page { case tape, doc, recordings, names, links, screen, dictionary, shortcuts, settings, help }
+    /// Where the open recording came from: Esc on it goes back there (the Recordings page, 8 December 2026, or the journal).
+    var docFrom: Page = .tape
     var preview = false
     @Published var page: Page = .tape
     // calls and long notes as documents (Recordings.swift)
@@ -404,6 +406,7 @@ struct WindowView: View {
                         StreamView(q: m.queryBox, st: m.stream)
                     case .doc:
                         if let d = m.doc { DocView(d: d).id(d.id) } else { Color.clear }
+                    case .recordings: RecordingsView()
                     case .settings: SettingsView()
                     case .help: HelpView()
                     case .names: NamesView()
@@ -449,7 +452,7 @@ struct WindowView: View {
         .background { WindowGround() }   // Soft 2: the window's paper (the board's `.s2w-win`)
     }
     var pageTitle: String {
-        switch m.page { case .doc: return m.doc?.title ?? ""; case .settings: return "Settings"; case .help: return "Help"; case .names: return "Names"; case .links: return "Links & Files"; case .screen: return "Screen"; case .dictionary: return "Dictionary"; case .shortcuts: return "Shortcuts"; case .tape: return "" }
+        switch m.page { case .doc: return m.doc?.title ?? ""; case .settings: return "Settings"; case .help: return "Help"; case .names: return "Names"; case .links: return "Links & Files"; case .screen: return "Screen"; case .dictionary: return "Dictionary"; case .shortcuts: return "Shortcuts"; case .recordings: return "Recordings"; case .tape: return "" }
     }
 }
 

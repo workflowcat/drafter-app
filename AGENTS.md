@@ -30,7 +30,7 @@ and goes to the app. Docs write keys in macOS order (⌃⌥⇧⌘) and use "Esc"
   Autocorrect, Typo*, Layout, Words, Typography, LiveType, Put*/Insert*, TakeBack (⌫ undoes a rewrite), PauseRewrite, Reader, Screen and
   ScreenContext (text above the caret).
 - Voice: Voice (the voice process), VoicePipeline, Voice*Rules, Talk*, Mic, Duck, Speed.
-- Recordings (calls and long notes): Call*, Recording, Recordings, RecordWindow, Notch* (the record notch's and call
+- Recordings (calls and long notes): Call*, Recording, Recordings, RecordingsPage* (the sidebar's list), RecordWindow, Notch* (the record notch's and call
   offer's place, click areas and panels), MeetingNotes, Shots, Shot*,
   ScreenVideo*, Tape*, Speakers, Transcript*, FileTranscribe, AudioImport.
 - The window: Window, Stream*, Journal* (the SQLite journal), Search*, Inspector*, Entity*, Names*, People*, Links*,

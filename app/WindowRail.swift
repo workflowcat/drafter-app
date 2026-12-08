@@ -12,6 +12,7 @@ struct WindowRail: View {
     }
     static let top: [Place] = [
         Place(page: .tape, word: "Journal", short: "Journal", symbol: "text.line.first.and.arrowtriangle.forward", key: "⌘F"),
+        Place(page: .recordings, word: "Recordings", short: "Recordings", symbol: "waveform", key: ""),   // no key (8 December 2026)
         Place(page: .names, word: "Names", short: "Names", symbol: "person.2", key: "⇧⌘N"),
         Place(page: .links, word: "Links & Files", short: "Links", symbol: "link", key: "⇧⌘L"),
         Place(page: .screen, word: "What Drafter sees", short: "Screen", symbol: "eye", key: "⇧⌘I"),
@@ -64,10 +65,10 @@ struct WindowRail: View {
         .accessibilityLabel("Pages")
     }
 
-    /// The journal's place covers a recording opened from it.
-    func on(_ p: Place) -> Bool { m.page == p.page || (p.page == .tape && m.page == .doc) }
+    /// The place a recording was opened from covers it: the journal's, or the Recordings page's.
+    func on(_ p: Place) -> Bool { m.page == p.page || (m.page == .doc && p.page == (m.docFrom == .recordings ? .recordings : .tape)) }
     func go(_ p: Place) {
-        if p.page == .tape { m.back(); m.commandMode = false; m.nav.region = .search }
+        if p.page == .tape { m.docFrom = .tape; m.back(); m.commandMode = false; m.nav.region = .search }
         else { m.page = p.page }
     }
 }

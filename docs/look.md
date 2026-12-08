@@ -361,3 +361,14 @@ every removed control (`removed`), and `tests/key_map.swift` (`cuts`) keeps them
   workspace (Share notes keeps role, facts and links), the today thread's open promises and their 30 s poll, and the
   pre-meeting "5-second brief" on a call, which showed open promises only. `data/promises.json` stays on disk, unread.
   A call's summary and its to-dos belong to the AI summaries, which stay.
+
+## Soft 2: the Recordings page (owner, 8 December 2026)
+
+A place in the sidebar after Journal, with no key (today's app has none for recordings), opens a full page of every
+call and long note, newest first, grouped under the Journal's day heads. A row is the Journal row's look at its 34 high
+(the kind chip, the title, the length or "recording" while live, who or which app, the date and time); the whole row
+opens the recording's page, and Esc or Back there comes back to the list. No new store and no new read: the page shows
+what `WindowModel.readDocs` already reads (`app/RecordingsPageRules.swift`, `tests/recordings_page_rules.swift`). No
+search on the page (the list code has none). The empty page shows the character, still. `PREVIEW_ONLY=recordings` draws
+it with made-up recordings; `PREVIEW_ONLY=idle` holds it at 0. The narrow rail fits the word "Recordings" by letting a
+long label shrink to three quarters; the shorter words are unchanged.
