@@ -305,11 +305,33 @@ final class Quick {
 
     // MARK: rows
 
-    /// At start: the rows, off the main thread. Pins (data/quick-pins.json) are not read since Pin was cut (step 17).
+    /// At start: the rows and the texts kept from before Pin was cut (data/quick-pins.json, read only), off the main thread.
     func warm() {
         DispatchQueue.global(qos: .utility).async {
+            let k = Self.loadKept()
             let u = (try? Data(contentsOf: Self.statsFile)).flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }.map(QuickUses.init) ?? QuickUses()
-            DispatchQueue.main.async { self.uses = u; self.refresh() }
+            DispatchQueue.main.async { self.kept = k; self.uses = u; self.refresh() }
+        }
+    }
+
+    /// Texts pinned before Pin was cut (QuickKept): shown as ordinary rows; nothing adds to them.
+    private var kept: [QuickKept] = []
+    private static let keptFile = Home.data.appendingPathComponent("quick-pins.json")
+    private static func loadKept() -> [QuickKept] {
+        guard let d = try? Data(contentsOf: keptFile), let a = (try? JSONSerialization.jsonObject(with: d)) as? [[String: Any]] else { return [] }
+        return a.compactMap(QuickKept.init)
+    }
+    /// Pinned before the cut: the Journal keeps such a row out of Combine and Tidy, as it did.
+    func isKept(_ kind: QuickKind, _ text: String) -> Bool { kept.contains { $0.kind == kind && $0.text == text } }
+    /// The user deleted this text in the Journal: it leaves the kept file too, as a pin did before the cut.
+    func dropKept(_ kind: QuickKind, _ text: String) {
+        guard isKept(kind, text) else { return }
+        kept.removeAll { $0.kind == kind && $0.text == text }
+        rebuild()
+        guard stamps != ["preview"] else { return }
+        let rows = kept.map(\.json)
+        DispatchQueue.global(qos: .utility).async {
+            if let d = try? JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted]) { try? d.write(to: Self.keptFile, options: .atomic) }
         }
     }
 
@@ -382,11 +404,11 @@ final class Quick {
     }
 
     /// Made-up rows (previews and the speed check): never the user's.
-    func load(_ rows: [QuickItem]) { raw = rows; stamps = ["preview"]; rebuild() }
+    func load(_ rows: [QuickItem], kept: [QuickKept] = []) { raw = rows; self.kept = kept; stamps = ["preview"]; rebuild() }
 
     private func rebuild() {
         let keep = current
-        items = QuickRules.merge(raw)
+        items = QuickRules.merge(raw, kept: kept)
         // the index for these rows, off the main thread (previews: at once); a query typed meanwhile gets its order then
         search.inline = stamps == ["preview"]
         search.rebuild(items, uses: uses, now: Date().timeIntervalSince1970) { [weak self] in
@@ -428,10 +450,11 @@ final class Quick {
             DispatchQueue.main.async { self.act(a.id, it) }
             return true
         }
-        if mods.contains(.maskControl) || (cmd && !QuickRules.panelCommandCodes.contains(code)) {
+        if QuickRules.closesPanel(code: code, cmd: cmd, ctrl: mods.contains(.maskControl)) {
             DispatchQueue.main.async { self.close("shortcut") }; return false
         }
-        // Soft 2 (owner, 7 December 2026): Rework ⇥, Pin ⌘P, Remove ⌘⌫ and its ⌘Z left this panel; the keys are taken and do nothing
+        // Soft 2 (owner, 7 December 2026): Rework ⇥, Remove ⌘⌫ and its ⌘Z left this panel; the keys are taken and do nothing
+        // (Pin's ⌘P closed the panel above since the review of 8 December 2026)
         if QuickRules.cutKey(code: code, cmd: cmd, alt: mods.contains(.maskAlternate), ctrl: mods.contains(.maskControl), shift: mods.contains(.maskShift)) {
             return true
         }

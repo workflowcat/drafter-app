@@ -104,6 +104,16 @@ struct SearchChecks {
         check(q.filters.contains(.has(.link)), "has:link")
         // Pin cut (owner, 7 December 2026, step 17): is:pinned and has:pin make no chip
         check(SearchQueryRules.parse("is:pinned has:pin plans", clock: clock).chips.isEmpty, "no Pinned chip")
+        // review of 8 December 2026: the cut filter is no text search, and one line says it is gone
+        for s in ["is:pinned plans", "IS:Pinned plans", "has:pin plans", "plans -is:pinned", "is:закріплене plans"] {
+            let r = SearchQueryRules.parse(s, clock: clock)
+            check(r.words.map(\.term) == ["plans"] && r.excluded.isEmpty && r.phrases.isEmpty && r.retired == SearchQueryRules.retiredLine,
+                  "\(s): only plans is searched, the line says pinned is gone")
+        }
+        let alone = SearchQueryRules.parse("is:pinned", clock: clock)
+        check(alone.words.isEmpty && alone.isEmpty && alone.retired != nil, "is:pinned alone: nothing to match, the line only")
+        check(SearchQueryRules.parse("plans", clock: clock).retired == nil && SearchQueryRules.parse("pinned plans", clock: clock).words.count == 2,
+              "a plain word pinned is still a word")
         check(q.chips.contains { $0.label == "Yesterday" } && q.chips.contains { $0.label.hasPrefix("Before 1 Nov") }, "time chips: \(q.chips.map(\.label))")
         // removing a chip gives the query without it
         let app = q.chips.first { $0.filter == .app("chrome") }!

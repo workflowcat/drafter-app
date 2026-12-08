@@ -98,7 +98,7 @@ enum KeyMap {
                help: "Pick parts of the copied text", section: "elsewhere"),
 
         // the clipboard picker (Soft 2, 7 December 2026: ⇥ rework, ⌘P pin, ⌘⌫ remove and its ⌘Z left the panel; the
-        // panel takes those keys and does nothing, QuickRules.cutKey)
+        // panel takes ⇥ ⌘⌫ ⌘Z and does nothing, QuickRules.cutKey; ⌘P closes it and goes on to the app)
         KeyDef(id: "pickerMove", keys: "↑ ↓", job: "clipboard", surface: .picker),
         KeyDef(id: "pickerNext", keys: "⌘⇧V", job: "clipboard", surface: .picker),
         KeyDef(id: "pickerForm", keys: "← →", job: "clipboard", surface: .picker),

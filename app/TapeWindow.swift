@@ -122,7 +122,9 @@ enum TapeBuild {
         }
         for o in own {   // the user's drafts from Combine
             let e = Entry(id: o.id, when: Date(timeIntervalSince1970: o.at), app: "Journal", text: o.text, audio: "")
-            out.append(TapeItem(id: "j:" + o.id, kind: .typed, at: o.at, app: "Journal", line: TapeItem.flat(o.text), entry: e))   // its stored pin is not read (Pin cut, step 17)
+            var it = TapeItem(id: "j:" + o.id, kind: .typed, at: o.at, app: "Journal", line: TapeItem.flat(o.text), entry: e)
+            it.pinned = o.pinned   // pinned before Pin was cut: it keeps its protections (Combine, Tidy); nothing sets it now
+            out.append(it)
         }
         out.sort { $0.at > $1.at }
         return out

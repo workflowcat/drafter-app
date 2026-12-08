@@ -98,7 +98,7 @@ Open it from the menu bar pen.
 
 | Feature | Key | Default |
 |---|---|---|
-| Clipboard picker: what you copied, typed and said, over any app; ↑ ↓ or ⇧⌘V again to choose, ← → the form, ↵ inserts, ⌘C copies, ⌘↵ keeps it open. Rework, pin and remove are gone (owner, 7 December 2026); pins made before stay in `data/quick-pins.json`, unread | ⇧⌘V | on (not in terminals and editors, where ⇧⌘V stays the app's) |
+| Clipboard picker: what you copied, typed and said, over any app; ↑ ↓ or ⇧⌘V again to choose, ← → the form, ↵ inserts, ⌘C copies, ⌘↵ keeps it open. Rework, pin and remove are gone (owner, 7 December 2026); texts pinned before still show, as ordinary rows by time (read from `data/quick-pins.json`, which only loses a text you delete in the Journal) | ⇧⌘V | on (not in terminals and editors, where ⇧⌘V stays the app's) |
 | A key of its own for the same picker | ⌃⌥V | off (Settings: "A key of its own for the full picker") |
 | The small list while ⇧⌘V is held (the older way) | hold ⇧⌘V | off (`switchQuickForm`, config-only) |
 | Forget copies after 30 days | | on (`quickDays`) |

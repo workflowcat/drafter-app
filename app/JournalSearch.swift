@@ -12,6 +12,7 @@ struct JournalHit: Equatable { let index: Int; let ranges: [NSRange] }
 struct JournalSearchView: Equatable {
     var chips: [SearchChip] = []          // filters in the query (kind:, app:, with:, in:, before:, after:, has:, is:)
     var suggestions: [SearchOffer] = []   // date words standing alone, offered as a filter, not applied
+    var retired: String?                  // a cut filter in the query (is:pinned): the line under the field says so
     var didYouMean: String?               // the query with the other layout or a typo fixed, when that found more
     var didYouMeanWhy = ""                // "layout" or "typo"
     var kindTotals: [String: Int] = [:]   // per TapeKind word ("copied", "typed", "said", "call") in the found set
@@ -139,7 +140,7 @@ extension TapeItem {
     /// Wire round: what the detector finds in it marks the document (has:date..., mentions:); a call is read in its
     /// summary and the start of what was said.
     var searchDoc: SearchDoc {
-        var d = JournalEngine.doc(id: id, kind: JournalSearch.kind(kind), at: at, app: app, line: line, entry: entry, call: doc, change: change, pinned: pinned,
+        var d = JournalEngine.doc(id: id, kind: JournalSearch.kind(kind), at: at, app: app, line: line, entry: entry, call: doc, change: change, pinned: false,   // an old pin only guards, never lifts (step 17)
                                   shot: shot.map(ShotJournalRules.searchText) ?? "")
         let text = doc != nil ? d.summary + "\n" + d.transcript : d.body.isEmpty ? d.ocr : d.body
         let m = SearchMarkStore.shared.marks(id: id, text: text, written: at)   // once per id and text

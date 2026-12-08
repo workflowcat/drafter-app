@@ -98,6 +98,8 @@ import Foundation
         (t, e) = K.route(p, .back); check(e == .historyBack, "⌘[")
         (t, e) = K.route(p, .forward); check(e == .historyForward, "⌘]")
         (t, e) = K.route(p, .digit(3)); check(e == .scope(3), "⌘3")
+        (t, e) = K.route(p, .digit(2)); check(e == .pass, "⌘2 (Pinned, cut) is not taken: it goes on")
+        for n in [1, 3, 4, 5, 6, 7, 8, 9] { (t, e) = K.route(p, .digit(n)); check(e == .scope(n), "⌘\(n) keeps its scope") }
         (t, e) = K.route(p, .cmdDown); check(e == .jumpDay(1), "⌘↓ next day")
         // the field's esc: clear, then the stream
         var f = K.State(); f.rows = 2; f.query = true

@@ -28,7 +28,7 @@ struct TapeItem {
 }
 final class Quick {
     static let shared = Quick()
-    func isPinned(_ q: String, _ text: String) -> Bool { fatalError("Must stay in synthetic preview") }
+    func isKept(_ q: String, _ text: String) -> Bool { fatalError("Must stay in synthetic preview") }   // a text pinned before Pin was cut
 }
 enum TapeBuild {
     static func rows(takes: [TapeItem], clips: [TapeItem], typed: [TapeItem], docs: [TapeItem], own: [JournalStore.Item]) -> [TapeItem] {

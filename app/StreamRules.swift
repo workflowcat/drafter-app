@@ -1,7 +1,7 @@
 // The stream (one calm column, search first; chosen 23 November 2026, the user: "c feels right, but with some better
 // controls over recording and editing especially"). Pure rules, tested in tests/stream_rules.swift; the views are
 // app/Stream.swift, the model's side app/StreamModel.swift.
-// - The field: scope words ("@mila", "links", "calls", "screens", "in:slack", "today", "pinned", ...) narrow the
+// - The field: scope words ("@mila", "links", "calls", "screens", "in:slack", "today", ...) narrow the
 //   stream; everything else (the words, quotes, the core's own filters such as kind: or with:) goes to the journal's
 //   search (JournalSearch, the index with its ranking). `parse` splits the two; `coreText` is what the search gets.
 // - The keys: `StreamKeys.route`, transition by transition (like QuickKeys.route in app/QuickRules.swift).
@@ -12,7 +12,7 @@ import Foundation
 enum StreamRules {
     /// What the field asks for: a kind, a person or project ("@ana"), an app ("in:slack"), a day, and the words left.
     struct Query: Equatable {
-        var kind: String?          // spoken, typed, copied, call, link, picture, file, pinned
+        var kind: String?          // spoken, typed, copied, call, link, picture, file
         var who: [String] = []     // "@ana" -> ["ana"]: a tag whose name has a word starting with it
         var app: String?           // "in:slack" -> "slack"
         var day: String?           // today, yesterday
@@ -341,7 +341,7 @@ enum StreamKeys {
         switch k {
         case .goTo: s.region = .palette; return (s, .openPalette)
         case .back, .forward: return (s, k == .back ? .historyBack : .historyForward)
-        case .digit(let n): return (s, n >= 1 && n <= 9 ? .scope(n) : .none)
+        case .digit(let n): return (s, StreamRules.scopeToken(digit: n) != nil ? .scope(n) : .pass)   // ⌘2 (Pinned, cut) goes on to the menus and the app
         case .combine:
             guard s.picked >= 2 else { return (s, .none) }
             s.region = .editor

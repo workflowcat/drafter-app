@@ -64,6 +64,15 @@ struct FoundRulesTest {
         (s, e) = FoundRules.route(s, .esc, count: 3, keys: ks, built: built); check(e == .pass, "nothing in focus: esc passes")
         (s, e) = FoundRules.route(FoundFocus(), .next, count: 0, keys: [], built: []); check(e == .pass, "no things: ⌥↓ passes")
         (s, e) = FoundRules.route(FoundFocus(), .ret, count: 3, keys: ks, built: built); check(e == .pass, "nothing in focus: ↵ passes")
+        // review of 8 December 2026: K and R (calendar, reminder) left a date's actions; in an open list they are taken
+        // and do nothing, as every letter the list has no action for (main did the same); with the list shut they pass
+        let date = ["C"], one = [true]
+        var m = FoundFocus(); m.index = 0; m.menu = true
+        for l in ["K", "R", "Q"] {
+            (s, e) = FoundRules.route(m, .key(l), count: 1, keys: date, built: one); check(e == .none && s.menu, "open list: \(l) does nothing, the list stays")
+        }
+        m.menu = false
+        for l in ["K", "R"] { (s, e) = FoundRules.route(m, .key(l), count: 1, keys: date, built: one); check(e == .pass, "list shut: \(l) passes") }
         _ = K.other
     }
 

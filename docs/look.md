@@ -331,7 +331,7 @@ screen by screen; until a screen moves over, it keeps the look above.
 
 The owner cut Rework, Pin, Actions and the to-do list, from the logic as well as the screen. AI summaries were on the
 first list and stay (owner, 8 December 2026): the live outline, the call summary and title, Ask your notes, Share notes
-and Share brief, day summaries and Topics. Each group is its own commit, so one revert brings a group back. Stored data is never deleted, migrated or read: old
+and Share brief, day summaries and Topics. Each group is its own commit, so one revert brings a group back. Stored data is never deleted or migrated: old
 pins, promises and action files stay on disk as they are. A freed key stays free. `tests/window_controls_vs_main.sh` names
 every removed control (`removed`), and `tests/key_map.swift` (`cuts`) keeps them out of the key list and Help.
 
@@ -341,13 +341,16 @@ every removed control (`removed`), and `tests/key_map.swift` (`cuts`) keeps them
   back (`app/TakeBack.swift`). `engine/rework.py` stays because the pause rewrite uses it. The `rework` value in
   settings stays on disk; nothing reads it for ⌥⇥.
 - Pin: the Journal row's Pin or Unpin (the open row's button, the right-click item, ⌘P and its hint), the shot row's
-  Pin, the Pinned scope and its ⌘2 (⌘2 stays free; ⌘1 and ⌘3-9 keep their scopes), `is:pinned` in search, pins in the
-  clipboard picker (`data/quick-pins.json` is no longer read or written), the Pinned entry of the old Tape sidebar, and
-  the floating shot pin (app/Pin.swift, no caller since the deck). The pin flag stored on a Journal draft and in the
-  picker's file stays on disk, unread. Left in place, always off: the search index's pin flag and its small lift, which
-  are part of the index format and its speed tests. Kept and asked: pinning a tag ("Pin this tag" on a Related-to tag)
-  and the record window's keep-on-top pin. The Tidy and Combine guards against pinned rows stay as they were; nothing
-  sets the flag now, so old pins no longer keep a row out of them.
+  Pin, the Pinned scope and its ⌘2 (⌘2 is not taken and goes on to the app; ⌘1 and ⌘3-9 keep their scopes),
+  `is:pinned` in search (typed, it matches nothing and the line under the field says the filter is gone), pins in the
+  clipboard picker (⌘P there now closes it and goes on to the app), the Pinned entry of the old Tape sidebar, and the
+  floating shot pin (app/Pin.swift, no caller since the deck). Review of 8 December 2026: `data/quick-pins.json` holds
+  its own copies of texts the history may have lost, so the picker still reads it and shows them as ordinary rows (no
+  mark, no pinned-first order); deleting such a text in the Journal takes it out of the file, as before, and nothing
+  else writes it. A row pinned before the cut (in that file, or a Journal draft's stored flag) keeps its guards: Tidy,
+  Combine and the topic de-duplication leave it alone. It no longer ranks: the search index's pin lift and the zoom
+  card's pinned highlight stay in the code, always off. Kept and asked: pinning a tag ("Pin this tag" on a Related-to
+  tag) and the record window's keep-on-top pin.
 - Actions: the chip actions at the caret (the engine's `/chip` ask and its action files), Ask Drafter (the ⌘K line's
   Claude Haiku reading), the calendar, reminder and free-time jobs the app ran for the engine (`/pending`, `/done`,
   `/free`, `/act` and the 1 s poll), Add to calendar and Remind on a date the found-thing reader saw, and ⌘Z in the old

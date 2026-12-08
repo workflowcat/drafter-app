@@ -638,6 +638,7 @@ struct SearchQuery: Equatable {
     var excludedPhrases: [[String]] = []
     var chips: [SearchChip] = []
     var offers: [SearchOffer] = []
+    var retired: String?                     // a filter that was cut (is:pinned): one plain line, never a word to match
     var filters: [SearchFilter] { chips.map(\.filter) }
     var isEmpty: Bool { words.isEmpty && phrases.isEmpty && chips.isEmpty && excluded.isEmpty && excludedPhrases.isEmpty }
 
@@ -692,7 +693,7 @@ enum SearchQueryRules {
         "before": "before", "до": "before",
         "after": "after", "після": "after",
         "has": "has", "має": "has",
-        // "is:" held only is:pinned: gone with Pin (owner, 7 December 2026, step 17)
+        // "is:" held only is:pinned: gone with Pin (owner, 7 December 2026, step 17); see `retiredFilters`
         "mentions": "mentions", "mention": "mentions", "згадує": "mentions", "згадка": "mentions", "про": "mentions",
     ]
     static let hasWords: [String: SearchHas] = [
@@ -869,6 +870,11 @@ enum SearchQueryRules {
         return out
     }
 
+    /// Filters that were cut, as typed (folded): they match nothing and say so in one line (review, 8 December 2026).
+    static let retiredFilters: Set<String> = ["is:pinned", "is:pin", "is:закріплене", "has:pin", "has:pinned", "has:закріплене",
+                                              "має:pin", "має:pinned", "має:закріплене"]
+    static let retiredLine = "Pinned is gone, so is:pinned no longer filters"
+
     /// The query as a UI and the index need it. Words AND; the last word is a prefix unless a space follows it.
     static func parse(_ s: String, clock: SearchClock = SearchClock()) -> SearchQuery {
         var q = SearchQuery(raw: s)
@@ -884,6 +890,7 @@ enum SearchQueryRules {
                 if p.negated { q.excludedPhrases.append(t) } else if t.count == 1 { q.words.append(SearchWord(raw: p.text, term: t[0])) } else { q.phrases.append(t) }
                 continue
             }
+            if retiredFilters.contains(p.text.lowercased()) { q.retired = retiredLine; continue }   // -is:pinned too: never a word
             if !p.negated, let colon = p.text.firstIndex(of: ":"), colon != p.text.startIndex,
                let key = keys[p.text[..<colon].lowercased()] {
                 var value = String(p.text[p.text.index(after: colon)...])

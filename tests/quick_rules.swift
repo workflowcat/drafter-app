@@ -194,6 +194,18 @@ struct QuickRuleChecks {
         let rows = [item(.copied, "same", 10), item(.copied, "other", 20), item(.copied, "same", 30), item(.typed, "same", 5)]
         let m = QuickRules.merge(rows)
         check(m.map(\.text) == ["same", "other", "same"] && m.map(\.at) == [30, 20, 5], "a repeated copy moves to the top, once (no pins since step 17)")
+        // review of 8 December 2026: texts pinned before the cut (quick-pins.json) stay, as ordinary rows
+        let old = [QuickKept(kind: .copied, text: "Room 4.12, the door on the left", app: "Mail", at: 15),
+                   QuickKept(kind: .copied, text: "other", app: "Notes", at: 1),
+                   QuickKept(kind: .typed, text: "trimmed draft", app: "Notes", at: 25)]
+        let k = QuickRules.merge(rows, kept: old)
+        check(k.map(\.text) == ["same", "trimmed draft", "other", "Room 4.12, the door on the left", "same"], "kept rows join by time, not on top")
+        check(k.filter { $0.text == "other" }.count == 1 && k.first { $0.text == "other" }?.at == 20 && k.first { $0.text == "other" }?.kept == false,
+              "a kept text still in the history shows once, as the history row")
+        check(k.filter(\.kept).map(\.text) == ["trimmed draft", "Room 4.12, the door on the left"], "only texts the history lost come from the file")
+        check(!QuickRules.quickRows(k, count: 9).contains { k[$0].kept }, "the quick form shows copies of the history only, as before")
+        check(QuickKept(old[0].json) == old[0] && QuickKept(["kind": "copied", "text": ""]) == nil && QuickKept(["text": "x"]) == nil,
+              "the file's rows read back; an empty or kindless row is skipped")
     }
 
     static func keep() {
@@ -310,18 +322,23 @@ struct QuickRuleChecks {
         check(QuickRules.buttons(text, quick: true)[0][0].word == "Let go to insert", "quick: let go to insert")
         // Soft 2: the keys that left the panel are taken and do nothing; nothing else is
         check(QuickRules.cutKey(code: 48, cmd: false, alt: false, ctrl: false, shift: false), "⇥ is cut")
-        check(QuickRules.cutKey(code: 35, cmd: true, alt: false, ctrl: false, shift: false), "⌘P is cut")
+        check(!QuickRules.cutKey(code: 35, cmd: true, alt: false, ctrl: false, shift: false), "⌘P is not taken (review, 8 December 2026)")
+        check(QuickRules.closesPanel(code: 35, cmd: true, ctrl: false) && QuickRules.closesPanel(code: 35, cmd: true, ctrl: false) == !QuickRules.panelCommandCodes.contains(35),
+              "⌘P closes the panel and goes on to the app, as any ⌘ key the panel does not keep")
+        check(!QuickRules.closesPanel(code: 51, cmd: true, ctrl: false) && !QuickRules.closesPanel(code: 6, cmd: true, ctrl: false)
+              && !QuickRules.closesPanel(code: 8, cmd: true, ctrl: false) && QuickRules.closesPanel(code: 35, cmd: false, ctrl: true), "⌘⌫ ⌘Z ⌘C stay in the panel; ⌃ keys close it")
         check(QuickRules.cutKey(code: 51, cmd: true, alt: false, ctrl: false, shift: false), "⌘⌫ is cut")
         check(QuickRules.cutKey(code: 6, cmd: true, alt: false, ctrl: false, shift: false), "⌘Z is cut")
         check(QuickRules.cutKey(code: 48, cmd: false, alt: false, ctrl: false, shift: true) && QuickRules.cutKey(code: 51, cmd: true, alt: true, ctrl: false, shift: false)
               && QuickRules.cutKey(code: 6, cmd: true, alt: false, ctrl: false, shift: true), "⇧⇥, ⌥⌘⌫, ⇧⌘Z: cut as the old cases took them")
+        check(!QuickRules.cutKey(code: 35, cmd: true, alt: false, ctrl: false, shift: true), "⇧⌘P is not taken either")
         check(!QuickRules.cutKey(code: 35, cmd: true, alt: false, ctrl: true, shift: false), "⌃ keys close the panel as before")
         for (c, cmd, alt, shift) in [(51, false, false, false), (51, false, true, false), (8, true, false, false), (36, false, false, false),
                                      (36, true, false, false), (36, false, false, true), (14, true, false, false), (18, true, false, false),
                                      (48, true, false, false), (35, false, false, false), (6, false, false, false), (31, true, false, false)] {
             check(!QuickRules.cutKey(code: Int64(c), cmd: cmd, alt: alt, ctrl: false, shift: shift), "key \(c) cmd=\(cmd) alt=\(alt) shift=\(shift) is kept")
         }
-        check(QuickRules.panelCommandCodes == [36, 76, 8, 6, 35, 51, 18, 19, 20, 21], "the ⌘ keys the panel keeps for itself (unchanged)")
+        check(QuickRules.panelCommandCodes == [36, 76, 8, 6, 51, 18, 19, 20, 21], "the ⌘ keys the panel keeps for itself: ⌘P left (review, 8 December 2026)")
         check(QuickRules.chipKind(.voice, clip: .text, image: false) == "voice" && QuickRules.chipKind(.typed, clip: .text, image: false) == "text", "chips: voice, text")
         check(QuickRules.chipKind(.copied, clip: .link, image: false) == "link" && QuickRules.chipKind(.copied, clip: .image, image: true) == "screen"
               && QuickRules.chipKind(.copied, clip: .text, image: false) == "clip" && QuickRules.chipKind(.copied, clip: .file, image: false) == "clip", "chips: copies")

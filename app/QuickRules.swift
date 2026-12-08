@@ -15,6 +15,7 @@ struct QuickItem {
     let app: String
     let at: Double                 // seconds since 1970
     var image = false              // a copied image: only its size is kept, never the pixels
+    var kept = false               // a text pinned before Pin was cut, shown from data/quick-pins.json (QuickKept)
     let first: String              // the first line with words, for the row
     let single: Bool               // one line with no spaces (a link, a path): the row cuts it in the middle
     let key: [UInt8]               // folded text and app, UTF-8, for search
@@ -55,7 +56,22 @@ struct QuickItem {
     func same(_ o: QuickItem) -> Bool { kind == o.kind && text == o.text && picture == o.picture }
 }
 
-// Pins (data/quick-pins.json) were cut with Pin (owner, 7 December 2026, step 17): the file stays on disk, unread.
+/// A text the user pinned before Pin was cut (owner, 7 December 2026, step 17), kept in data/quick-pins.json with its own
+/// text, so it stays when the history around it is trimmed. Review of 8 December 2026: the picker still shows these as
+/// ordinary rows (no mark, no pinned-first order); the file is only read, and loses an entry only when the user deletes
+/// that text in the Journal, as before. Nothing adds to it.
+struct QuickKept: Equatable {
+    let kind: QuickKind
+    let text: String
+    let app: String
+    let at: Double
+    var json: [String: Any] { ["kind": kind.rawValue, "text": text, "app": app, "t": at] }
+    init(kind: QuickKind, text: String, app: String, at: Double) { self.kind = kind; self.text = text; self.app = app; self.at = at }
+    init?(_ j: [String: Any]) {
+        guard let k = (j["kind"] as? String).flatMap(QuickKind.init(rawValue:)), let t = j["text"] as? String, !t.isEmpty else { return nil }
+        self.init(kind: k, text: t, app: j["app"] as? String ?? "", at: j["t"] as? Double ?? 0)
+    }
+}
 
 /// When the user put items in, by item id and by app id (hashed): data/quick-stats.json holds numbers and ids only.
 struct QuickUses: Equatable {
@@ -159,8 +175,9 @@ enum QuickRules {
     // MARK: rows
 
     /// One list: every row newest first. The same text of the same kind shows once, at its newest time (a repeated
-    /// copy moves to the top).
-    static func merge(_ rows: [QuickItem]) -> [QuickItem] {
+    /// copy moves to the top). A text kept from before Pin was cut and no longer in the history joins as an ordinary
+    /// row at the time it was pinned.
+    static func merge(_ rows: [QuickItem], kept: [QuickKept] = []) -> [QuickItem] {
         // keys as UTF-8 bytes: hashing a long non-ASCII String normalises it each time (speed round: 28 ms of 3,000 rows)
         var newest: [[UInt8]: Int] = [:]           // kind+text -> index of its newest row
         for (i, r) in rows.enumerated() {
@@ -168,7 +185,14 @@ enum QuickRules {
             if let j = newest[k], rows[j].at >= r.at { continue }
             newest[k] = i
         }
-        return newest.map { rows[$0.value] }.sorted { $0.at > $1.at }
+        var out = newest.map { rows[$0.value] }
+        var seen = Set(newest.keys)
+        for p in kept where seen.insert(Array((p.kind.rawValue + "\u{1}" + p.text).utf8)).inserted {
+            var it = QuickItem(kind: p.kind, text: p.text, app: p.app, at: p.at)
+            it.kept = true
+            out.append(it)
+        }
+        return out.sorted { $0.at > $1.at }
     }
 
     /// Which clipboard rows stay (indices in file order): the newest of each text, none older than `days`, none
@@ -290,10 +314,10 @@ enum QuickRules {
 
     // MARK: the picker (picker round, 15 November 2026): one window for ⌃⌥V (full) and ⌘⇧V held (quick)
 
-    /// The quick form's rows (⌘⇧V held), as indices into `items`: the newest copies, never a picture (a
-    /// tap-and-release puts the newest text copy in, as the switcher did).
+    /// The quick form's rows (⌘⇧V held), as indices into `items`: the newest copies, never a picture or a kept old pin
+    /// (a tap-and-release puts the newest text copy in, as the switcher did).
     static func quickRows(_ items: [QuickItem], count: Int) -> [Int] {
-        Array(items.indices.filter { items[$0].kind == .copied && !items[$0].image }.prefix(count))
+        Array(items.indices.filter { items[$0].kind == .copied && !items[$0].image && !items[$0].kept }.prefix(count))
     }
     /// A step through the quick form's rows: V and → go on, ← back, both wrap.
     static func wrap(_ i: Int, by d: Int, count n: Int) -> Int {
@@ -359,17 +383,20 @@ enum QuickRules {
 
     // MARK: Soft 2 (7 December 2026)
 
-    /// The keys the owner cut from the full panel with Rework, Pin and Remove: ⇥ (rework), ⌘P (pin), ⌘⌫ (remove) and
-    /// ⌘Z (it only brought a removed row back). The panel takes them and does nothing, so a habit never reaches the app
-    /// below (⌘⌫ there would delete a line).
+    /// The keys the owner cut from the full panel with Rework and Remove: ⇥ (rework), ⌘⌫ (remove) and ⌘Z (it only
+    /// brought a removed row back). The panel takes them and does nothing, so a habit never edits the app below (⇥ would
+    /// type a tab, ⌘⌫ delete a line, ⌘Z undo there). ⌘P (pin) is free since the review of 8 December 2026: like any
+    /// other ⌘ key it closes the panel and goes on to the app.
     static func cutKey(code: Int64, cmd: Bool, alt: Bool, ctrl: Bool, shift: Bool) -> Bool {
         if ctrl { return false }
         if code == 48 { return !cmd }   // ⇥ with any of ⌥ ⇧ did nothing before either; ⌘⇥ closes the panel as before
-        return cmd && [35, 51, 6].contains(code)   // as the old cases matched: any ⌘ form of ⌘P, ⌘⌫, ⌘Z
+        return cmd && [51, 6].contains(code)   // as the old cases matched: any ⌘ form of ⌘⌫, ⌘Z
     }
     /// The ⌘ keys the full panel keeps for itself (the rest close it and go to the app): ↵ and keypad enter (put and
-    /// stay), ⌘C, ⌘1-⌘4 (kinds), and the cut ⌘Z ⌘P ⌘⌫, swallowed.
-    static let panelCommandCodes: [Int64] = [36, 76, 8, 6, 35, 51, 18, 19, 20, 21]
+    /// stay), ⌘C, ⌘1-⌘4 (kinds), and the cut ⌘Z ⌘⌫, swallowed.
+    static let panelCommandCodes: [Int64] = [36, 76, 8, 6, 51, 18, 19, 20, 21]
+    /// A key that closes the full panel and goes on to the app (Quick.key): any ⌃ key, and a ⌘ key the panel does not keep.
+    static func closesPanel(code: Int64, cmd: Bool, ctrl: Bool) -> Bool { ctrl || (cmd && !panelCommandCodes.contains(code)) }
 
     /// The kind chip of a row: voice for a take, text for a typed message, and for a copy what it is (a link, a
     /// picture as screen, else clip).

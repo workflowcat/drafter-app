@@ -108,7 +108,7 @@ extension WindowModel {
             let it = rows[l.item]
             let line = it.doc?.title ?? (it.shown.isEmpty ? it.current : it.shown)
             items.append(.init(id: it.id, at: it.at, kind: it.kindId, app: it.app, line: line,
-                               secs: it.doc?.secs ?? it.entry?.secs ?? 0, pinned: it.pinned))
+                               secs: it.doc?.secs ?? it.entry?.secs ?? 0))   // an old pin only guards (Tidy, Combine), never ranks (step 17)
         }
         items.sort { $0.at > $1.at }
         return items

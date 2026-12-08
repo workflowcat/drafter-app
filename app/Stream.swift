@@ -388,7 +388,10 @@ struct StreamUnderField: View {
     let total: Int
     var body: some View {
         HStack(spacing: 6) {
-            if let dym = m.searchDidYouMean {
+            if let r = m.searchRetired {   // a cut filter (is:pinned): one plain line (review, 8 December 2026)
+                Text(r).foregroundStyle(S2Ink.g2)
+                Spacer()
+            } else if let dym = m.searchDidYouMean {
                 Text("Did you mean").foregroundStyle(S2Ink.g2)
                 Button(dym.query) { m.query = dym.query; m.flushSearch() }.buttonStyle(.link).help(dym.why)
                 Spacer()

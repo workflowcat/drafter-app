@@ -35,7 +35,15 @@ extension WindowModel {
         let apply: (JournalBuild) -> Void = { [weak self] b in
             guard let self, mine == self.tapeSeq else { return }
             self.journal = b
-            self.rows = b.items   // no pins read (Pin cut, owner, 7 December 2026, step 17)
+            // a row pinned before Pin was cut keeps the protections it had (Combine and Tidy leave it alone): the flag is
+            // read, never set, shown or filtered by (review of 8 December 2026)
+            var items = b.items
+            if !self.preview {
+                for i in items.indices where !items[i].ownDraft {
+                    if let q = items[i].quick, !items[i].text.isEmpty { items[i].pinned = Quick.shared.isKept(q, items[i].text) }
+                }
+            }
+            self.rows = items
             self.buildTick += 1
             self.refilter()
             self.warmSearch()
@@ -92,6 +100,7 @@ extension WindowModel {
             }
             let idx = hits.map(\.index)
             var view = JournalSearchView(chips: pq.chips, suggestions: pq.offers, ready: r != nil || eng.ready)
+            view.retired = pq.retired
             if let r {
                 view.didYouMean = r.didYouMean; view.didYouMeanWhy = r.didYouMeanWhy; view.ms = r.ms
                 self.searchSide.cache = (q, v, idx)
@@ -163,6 +172,7 @@ extension WindowModel {
     /// per chunk id. Plain data; the typed words work without any of it.
     var searchChips: [SearchChip] { searchSide.view.chips }
     var searchSuggestions: [SearchOffer] { searchSide.view.suggestions }
+    var searchRetired: String? { searchSide.view.retired }
     var searchDidYouMean: (query: String, why: String)? { searchSide.view.didYouMean.map { ($0, searchSide.view.didYouMeanWhy) } }
     /// A chip's ✕ or a suggestion picked: the query text changes (and the search runs again).
     func dropChip(_ c: SearchChip) { query = JournalSearch.parse(query).removing(c) }
@@ -386,6 +396,8 @@ extension WindowModel {
             let id = raw[i].id
             raw[i].change = journalStore.changed(id)
             raw[i].tags = shown[id]?.tags ?? []
+            if let r = shown[id] { raw[i].pinned = r.pinned }   // pinned before the cut: still kept out of Tidy
+            else if !preview, !raw[i].ownDraft, let q = raw[i].quick { raw[i].pinned = Quick.shared.isKept(q, raw[i].text) }
         }
         let active = raw.filter { !journalStore.isHidden($0.id) && !goneIds.contains($0.id) }
         // A saved consolidation is an output, not another raw fragment to merge on the next visit.
@@ -505,6 +517,7 @@ extension WindowModel {
         g.until.cancel(); gone = nil
         let it = g.item
         if let q = it.quick, !preview {
+            Quick.shared.dropKept(q, it.text)   // a text pinned before the cut leaves the kept file with it, as before
             History.forget(q, it.entry?.text.isEmpty == false ? it.entry!.text : it.text, drafts: it.entry?.drafts ?? [])
         }
         switch it.kind {
