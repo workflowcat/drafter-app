@@ -224,6 +224,11 @@ final class ComposerStrip: StripFace {
     private func present() { if !previewing { panel?.orderFrontRegardless() } }
     /// One short motion: the notch fades as it rises into the housing (closeTime), then it is ordered out and its alpha
     /// is back for the next open. Under Reduce Motion it goes at once. Nothing keeps running after it.
+    /// The close does not wait on the animation alone: with the display asleep or the screen locked AppKit's window
+    /// animation does not tick and its completion never comes (9 December 2026: the strip stayed up, "closing", until
+    /// the next note). A plain timer ends it at closeTime + closeSlack whatever the display does; whichever comes first
+    /// finishes it, the other finds it done.
+    static let closeSlack = 0.1
     private func close() {
         layoutGen += 1; hits?.orderOut(nil); c.started = nil
         settle?.invalidate(); settle = nil
@@ -231,14 +236,18 @@ final class ComposerStrip: StripFace {
         closeGen += 1; let gen = closeGen
         if previewing || still { p.orderOut(nil); p.alphaValue = 1; return }
         closing = true; closeFrom = p.frame
+        let done = { [weak self] in
+            guard let self, gen == self.closeGen, self.closing else { return }
+            // a fade still in flight is replaced (as open() does), so it cannot set the alpha after the order out
+            NSAnimationContext.runAnimationGroup { ctx in ctx.duration = 0; p.animator().alphaValue = 1; p.animator().setFrame(self.closeFrom, display: false) }
+            p.orderOut(nil); p.alphaValue = 1; p.setFrame(self.closeFrom, display: false); self.closing = false
+        }
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = Self.closeTime; ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
             p.animator().alphaValue = 0
             p.animator().setFrame(p.frame.offsetBy(dx: 0, dy: Self.closeRise), display: false)
-        }, completionHandler: { [weak self] in
-            guard let self, gen == self.closeGen else { return }
-            p.orderOut(nil); p.alphaValue = 1; p.setFrame(self.closeFrom, display: false); self.closing = false
-        })
+        }, completionHandler: done)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.closeTime + Self.closeSlack, execute: done)
     }
     private func say(_ label: String) {
         view.setAccessibilityElement(true); view.setAccessibilityRole(.group); view.setAccessibilityLabel(label)

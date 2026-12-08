@@ -143,6 +143,10 @@ enum IdleCheck {
         comp.hide(after: 0); RunLoop.current.run(until: Date().addingTimeInterval(0.07))
         let mid = (comp.panelAlpha, comp.panelFrame)
         print(String(format: "idle (%@): voice strip close, halfway: alpha %.2f, risen %.1f pt", dark ? "dark" : "light", mid.0, mid.1.minY - before.minY))
+        // the close ends by its documented time even when the display sleeps or the screen is locked (the fade's
+        // completion never comes then): checked just past closeTime + closeSlack, then again after the idle wait
+        RunLoop.current.run(until: Date().addingTimeInterval(ComposerStrip.closeTime + ComposerStrip.closeSlack + 0.1 - 0.07))
+        counts.append(("voice strip, closed by its close time (fade, settle, panel)", comp.busy ? limit + 1 : 0))
         counts.append(("voice strip, after a take closed: draws", idle({}, { ComposerView.draws }, reset: { ComposerView.draws = 0 })))
         counts.append(("voice strip, after a take closed: still running (fade, settle, panel)", comp.busy ? limit + 1 : 0))
         comp.offscreen = nil
