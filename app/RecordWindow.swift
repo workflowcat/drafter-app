@@ -311,7 +311,7 @@ struct RecordView: View {
             }
             if let w = m.warning {
                 HStack(alignment: .center, spacing: 8) {
-                    Circle().fill(p[.cVoice]).frame(width: 7, height: 7).accessibilityHidden(true)
+                    S2UnhappyMark().padding(.vertical, -4)
                     Text(w).s2Type(.small).foregroundStyle(p[.ink])
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }

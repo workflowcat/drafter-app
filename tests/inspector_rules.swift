@@ -87,6 +87,9 @@ struct InspectorRulesChecks {
         let r3 = InspectorRules.summarize(s)
         check(r3.tone == .muted && r3.headline.lowercased().contains("paused"), "global pause beats engine/asleep/field pause -> \(r3)")
 
+        // a model that did not load is not "loading" (12 December 2026)
+        for t in ["engine failed: no model", "cannot start engine: x", "stopped", "stopping"] { check(InspectorRules.engineFailed(t), "\(t): not coming up") }
+        for t in ["starting", "loading model", "qwen · 2.1 GB"] { check(!InspectorRules.engineFailed(t), "\(t): coming up or up") }
         // 4a. Engine loading beats model asleep and field pause
         s = base()
         s.engineReady = false

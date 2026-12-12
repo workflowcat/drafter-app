@@ -92,6 +92,13 @@ struct StatusSummary: Equatable {
 }
 
 enum InspectorRules {
+    /// The engine's own line says it is not coming up by itself: not started, stopped, or its model did not load (that
+    /// last one read "Engine loading" here until 12 December 2026).
+    static func engineFailed(_ info: String) -> Bool {
+        let t = info.lowercased()
+        return ["cannot", "stopping", "stopped", "failed"].contains(where: t.contains)
+    }
+
     /// Translates technical states and quiet reasons into a single status summary, in strict priority order:
     /// Accessibility off -> Secure input held -> Globally paused -> Engine loading/asleep ->
     /// Paused in field (Esc Esc) -> Skipped app -> Password field -> Typo hold -> No caret rect ->
@@ -136,8 +143,7 @@ enum InspectorRules {
         // 4. Engine loading / stopped / asleep
         if !s.engineReady {
             let info = s.engineInfo.trimmingCharacters(in: .whitespacesAndNewlines)
-            let lower = info.lowercased()
-            let failed = lower.contains("cannot") || lower.contains("stopping") || lower.contains("stopped")
+            let failed = engineFailed(info)
             return StatusSummary(
                 tone: failed ? .warn : .muted,
                 headline: failed ? "Engine not running" : "Engine loading",

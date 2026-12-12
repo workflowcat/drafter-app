@@ -233,7 +233,7 @@ struct DictionaryView: View {
             }
             if !s.notice.isEmpty {
                 HStack(spacing: 8) {
-                    Text(s.redact ? "" : s.notice).font(NativeFont.text(12)).foregroundStyle(p[.g2]).lineLimit(1)
+                    S2Notice(s.redact ? "" : s.notice).font(NativeFont.text(12)).foregroundStyle(p[.g2]).lineLimit(1)
                     if s.canUndo { Button("Undo") { s.undo() }.buttonStyle(.plain).font(NativeFont.text(12, .medium)).foregroundStyle(p[.main]).help("Undo (⌘Z)") }
                     Spacer()
                 }.frame(height: 22)

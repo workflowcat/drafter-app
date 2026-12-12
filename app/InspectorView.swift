@@ -89,9 +89,7 @@ struct InspectorView: View {
             }
         }()
         return HStack(alignment: .center, spacing: 12) {
-            Circle()
-                .fill(dotColor)
-                .frame(width: 10, height: 10)
+            S2StateLight(ok: s.tone != .warn, color: dotColor, side: 10, mark: 32)
                 .accessibilityLabel(s.tone.rawValue)
             VStack(alignment: .leading, spacing: 3) {
                 Text(s.headline)
@@ -224,7 +222,7 @@ struct InspectorView: View {
     }
 
     private var engineStatusLine: String {
-        let state = !snapshot.engineReady ? "Loading" : snapshot.modelAsleep ? "Asleep" : "Ready"
+        let state = !snapshot.engineReady ? (InspectorRules.engineFailed(snapshot.engineInfo) ? "Not running" : "Loading") : snapshot.modelAsleep ? "Asleep" : "Ready"
         return snapshot.engineInfo.isEmpty ? state : "\(state) · \(snapshot.engineInfo)"
     }
 
@@ -515,8 +513,8 @@ enum InspectorPreview {
             quietReason: "ok",
             pausedGlobal: false,
             pausedInField: false,
-            engineReady: true,
-            engineInfo: "local-3b · 2.1 GB · 412 words",
+            engineReady: !UnhappyPreview.missing,
+            engineInfo: UnhappyPreview.missing ? "engine failed: the model did not load" : "local-3b · 2.1 GB · 412 words",
             modelAsleep: false,
             secureHolder: nil,
             screenRecordingAllowed: true,

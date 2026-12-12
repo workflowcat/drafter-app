@@ -190,7 +190,7 @@ struct ShortcutEditor: View {
                     Text(label).s2Type(.rowChosen).foregroundStyle(p[.ink])
                 }
                 Spacer()
-                if !status.isEmpty { Text(status).s2Type(.time).foregroundStyle(p[.g2]) }
+                if !status.isEmpty { S2Notice(status).s2Type(.time).foregroundStyle(p[.g2]) }
                 if before != nil { S2PageWord(title: "Undo", size: 11, strong: true, pad: 0, action: undo) }
             }
             S2PageField(placeholder: label, text: $value, focus: $focused, onSubmit: save)
@@ -283,7 +283,7 @@ struct ShortcutsView: View {
                             }
                         }
                         if !status.isEmpty {
-                            Text(status).s2Type(.small).foregroundStyle(p[.g2])
+                            S2Notice(status).s2Type(.small).foregroundStyle(p[.g2])
                         }
                     }
                 }

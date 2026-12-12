@@ -477,7 +477,7 @@ struct CallStudioNotes: View {
                 }.pickerStyle(.segmented).labelsHidden().fixedSize().controlSize(.small)
             }
             if filled { filledOut } else { editor }
-            if !draft.notice.isEmpty { Text(draft.notice).font(NativeFont.text(12)).foregroundStyle(S2Ink.g1).textSelection(.enabled) }
+            if !draft.notice.isEmpty { S2Notice(draft.notice).font(NativeFont.text(12)).foregroundStyle(S2Ink.g1).textSelection(.enabled) }
         }.font(NativeFont.text(13))
             .onAppear { draft.refresh(d) }
             .onChange(of: d.mine) { _, _ in draft.refresh(d) }

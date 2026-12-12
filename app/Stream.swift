@@ -285,7 +285,11 @@ struct StreamFoot: View {
                 Button { m.combine() } label: { KeyedLabel(word: "Combine", key: "⌘⇧E") }.buttonStyle(.borderedProminent)
                 Button { m.picked = []; m.status = "" } label: { KeyedLabel(word: "Clear", key: "esc") }.buttonStyle(.bordered)
             } else if let n = st.notice {
-                Image(systemName: "checkmark.circle").foregroundStyle(S2Ink.c(.ok))
+                switch UnhappyRules.tone(n.text) {   // main ticked every line, "Could not save" too
+                case .wrong: S2UnhappyMark()
+                case .nothing: S2UnhappyMark(state: .idle)
+                case .fine: Image(systemName: "checkmark.circle").foregroundStyle(S2Ink.c(.ok))
+                }
                 Text(n.text).font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.ink).lineLimit(1)
                 Spacer()
                 if n.undo { Button { m.undoFromNotice() } label: { KeyedLabel(word: "Undo", key: "⌘Z") }.buttonStyle(.bordered) }

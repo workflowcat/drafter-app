@@ -159,7 +159,7 @@ struct ConnectSection: View {
                     }
                 }
             }
-            if !status.isEmpty { Text(status).font(NativeFont.text(12)).foregroundStyle(S2Ink.g2) }
+            if !status.isEmpty { S2Notice(status).font(NativeFont.text(12)).foregroundStyle(S2Ink.g2) }
         }
         .padding(.top, 14).overlay(alignment: .top) { Rectangle().fill(S2Ink.line).frame(height: 1) }
     }

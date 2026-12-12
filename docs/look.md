@@ -387,5 +387,10 @@ button, key or click area. The character is one still drawing everywhere, full o
 - Empty pages: nothing there yet is asleep (64 pt: the Journal, Recordings, Links & Files, the clipboard picker; 48 in
   Names, Dictionary and the sheets), nothing found looks around (48), nothing left to tidy smiles. Both drew a
   blank list before; they now say the Journal's "Nothing here" and "Nothing matches".
+- Errors in the windows: the calm character (24) stands before a line that says something did not work (the Journal's
+  notice, which ticked "Could not save" before; Names, Dictionary, Links & Files, the workspace, notes, Snippets, Connect
+  a model, the model picker, Welcome), in place of the orange dot over Settings' permissions (24) and on What Drafter
+  sees (32), over a recording with no words (40) and in the record window's warning. An engine that failed says "Engine
+  not running" and "Not running" ("Engine loading" and "Loading" before), and Welcome stops its spinner for it.
 - `PREVIEW_ONLY=unhappy` draws all of them with made-up words; `PREVIEW_ONLY=idle` holds the empty pages at 0;
   `tests/window_controls_vs_main.sh` names each changed line and refuses one that holds a control.

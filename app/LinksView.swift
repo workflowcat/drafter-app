@@ -274,7 +274,7 @@ private struct LinksHubRow: View {
                     }
                     if item.journalId != nil { action("In Journal", glyph: "list", act: inJournal) }
                 }
-                if !notice.isEmpty { Text(notice).font(NativeFont.text(11)).foregroundStyle(p[.g2]) }
+                if !notice.isEmpty { S2Notice(notice).font(NativeFont.text(11)).foregroundStyle(p[.g2]) }
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 10)

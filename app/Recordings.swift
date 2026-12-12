@@ -802,6 +802,7 @@ struct DocView: View {
 
     var why: some View {
         VStack(alignment: .leading, spacing: 8) {
+            S2UnhappyMark(state: d.whyEmpty(warnings: m.warnings[d.id] ?? []).contains(where: \.problem) ? .wrong : .asleep, size: 40)
             ForEach(Array(d.whyEmpty(warnings: m.warnings[d.id] ?? []).enumerated()), id: \.offset) { _, w in
                 HStack(alignment: .firstTextBaseline, spacing: 9) {
                     Circle().fill(w.problem ? S2Ink.rec : S2Ink.disc).frame(width: 6, height: 6).offset(y: -2)

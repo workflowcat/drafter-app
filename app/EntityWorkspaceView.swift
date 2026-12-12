@@ -181,7 +181,7 @@ struct EntityWorkspaceView: View {
                 content.frame(maxWidth: .infinity, alignment: .leading)
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack {
-                Text(notice).font(NativeFont.text(12)).foregroundStyle(S2Ink.g2)
+                S2Notice(notice).font(NativeFont.text(12)).foregroundStyle(S2Ink.g2)
                 Spacer()
                 if m.preview { Text("Sample").font(NativeFont.text(12)).foregroundStyle(S2Ink.g2) }
             }.frame(height: 18)

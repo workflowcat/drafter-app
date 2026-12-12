@@ -5,7 +5,7 @@ import AppKit
 import SwiftUI
 
 enum UnhappyPreview {
-    /// While this preview draws, Settings shows its permissions as missing (a preview otherwise shows them all ready).
+    /// While this preview draws the errors: permissions missing and the engine down (a preview otherwise has both ready).
     nonisolated(unsafe) static var missing = false
 
     static func run(_ folder: String, dark: Bool) throws {
@@ -37,6 +37,7 @@ enum UnhappyPreview {
         try emptyPages({ try page($0, $1, $2, then: $3) }, { model($0) })
         try sheets({ try shot($0, $1, w: $2, h: $3) }, { model($0) }, now: now)
         try pickers(folder, now: now)
+        try errors({ try page($0, $1, $2, then: $3) }, { try shot($0, $1, w: $2, h: $3) }, { model($0) })
         print("unhappy previews: " + folder)
     }
 
@@ -74,6 +75,34 @@ enum UnhappyPreview {
         for tab in 0..<3 { try shot("tidy-topics-empty-\(tab)", AnyView(TopicTidyView(tab: tab).environmentObject(m)), 860, 620) }
         NamesStore.shared.use(NamesPreview.sample())
         try shot("workspace-empty", AnyView(EntityWorkspaceView(entry: NamesPreview.sample()[0]).environmentObject(m)), 880, 640)
+    }
+
+    /// Something did not work: the words stand where the app says them, the calm character beside them.
+    private static func errors(_ page: Page, _ shot: (String, AnyView, CGFloat, CGFloat) throws -> Void, _ model: (Bool) -> WindowModel) throws {
+        let some = model(true); some.stream.zoom = .detailed
+        for (name, text) in [("failed", "Could not save"), ("done", "Copied")] {
+            try page("journal-notice-" + name, some, .tape) { some.notice(text, undo: false) }
+        }
+        some.stream.notice = nil
+        NamesStore.shared.use(NamesPreview.sample()); NamesStore.shared.notice = "Not saved: the disk is full"
+        try page("names-not-saved", some, .names, nil); NamesStore.shared.notice = ""
+        DictStore.shared.use(DictPreview.file, waiting: DictPreview.waiting); DictStore.shared.notice = "Not saved: Lantern is in the dictionary already"
+        try page("words-not-saved", some, .dictionary, nil); DictStore.shared.notice = ""
+        var call = CallDoc(id: "unhappy-call", started: Date(timeIntervalSince1970: some.now - 3600), app: "Zoom")
+        call.title = "Design review"; call.call = true; call.secs = 754; call.meSecs = 754; call.themSecs = 750; call.hasAudio = true; call.read = true
+        some.warnings[call.id] = ["Your microphone gives only silence (muted or taken by another app?)"]
+        some.openDoc(call); try page("recording-no-words", some, .doc, nil)
+        missing = true; defer { missing = false }
+        try page("settings-permissions", some, .settings, nil)
+        try page("engine-failed", some, .screen, nil)
+        let info = Engine.shared.info; defer { Engine.shared.info = info }
+        Engine.shared.info = "engine failed: the model did not load"
+        try shot("welcome-engine-failed", AnyView(WelcomeView(done: {}, preview: true, previewStep: 1)), 620, 760)
+        let r = RecordLive.shared
+        r.preview = true; r.active = true; r.call = true; r.seconds = 95; r.title = "Design review"; r.me = 0.62; r.them = 0
+        r.pane = .words; r.warning = "Not hearing the other side yet"
+        try shot("record-window-warning", AnyView(RecordView(m: r)), RecordWindow.size.width, RecordWindow.size.height)
+        r.warning = nil
     }
 
     private static func pickers(_ folder: String, now: Double) throws {

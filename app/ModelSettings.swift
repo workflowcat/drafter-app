@@ -160,7 +160,7 @@ extension SettingsView {
                 .frame(width: 128, alignment: .leading)
                 HStack(spacing: 6) {
                     let word = cat.failed == r.id && act == .pick ? "not loaded" : ModelPick.status(r, switching: cat.switching)
-                    if !word.isEmpty { Text(word).font(NativeFont.mono(13)).foregroundStyle(S2Ink.g2).lineLimit(1) }
+                    if !word.isEmpty { S2Notice(word).font(NativeFont.mono(13)).foregroundStyle(S2Ink.g2).lineLimit(1) }
                     if act == .download {
                         Button(action: press) {
                             HStack(spacing: 4) { Glyph("download", size: 14); Text("Download").font(NativeFont.text(13)) }

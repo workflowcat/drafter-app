@@ -159,7 +159,18 @@ unhappy = {
          ['s.query.isEmpty && s.source == nil && s.host == nil ? "No links or files yet." : "No matching links or files."'])],
     'Names.swift': [(['.overlay { if s.rows.isEmpty { S2Empty(title: s.entries.isEmpty ? "Nothing here" : "Nothing matches", state: s.entries.isEmpty ? .asleep : .idle, size: UnhappyRules.foundSize, top: 0) } }'], [])],
     'Dictionary.swift': [(['.overlay { if s.shown.isEmpty { S2Empty(title: s.rows.isEmpty ? "Nothing here" : "Nothing matches", state: s.rows.isEmpty ? .asleep : .idle, size: UnhappyRules.foundSize, top: 0) } }'], [])],
+    'InspectorView.swift': [
+        (['let state = !snapshot.engineReady ? (InspectorRules.engineFailed(snapshot.engineInfo) ? "Not running" : "Loading") : snapshot.modelAsleep ? "Asleep" : "Ready"'], ['let state = !snapshot.engineReady ? "Loading" : snapshot.modelAsleep ? "Asleep" : "Ready"']),
+        (['S2StateLight(ok: s.tone != .warn, color: dotColor, side: 10, mark: 32)'], ['Circle()', '.fill(dotColor)', '.frame(width: 10, height: 10)']),
+        (['engineReady: !UnhappyPreview.missing,', 'engineInfo: UnhappyPreview.missing ? "engine failed: the model did not load" : "local-3b · 2.1 GB · 412 words",'],   # the preview's sample
+         ['engineReady: true,', 'engineInfo: "local-3b · 2.1 GB · 412 words",'])],
+    'Recordings.swift': [(['S2UnhappyMark(state: d.whyEmpty(warnings: m.warnings[d.id] ?? []).contains(where: \\.problem) ? .wrong : .asleep, size: 40)'], [])],
     'SettingsView.swift': [
+        (['S2StateLight(ok: attention == 0, color: Color(nsColor: Native.ok))'], ['Circle().fill(Color(nsColor: attention == 0 ? Native.ok : Native.warn)).frame(width: 7, height: 7)']),
+        (['let ax = m.preview ? !UnhappyPreview.missing : Focus.trusted()', 'let scr = m.preview ? !UnhappyPreview.missing : Screen.allowed',   # the preview's permissions
+          'let cal = m.preview ? !UnhappyPreview.missing : EKEventStore.authorizationStatus(for: .event) == .fullAccess'],
+         ['let ax = m.preview ? true : Focus.trusted()', 'let scr = m.preview ? true : Screen.allowed',
+          'let cal = m.preview ? true : EKEventStore.authorizationStatus(for: .event) == .fullAccess']),
         (['S2UnhappyMark(state: .idle, size: UnhappyRules.foundSize, calm: false).padding(.bottom, 4)'], []),
         (['init(advanced: Bool = false, search: String = "") {', '_advanced = State(initialValue: advanced); _search = State(initialValue: search)'],   # the preview's search word
          ['init(advanced: Bool = false) {', '_advanced = State(initialValue: advanced)'])],
@@ -221,7 +232,8 @@ for name in sys.argv[2:]:
         if re.fullmatch(r'@Environment\(\\\.colorScheme\) (private )?var scheme', t) or t == 'let p = S2Palette(scheme)': continue
         t = re.sub(COLOUR, 'C', t)
         for a, b2 in [('S2PageSearchField(', 'PageSearchField('), ('S2PagePill(', 'PagePillButton('), ('S2PagePane(padding: 14)', 'PageCard'),
-                      ('S2SectionHead(', 'PageSectionHead('), ('S2PageField(', 'PageField(')]:
+                      ('S2SectionHead(', 'PageSectionHead('), ('S2Notice(', 'Text('),   # a message, the character before it when it is an error
+                      ('S2PageField(', 'PageField(')]:
             t = t.replace(a, b2)
         t = re.sub(r'S2PagePane\(padding: (\d+)\)', lambda x: 'PageCard(padding: ' + x.group(1) + ')', t)
         t = re.sub(r'^return ', '', t)

@@ -86,9 +86,9 @@ struct SettingsView: View {
     private var permItems: [PermissionItem] {
         _ = permTick
         let s = m.settings
-        let ax = m.preview ? true : Focus.trusted()
-        let scr = m.preview ? true : Screen.allowed
-        let cal = m.preview ? true : EKEventStore.authorizationStatus(for: .event) == .fullAccess
+        let ax = m.preview ? !UnhappyPreview.missing : Focus.trusted()
+        let scr = m.preview ? !UnhappyPreview.missing : Screen.allowed
+        let cal = m.preview ? !UnhappyPreview.missing : EKEventStore.authorizationStatus(for: .event) == .fullAccess
         let sys5 = m.preview ? false : Capture.systemKeyOn
         return Welcome.permissions(s, preview: m.preview, accessibility: ax, screen: scr, calendar: cal, systemKey: sys5)
     }
@@ -140,7 +140,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 6) {
             Button { permsOpen.toggle() } label: {
                 HStack(spacing: 8) {
-                    Circle().fill(Color(nsColor: attention == 0 ? Native.ok : Native.warn)).frame(width: 7, height: 7)
+                    S2StateLight(ok: attention == 0, color: Color(nsColor: Native.ok))
                     Text(attention == 0 ? "All macOS permissions ready" : "\(attention) permission\(attention == 1 ? "" : "s") need attention")
                         .font(NativeFont.text(13, .medium)).foregroundStyle(S2Ink.ink)
                     Spacer()
@@ -542,7 +542,7 @@ struct SettingsView: View {
             sub("Calendars")
             if groups.isEmpty && !searching {
                 line {
-                    Text("No calendar access: System Settings › Privacy › Calendars › Drafter.")
+                    S2Notice("No calendar access: System Settings › Privacy › Calendars › Drafter.")
                         .font(NativeFont.text(12)).foregroundStyle(S2Ink.g2).fixedSize(horizontal: false, vertical: true).padding(.leading, G.toggle)
                 }
             }

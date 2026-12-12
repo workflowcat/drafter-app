@@ -139,7 +139,7 @@ struct WelcomeView: View {
                                 Image(systemName: "checkmark.circle.fill").foregroundStyle(S2Ink.ok)
                                 Text("Local engine ready · \(engineInfo)").font(NativeFont.text(12)).foregroundStyle(S2Ink.g1)
                             } else {
-                                ProgressView().controlSize(.small)
+                                if InspectorRules.engineFailed(engineInfo) { S2UnhappyMark() } else { ProgressView().controlSize(.small) }
                                 Text("Engine: \(engineInfo)").font(NativeFont.text(12)).foregroundStyle(S2Ink.g1)
                             }
                         }.padding(.top, 2)
@@ -164,7 +164,7 @@ struct WelcomeView: View {
                     S2PageField(placeholder: "Languages, e.g. en, uk", text: $languages).frame(maxWidth: 340)
                     HStack(spacing: 8) {
                         Button("Save") { if saveProfile() { picked = nil } }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-                        if !saved.isEmpty { Text(saved).foregroundStyle(S2Ink.g1) }
+                        if !saved.isEmpty { S2Notice(saved).foregroundStyle(S2Ink.g1) }
                     }
                 }
                 step(3, "Voice on Right Option", done: voice && item("microphone")?.ok == true) {
@@ -233,7 +233,7 @@ struct WelcomeView: View {
                             loginItem = LoginItem.enabled || (on && LoginItem.requiresApproval)
                         }
                     if !loginNote.isEmpty {
-                        Text(loginNote).font(NativeFont.text(12)).foregroundStyle(S2Ink.g1)
+                        S2Notice(loginNote).font(NativeFont.text(12)).foregroundStyle(S2Ink.g1)
                     }
                 }
                 HStack {
