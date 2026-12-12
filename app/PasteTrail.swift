@@ -39,7 +39,7 @@ enum PasteTrail {
     static func add(_ p: Paste, to url: URL, recent: [Paste]) -> Bool {
         guard let l = line(p, after: recent) else { return false }
         let data = Data((l + "\n").utf8)
-        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(data); try? h.close() }
+        if let h = try? FileHandle(forWritingTo: url) { _ = try? h.seekToEnd(); try? h.write(contentsOf: data); try? h.close() }
         else { try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true); try? data.write(to: url) }
         return true
     }

@@ -136,8 +136,8 @@ struct CallDoc: Identifiable, Hashable {
             let size = (try? fm.attributesOfItem(atPath: u.path)[.size] as? Int) ?? 0
             return size > header ? Double(size - header) / 32000 : 0
         }
-        c.meSecs = c.live ? seconds(file("me.pcm"), header: 0) : seconds(file("me.wav"), header: 44)
-        c.themSecs = c.live ? seconds(file("them.pcm"), header: 0) : seconds(file("them.wav"), header: 44)
+        c.meSecs = c.live ? seconds(file("me.pcm"), header: 44) : seconds(file("me.wav"), header: 44)
+        c.themSecs = c.live ? seconds(file("them.pcm"), header: 44) : seconds(file("them.wav"), header: 44)
         c.secs = max(c.meSecs, c.themSecs)
         c.read = fm.fileExists(atPath: file("transcript.txt").path) || fm.fileExists(atPath: file("lines.json").path)
         let mark = file(Unread.marker)

@@ -62,7 +62,7 @@ func log(_ s: String, file: String = "app.log") {
     let url = Home.data.appendingPathComponent(file)
     logQueue.async {
         guard let h = appendHandle(url) else { return }
-        h.write(line.data(using: .utf8)!); try? h.close()
+        try? h.write(contentsOf: Data(line.utf8)); try? h.close()   // the old write() ends the app on a full disk
     }
 }
 

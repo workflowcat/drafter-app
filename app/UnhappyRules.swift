@@ -9,7 +9,7 @@ enum UnhappyRules {
     enum Tone: Equatable { case wrong, nothing, fine }
 
     private static let wrong = [
-        "could not", "cannot", "not saved", "not recorded", "not copied", "not loaded", "no mic signal", "no microphone", "no speech found",
+        "could not", "cannot", "disk full", "disk almost full", "not saved", "not recorded", "not copied", "not loaded", "no mic signal", "no microphone", "no speech found",
         "timed out", "no final transcript", "needs screen recording", "access is off", "no calendar access", "no text field",
         "немає поля для тексту", "is not on this mac", "did not come up", "did not start", "picture is gone", "no audio",
         "has changed", "selection changed", "text changed", "field changed", "changed elsewhere", "is off while",

@@ -68,10 +68,10 @@ flowchart LR
 1. When another app holds the microphone and a call app runs, the strip offers to record for 30 s. Tab or Record
    starts it. Drafter never starts a recording by itself. Esc lets the offer go. ⇧Esc turns offers off for that app.
 2. Your microphone and the Mac's own sound (the other side, through ScreenCaptureKit) are kept apart. `Tape` in
-   `app/Call.swift` writes `me.pcm` and `them.pcm` on the microphone's capture queue, so a busy main thread cannot
+   `app/Call.swift` writes `me.pcm` and `them.pcm` (WAV files, `app/WavFile.swift`) on the microphone's capture queue, so a busy main thread cannot
    stop the files growing. When call audio is missing, it writes silence, so both sides keep one timeline.
 3. A call ends on ⇧ Right Option, when the call app quits, or when the app lets go of the mic and nobody speaks.
-4. At the end, both sides become WAV files in `data/calls/<time>/`. Each side is read again in full
+4. At the end, both sides are finished in place, without a second copy, as `me.wav` and `them.wav` in `data/calls/<time>/`. Each side is read again in full
    (`read_file` in `engine/voice.py`). Your lines that echo the other side are dropped (`Transcript.echoless`).
 5. A closed recording carries an `.unread` marker until `transcript.txt` is written. On the next start,
    `Spool.recover` reads a marked folder again, at most twice.
@@ -84,6 +84,21 @@ While a recording runs, the strip says when a side is not heard. `CallHealth.war
 `app/CaptureRules.swift` decides the line. Examples: the microphone gives no sound, the microphone is muted, call
 audio did not start, or no sound comes from the other side. Before this, a call could end with nothing on either
 side and no warning.
+
+## A full disk
+
+Every write of sound is checked, and the free space where it goes is looked at every 30 s (`app/DiskRules.swift`).
+
+- Under about an hour of sound plus 200 MB, the strip and the record window say how much is left: "Disk almost full:
+  about 12 minutes left". A recording may still start. A side that is not heard is said first, until ten minutes are left.
+- The recording ends by itself while 4 MB are still free, or at a write that fails: "Disk full. Saved up to 14:32."
+  What is on the disk is kept, finished and read as usual. Nothing is deleted to make room. The 4 MB are for finishing
+  the files and saving the transcript: a disk filled to its last byte refuses both.
+- With less than that free, or a folder that cannot be written, a recording does not start and says so.
+- If the files or the transcript still cannot be saved, the sound stays, marked unread: the next start finishes it, and
+  Read again reads it.
+- A dictation's sound is written after the take. If it does not fit, a line at the screen's top right says how much was
+  saved; the words go into the field as always. A nearly full disk is said there at most once an hour.
 
 ## Call notes
 

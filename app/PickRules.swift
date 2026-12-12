@@ -499,7 +499,7 @@ enum PickRules {
     static func append(_ url: URL, _ row: [String: Any]) {
         guard let d = try? JSONSerialization.data(withJSONObject: row), var line = String(data: d, encoding: .utf8) else { return }
         line += "\n"
-        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close() }
+        if let h = try? FileHandle(forWritingTo: url) { _ = try? h.seekToEnd(); try? h.write(contentsOf: Data(line.utf8)); try? h.close() }
         else { try? line.write(to: url, atomically: true, encoding: .utf8) }
     }
     /// Is this row the kept pick `rec` (for its Undo): same time, same source, same text.

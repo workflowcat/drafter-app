@@ -19,11 +19,18 @@ enum History {
     private static var lastChange = NSPasteboard.general.changeCount
     private static let queue = DispatchQueue(label: "drafter.history")
 
-    private static func append(_ url: URL, _ obj: [String: Any]) {
-        guard let d = try? JSONSerialization.data(withJSONObject: obj), var line = String(data: d, encoding: .utf8) else { return }
+    /// False when the row did not get in (a full disk); a half-written line is taken back, so the next row starts clean.
+    @discardableResult
+    private static func append(_ url: URL, _ obj: [String: Any]) -> Bool {
+        guard let d = try? JSONSerialization.data(withJSONObject: obj), var line = String(data: d, encoding: .utf8) else { return false }
         line += "\n"
-        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); try? h.close() }
-        else { try? line.write(to: url, atomically: true, encoding: .utf8) }
+        guard let h = try? FileHandle(forWritingTo: url) else {
+            if FileManager.default.fileExists(atPath: url.path) { return false }   // there but not openable: never written over
+            return (try? line.write(to: url, atomically: true, encoding: .utf8)) != nil
+        }
+        defer { try? h.close() }
+        guard let end = try? h.seekToEnd() else { return false }
+        do { try h.write(contentsOf: Data(line.utf8)); return true } catch { try? h.truncate(atOffset: end); return false }
     }
 
     static func read(_ url: URL, last n: Int) -> [[String: Any]] {
@@ -60,26 +67,35 @@ enum History {
         queue.async {
             try? FileManager.default.createDirectory(at: audioDir, withIntermediateDirectories: true)
             let wav = audioDir.appendingPathComponent(id + ".wav")
-            if !audio.isEmpty { writeWav(audio, to: wav) }
+            let sound = audio.isEmpty ? (secs: 0, all: true) : writeWav(audio, to: wav)
             var row: [String: Any] = ["id": id, "t": Date().timeIntervalSince1970, "text": text, "secs": (secs * 10).rounded() / 10,
-                                      "app": app, "loud": loud, "audio": audio.isEmpty ? "" : wav.path]
+                                      "app": app, "loud": loud, "audio": sound.secs > 0 ? wav.path : ""]
             if !raw.isEmpty, raw != text { row["raw"] = raw }
             if !outcome.isEmpty { row["outcome"] = outcome }
-            append(takesFile, row)
+            let kept = append(takesFile, row)
+            if !kept || !sound.all { DispatchQueue.main.async { tellDisk(DiskRules.dictation(kept: sound.secs, row: kept)) } }
         }
     }
 
-    static func writeWav(_ s: [Float], to url: URL) {
-        var d = Data()
-        func u32(_ v: UInt32) { var x = v.littleEndian; d.append(Data(bytes: &x, count: 4)) }
-        func u16(_ v: UInt16) { var x = v.littleEndian; d.append(Data(bytes: &x, count: 2)) }
-        let bytes = UInt32(s.count * 2)
-        d.append("RIFF".data(using: .ascii)!); u32(36 + bytes); d.append("WAVEfmt ".data(using: .ascii)!)
-        u32(16); u16(1); u16(1); u32(16000); u32(32000); u16(2); u16(16)
-        d.append("data".data(using: .ascii)!); u32(bytes)
-        var pcm = s.map { Int16(max(-1, min(1, $0)) * 32767).littleEndian }
-        d.append(Data(bytes: &pcm, count: pcm.count * 2))
-        try? d.write(to: url)
+    /// The take's sound on the disk: seconds kept (a full disk may take only the start), and whether all of it is there.
+    private static func writeWav(_ s: [Float], to url: URL) -> (secs: Double, all: Bool) {
+        guard let f = WavFile(url) else { return (0, false) }
+        let all = (try? f.add(WavFile.pcm(s))) != nil
+        f.close()
+        return (f.seconds, WavFile.finish(url) && all)
+    }
+
+    /// Before a dictation: a nearly full disk, said at the screen's corner at most once an hour (the notch is the words').
+    private static var lowSaid = Date.distantPast
+    static func tellLowDisk() {
+        guard DiskRules.sayAgain(since: Date().timeIntervalSince(lowSaid)),
+              let m = DiskRules.minutes(free: WavFile.free(at: Home.data), rate: DiskRules.rate(call: false)) else { return }
+        lowSaid = Date()
+        tellDisk(DiskRules.low(m))
+    }
+    private static func tellDisk(_ s: String) {
+        log("dictation: " + s)
+        if let scr = NSScreen.main { S2Toast.show(s, on: scr, seconds: 5) }
     }
 
     /// Recordings older than 14 days go; their text stays in takes.jsonl.

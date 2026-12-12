@@ -103,6 +103,8 @@ enum UnhappyPreview {
         r.preview = true; r.active = true; r.call = true; r.seconds = 95; r.title = "Design review"; r.me = 0.62; r.them = 0
         r.pane = .words; r.warning = "Not hearing the other side yet"
         try shot("record-window-warning", AnyView(RecordView(m: r)), RecordWindow.size.width, RecordWindow.size.height)
+        r.warning = DiskRules.low(12)
+        try shot("record-window-disk", AnyView(RecordView(m: r)), RecordWindow.size.width, RecordWindow.size.height)
         r.warning = nil
     }
 
@@ -122,10 +124,16 @@ enum UnhappyPreview {
             start()
             comp.recording(call: true, seconds: 95, title: "", outline: [], event: "Design review", shots: 0, warning: "Not hearing the other side yet")
             try strip("record-warning")
+            comp.recording(call: true, seconds: 1935, title: "", outline: [], event: "Design review", shots: 0, warning: DiskRules.low(12))
+            try strip("disk-low")
+            for (n, t) in [("disk-stopped", DiskRules.stopped(full: true, clock: "14:32")), ("disk-reading", DiskRules.stopped(full: true, clock: "14:32") + " Call 32 min: transcribing both sides…"),
+                           ("disk-no-start", DiskRules.cannotStart(full: true)), ("disk-unread", DiskRules.unread), ("disk-unfinished", DiskRules.unfinished)] {
+                start(); comp.show(t, seconds: 0, lines: 3); try strip(n)
+            }
             comp.flash("Could not save to the journal"); try strip("failed-after-call")   // not a voice note's strip: the wide notch
             comp.hide(after: 0)
         }
-        for (n, t) in [("failed", "Could not put it in"), ("changed", "Text has changed"), ("fine", "Added: Lantern")] {
+        for (n, t) in [("failed", "Could not put it in"), ("changed", "Text has changed"), ("fine", "Added: Lantern"), ("disk-low", DiskRules.low(40)), ("disk-dictation", DiskRules.dictation(kept: 12, row: true))] {
             let v = S2ToastView(); v.text = t
             v.frame = NSRect(origin: .zero, size: v.fit(most: 900))
             try UIShots.save(v, folder + "/toast-" + n + ".png")

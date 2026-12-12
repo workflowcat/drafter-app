@@ -397,5 +397,6 @@ button, key or click area. The character is one still drawing everywhere, full o
   microphone signal, words left on the clipboard for want of a field, and the record notch's warning (a "⚠" before) have
   it too. The short line at the screen's top right ("Text has changed", `Ghost.flash`) sits on a paper capsule
   (`S2Toast`) where it was grey text on the wallpaper; it still goes after 1.6 s and never takes the mouse.
+- A nearly full or full disk uses the same warning line, message and corner capsule (docs/voice-and-calls.md, A full disk).
 - `PREVIEW_ONLY=unhappy` draws all of them with made-up words; `PREVIEW_ONLY=idle` holds the empty pages at 0;
   `tests/window_controls_vs_main.sh` names each changed line and refuses one that holds a control.

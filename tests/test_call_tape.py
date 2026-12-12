@@ -53,7 +53,7 @@ struct TapeChecks {
         }
         check(wrote.wait(timeout: .now() + 5) == .success, "the microphone's queue writes without the main thread")
         let me = sp.dir.appendingPathComponent("me.pcm"), them = sp.dir.appendingPathComponent("them.pcm")
-        check(size(me) == 50 * 1600 * 2, "me.pcm holds every chunk while main is blocked (\(size(me)))")
+        check(size(me) == 44 + 50 * 1600 * 2, "me.pcm holds every chunk while main is blocked (\(size(me)))")
         check(size(them) == size(me), "a call's other side keeps the same timeline (silence while the Mac's sound is missing)")
         check(others.allSatisfy { $0 == nil }, "no other side for the live mix before call audio runs")
         check(sp.frames == 50 * 1600, "frames count what reached the disk")
@@ -97,7 +97,7 @@ struct TapeChecks {
         let mixed = tape2.write(chunk, peak: 0.25)
         check(mixed?.count == chunk.count, "the live mix still gets one chunk's worth")
         let me2 = sp2.dir.appendingPathComponent("me.pcm"), them2 = sp2.dir.appendingPathComponent("them.pcm")
-        check(size(them2) == (1600 + 104000) * 2, "the other side's 6.5 s backlog is written, not dropped (\(size(them2)))")
+        check(size(them2) == 44 + (1600 + 104000) * 2, "the other side's 6.5 s backlog is written, not dropped (\(size(them2)))")
         check(size(me2) == size(them2), "his side gets silence for the gap: one timeline (\(size(me2)) vs \(size(them2)))")
         check(tape2.now().themSamples == 105600, "the strip reads the other side's count through the lock")
         // Argon 6: with no microphone at all the waiting sound stays bounded in memory
@@ -127,6 +127,51 @@ struct TapeChecks {
         tape3.paused = true
         _ = tape3.detach()?.close()
         check(!tape3.paused, "a new recording never starts paused")
+        // a full disk (12 December 2026): the write that fails ends the writing, both sides keep what got in, the late
+        // chunks go nowhere, and the files are finished without a second copy
+        var room = 30_000
+        Spool.make = { WavFile($0) { h, d in
+            let n = min(room, d.count); room -= n
+            try h.write(contentsOf: d.prefix(n))
+            if n < d.count { throw NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC)) }
+        } }
+        guard let sp4 = Spool(call: true, app: "Test") else { print("FAIL: no spool 4"); exit(1) }
+        let tape4 = Tape(), sys4 = SysAudio()
+        tape4.attach(sp4, call: true); tape4.attach(sys: sys4)
+        for _ in 0..<20 { sys4.receive([Float](repeating: 0.5, count: 1600)); _ = tape4.write(chunk, peak: 0.25) }
+        check(sp4.stopped?.full == true, "a full disk is noticed at the write")
+        check(sp4.frames == 4 * 1600, "frames count only what both sides have (\(sp4.frames))")
+        let (me4, them4) = tape4.detach()!.close()
+        check(size(me4) == 44 + 5 * 3200, "my side: every byte that got in (\(size(me4)))")
+        check(them4 != nil && size(them4!) == 44 + 29_912 - 5 * 3200, "the other side: the same, cut at the byte the disk refused (\(them4.map(size) ?? -1))")
+        check((try? Data(contentsOf: me4))?.prefix(44) == WavFile.header(bytes: size(me4) - 44), "a right header")
+        check(!FileManager.default.fileExists(atPath: sp4.dir.appendingPathComponent("me.pcm").path), "nothing half done is left")
+        // no room at all: there is no recording to lose, and no folder is left
+        room = 10
+        let before5 = (try? FileManager.default.contentsOfDirectory(atPath: Spool.root.path).count) ?? -1
+        Thread.sleep(forTimeInterval: 1.1)                        // folders are named by the second
+        check(Spool(call: true, app: "Test") == nil, "a disk without room: the recording does not start")
+        check((try? FileManager.default.contentsOfDirectory(atPath: Spool.root.path).count) == before5, "and leaves no folder")
+        Spool.make = { WavFile($0) }
+        // the usual end: the last megabytes are left free, so the files and the note can be finished
+        var left: Int64 = 4_200_000
+        Spool.free = { _ in left }
+        guard let sp6 = Spool(call: false, app: "Test") else { print("FAIL: no spool 6"); exit(1) }
+        for _ in 0..<40 { sp6.add(me: chunk, them: nil); left -= 8_000 }
+        check(sp6.stopped?.full == true && sp6.frames == 30 * 1600, "stops with room left, at a whole second (\(sp6.frames))")
+        check(size(sp6.close().0) == 44 + 30 * 3200, "all of it is there")
+        Thread.sleep(forTimeInterval: 1.1)
+        check(Spool(call: false, app: "Test") == nil, "and a new one does not start")
+        Spool.free = { WavFile.free(at: $0) }
+        // bare samples of an older Drafter: a WAV is made, then the samples go; when it cannot be made they stay
+        let old = Spool.root.appendingPathComponent("old"); try? FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+        try? WavFile.pcm(chunk).write(to: old.appendingPathComponent("me.pcm"))
+        try? FileManager.default.createDirectory(at: old.appendingPathComponent("me.wav/x"), withIntermediateDirectories: true)   // in the way: the copy fails
+        _ = Spool.wavs(old)
+        check(size(old.appendingPathComponent("me.pcm")) == 3200, "a failed copy never takes the only sound with it")
+        try? FileManager.default.removeItem(at: old.appendingPathComponent("me.wav"))
+        _ = Spool.wavs(old)
+        check(size(old.appendingPathComponent("me.wav")) == 3244 && size(old.appendingPathComponent("me.pcm")) == -1, "older samples still become a WAV")
         if failures > 0 { print("\(failures) failed"); exit(1) }
         print("tape: all passed")
     }
@@ -148,7 +193,7 @@ class CallTape(unittest.TestCase):
             (path / 'main.swift').write_text(MAIN)
             (path / 'data').mkdir()
             built = subprocess.run(['swiftc', '-module-cache-path', str(path / 'cache'), '-parse-as-library',
-                                    str(ROOT / 'app/CaptureRules.swift'), str(ROOT / 'app/MeetingRules.swift'), str(ROOT / 'app/SysWatchRules.swift'), str(path / 'call.swift'), str(path / 'stubs.swift'),
+                                    str(ROOT / 'app/CaptureRules.swift'), str(ROOT / 'app/DiskRules.swift'), str(ROOT / 'app/WavFile.swift'), str(ROOT / 'app/MeetingRules.swift'), str(ROOT / 'app/SysWatchRules.swift'), str(path / 'call.swift'), str(path / 'stubs.swift'),
                                     str(path / 'main.swift'), '-o', str(path / 'check')], capture_output=True, text=True, timeout=180)
             self.assertEqual(built.returncode, 0, built.stderr[-3000:])
             run = subprocess.run([str(path / 'check'), str(path / 'data')], capture_output=True, text=True, timeout=180)
@@ -184,6 +229,11 @@ class CallStatic(unittest.TestCase):
         self.assertIn('Spool.markRead(dir)', voice)
         mic = (ROOT / 'app/Mic.swift').read_text().split('    func stop() {', 1)[1].split('\n    }\n', 1)[0]
         self.assertIn('done.wait', mic, 'stop waits until the delivered samples went through the sink')
+
+    def test_no_write_that_ends_the_app_on_a_full_disk(self):
+        import re
+        for f in sorted((ROOT / 'app').glob('*.swift')):
+            self.assertIsNone(re.search(r'\bh\.write\((?!contentsOf|to)', f.read_text()), f.name + ': FileHandle.write(_:) raises on a full disk')
 
     def test_captures_back_off(self):
         for f in ('Screen.swift', 'Shots.swift', 'Call.swift'):

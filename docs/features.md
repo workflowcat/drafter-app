@@ -67,6 +67,7 @@ A recording is a call or a long spoken note. Meeting notes are a recording start
 | Feature | Key | Default |
 |---|---|---|
 | Start a recording: a long spoken note, or the call a call app is on | ⇧ Right Option | |
+| Told when the disk is nearly full while recording ("about 12 minutes left"); at a full disk the recording ends and keeps what is saved | | on |
 | Meeting notes 1 minute before a calendar event with a video link | ↵ on the offer | on (Calendars permission) |
 | Recording window with the live transcript | | on |
 | Screenshots while recording, kept in `data/calls/<time>/shots/` on this Mac | | off; Settings: "Screenshots while recording" (Screen Recording permission) |

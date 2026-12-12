@@ -109,7 +109,7 @@ enum S2Toast {
         p.contentView = view
         return p
     }()
-    static func show(_ text: String, on screen: NSScreen) {
+    static func show(_ text: String, on screen: NSScreen, seconds: Double = 1.6) {
         let f = screen.visibleFrame
         view.text = text
         let s = view.fit(most: f.width - 32)
@@ -118,6 +118,6 @@ enum S2Toast {
         gone?.cancel()
         let w = DispatchWorkItem { panel.orderOut(nil) }
         gone = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6, execute: w)
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: w)
     }
 }

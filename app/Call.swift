@@ -257,14 +257,14 @@ final class Tape {
 }
 
 /// A long note or call written to disk while it runs (2026-10-20: two meetings were lost when a take held only in
-/// memory was dropped). data/calls/<time>/me.pcm and them.pcm (16 kHz mono Int16, same timeline), meta.json; at the
-/// end they become me.wav / them.wav. A folder left with .pcm files (Drafter quit or crashed) is finished on next start.
+/// memory was dropped). data/calls/<time>/me.pcm and them.pcm (WAV files under that name while they grow, same timeline),
+/// meta.json; at the end they become me.wav / them.wav in place. A folder left with .pcm files (Drafter quit or crashed) is finished on next start.
 final class Spool {
     static let root = Home.data.appendingPathComponent("calls")
     static var active: URL?                 // the folder being recorded now
     let dir: URL
     private(set) var event = ""             // the calendar event's title, for the strip
-    private var me: FileHandle?, them: FileHandle?
+    private var me: WavFile?, them: WavFile?
     private let io = NSLock()               // add() runs on the microphone's queue, close() on main
     private var written = 0
     var frames: Int { io.lock(); defer { io.unlock() }; return written }
@@ -282,15 +282,25 @@ final class Spool {
         if let ev = (call ? CallWatch.event : nil) ?? meet?.event ?? Meeting.now(needPeople: !call) { meta["event"] = ev; event = ev["title"] as? String ?? "" }
         try? JSONSerialization.data(withJSONObject: meta).write(to: dir.appendingPathComponent("meta.json"))
         if call { CallWatch.event = nil }
-        for n in ["me.pcm"] + (call ? ["them.pcm"] : []) { FileManager.default.createFile(atPath: dir.appendingPathComponent(n).path, contents: nil) }
-        me = try? FileHandle(forWritingTo: dir.appendingPathComponent("me.pcm"))
-        if call { them = try? FileHandle(forWritingTo: dir.appendingPathComponent("them.pcm")) }
+        // no room (or no right) to write: said before the recording starts, never found out at its end
+        if DiskRules.full(free: Spool.free(dir)) { Spool.dropEmpty(dir); return nil }
+        guard let m = Spool.make(dir.appendingPathComponent("me.pcm")) else { Spool.dropEmpty(dir); return nil }
+        me = m
+        if call {
+            guard let t = Spool.make(dir.appendingPathComponent("them.pcm")) else { me = nil; m.close(); Spool.dropEmpty(dir); return nil }
+            them = t
+        }
         Spool.active = dir
     }
 
-    private static func pcm(_ s: [Float]) -> Data {
-        var a = s.map { Int16(max(-1, min(1, $0)) * 32767).littleEndian }
-        return Data(bytes: &a, count: a.count * 2)
+    /// Opens a side's file; tests put a disk that fills up here.
+    static var make: (URL) -> WavFile? = { WavFile($0) }
+    static var free: (URL) -> Int64? = { WavFile.free(at: $0) }
+    private var looked = 0                  // samples written when the free space was last looked at
+    /// A folder whose recording never began: its own empty files go, and the folder only when nothing else is in it.
+    private static func dropEmpty(_ dir: URL) {
+        for n in ["meta.json", "me.pcm"] { try? FileManager.default.removeItem(at: dir.appendingPathComponent(n)) }
+        rmdir(dir.path)
     }
 
     /// The live text as it comes (every draft, written at most every 3 s): live.txt is there even if the sound or the
@@ -305,20 +315,37 @@ final class Spool {
     }
     var liveText: String { base + last }
 
+    /// The disk took no more (or failed): when, and whether it was full. Nothing is written after it; Talk ends the recording.
+    private var halt: (at: Date, full: Bool)?
+    var stopped: (at: Date, full: Bool)? { io.lock(); defer { io.unlock() }; return halt }
+
     func add(me m: [Float], them t: [Float]?) {
         io.lock(); defer { io.unlock() }
-        guard let me else { return }        // closed: a late chunk is never written to a closed file
-        written += m.count
-        if !m.isEmpty { try? me.write(contentsOf: Spool.pcm(m)) }
-        if let t, !t.isEmpty { try? them?.write(contentsOf: Spool.pcm(t)) }
+        guard let me, halt == nil else { return }        // closed: a late chunk is never written to a closed file
+        if written - looked >= 16000 {                   // each second of sound (a system call of some microseconds)
+            looked = written
+            if DiskRules.full(free: Spool.free(dir)) {
+                halt = (Date(), true)
+                log("recording: the disk is full after \(written / 16000) s, writing stopped with room left to finish the files")
+                return
+            }
+        }
+        do {
+            if !m.isEmpty { try me.add(WavFile.pcm(m)) }
+            if let t, !t.isEmpty { try them?.add(WavFile.pcm(t)) }
+            written += m.count
+        } catch {
+            halt = (Date(), DiskRules.isFull(error))
+            log("recording: a write failed after \(written / 16000) s, writing stopped, what is there is kept (\((error as NSError).domain) \((error as NSError).code))")
+        }
     }
 
-    /// Closes the files and turns each .pcm into a .wav. Returns (me.wav, them.wav or nil when silent / not a call).
+    /// Closes the files and makes each .pcm a .wav. Returns (me.wav, them.wav or nil when silent / not a call).
     @discardableResult
     func close() -> (URL, URL?) {
         text(last, force: true)
         if Spool.active == dir { Spool.active = nil }
-        io.lock(); try? me?.synchronize(); try? me?.close(); try? them?.close(); me = nil; them = nil; io.unlock()
+        io.lock(); me?.close(); them?.close(); me = nil; them = nil; io.unlock()
         Spool.closedThisRun.insert(dir.standardizedFileURL.path)
         return Spool.wavs(dir)
     }
@@ -330,21 +357,22 @@ final class Spool {
         if FileManager.default.fileExists(atPath: dir.appendingPathComponent("me.pcm").path) { markUnread(dir) }
         for n in ["me", "them"] {
             let p = dir.appendingPathComponent(n + ".pcm"), w = dir.appendingPathComponent(n + ".wav")
-            guard let d = try? Data(contentsOf: p) else { out.append(FileManager.default.fileExists(atPath: w.path) ? w : nil); continue }
-            let loud = d.withUnsafeBytes { $0.bindMemory(to: Int16.self).contains { abs(Int32($0)) > 300 } }
-            if n == "me" || loud {
-                var h = Data()
-                func u32(_ v: UInt32) { var x = v.littleEndian; h.append(Data(bytes: &x, count: 4)) }
-                func u16(_ v: UInt16) { var x = v.littleEndian; h.append(Data(bytes: &x, count: 2)) }
-                h.append("RIFF".data(using: .ascii)!); u32(36 + UInt32(d.count)); h.append("WAVEfmt ".data(using: .ascii)!)
-                u32(16); u16(1); u16(1); u32(16000); u32(32000); u16(2); u16(16)
-                h.append("data".data(using: .ascii)!); u32(UInt32(d.count))
-                try? (h + d).write(to: w)
-                out.append(w)
-            } else { out.append(nil) }
-            try? FileManager.default.removeItem(at: p)
+            guard FileManager.default.fileExists(atPath: p.path) else { out.append(FileManager.default.fileExists(atPath: w.path) ? w : nil); continue }
+            let ready = WavFile.isWav(p)
+            guard n == "me" || WavFile.loud(p, skip: ready ? WavFile.headerSize : 0) else {
+                out.append(nil); try? FileManager.default.removeItem(at: p); continue
+            }
+            // the sound goes only when its WAV is whole: a failed step leaves the .pcm, and the next start finishes it
+            let ok: Bool
+            if ready { ok = WavFile.finish(p) && rename(p.path, w.path) == 0 }
+            else {     // bare samples, left by an older Drafter
+                ok = (try? Data(contentsOf: p, options: .mappedIfSafe)).map { (try? (WavFile.header(bytes: $0.count) + $0).write(to: w, options: .atomic)) != nil } ?? false
+                if ok { try? FileManager.default.removeItem(at: p) }
+            }
+            if !ok { log("recording: \(p.lastPathComponent) could not be finished, it stays as it is (\(dir.lastPathComponent))") }
+            out.append(ok || FileManager.default.fileExists(atPath: w.path) ? w : nil)
         }
-        return (out[0]!, out[1])
+        return (out[0] ?? dir.appendingPathComponent("me.wav"), out[1])
     }
 
     /// Recordings closed in this run (their reading is under way or done): never taken for leftovers.

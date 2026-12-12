@@ -8,9 +8,11 @@ extension Talk {
         recTimer?.invalidate(); outlineTimer?.invalidate()
         recTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             guard let self, self.state == .listening, self.long else { return }
+            if self.spool?.stopped != nil { self.end(); return }   // the disk took no more: finish what is there
             if !self.tape.paused { self.checkSides() }
+            self.checkDisk()
             Pill.shared.recording(call: self.isCall, seconds: self.recSeconds, title: self.recTitle, outline: self.recOutline,
-                                  event: self.spool?.event ?? "", shots: self.shots?.list.count ?? 0, warning: self.tape.paused ? nil : self.warning)
+                                  event: self.spool?.event ?? "", shots: self.shots?.list.count ?? 0, warning: self.tape.paused ? nil : self.shownWarning)
             RecordLive.shared.heard(self.lastDraft)
         }
         // every 75 s the outline is rebuilt from everything said so far (title, points, to-dos)
@@ -31,7 +33,8 @@ extension Talk {
                 .filter { !$0.isEmpty && !CallDoc.me.contains($0.lowercased()) }
             RecordLive.shared.start(dir: sp.dir, call: isCall, participants: participants, eventTitle: sp.event)
         }
-        Pill.shared.recording(call: isCall, seconds: 0, title: "", outline: [], event: spool?.event ?? "")
+        checkDisk()   // a nearly full disk is said with the first frame; the recording still starts
+        Pill.shared.recording(call: isCall, seconds: 0, title: "", outline: [], event: spool?.event ?? "", warning: shownWarning)
         Menu.shared.refresh()
     }
 
@@ -73,6 +76,22 @@ extension Talk {
                          "\(st.sysState)", Double(st.themSamples) / 16000, st.themPeak))
             warning = w
         }
+    }
+
+    /// The strip's one warning line: a side that is not heard, or a nearly full disk.
+    var shownWarning: String? { DiskRules.line(side: warning, minutes: diskMinutes) }
+    static func clockTime(_ d: Date) -> String { let c = Calendar.current.dateComponents([.hour, .minute], from: d); return String(format: "%d:%02d", c.hour ?? 0, c.minute ?? 0) }
+
+    /// The free space where the sound goes, every 30 s (one cheap system call).
+    private func checkDisk() {
+        guard let sp = spool, Date().timeIntervalSince(diskAt) >= DiskRules.every else { return }
+        diskAt = Date()
+        let free = WavFile.free(at: sp.dir)
+        let m = DiskRules.minutes(free: free, rate: DiskRules.rate(call: isCall, video: screenVideo != nil))
+        if (m == nil) != (diskMinutes == nil) {
+            log("recording: " + (m.map { "disk almost full, \((free ?? 0) / 1_000_000) MB, about \($0) min of sound" } ?? "the disk has room again"))
+        }
+        diskMinutes = m
     }
 
     func stopRecordingBar() {
@@ -119,12 +138,17 @@ extension Talk {
     /// Whisper), merged as "Я" / "Вони" for calls with the user's mic's echo of them taken out, then a note. Screenshots
     /// taken meanwhile go into brief.md beside the transcript, and the line to hand it to an agent goes on the
     /// clipboard. The live text is the fallback when the reading gives nothing.
-    func transcribe(dir: URL, me: URL, them: URL?, call: Bool, live: String, done: ((Bool) -> Void)? = nil) {
+    func transcribe(dir: URL, me: URL, them: URL?, call: Bool, live: String, disk: String? = nil, done: ((Bool) -> Void)? = nil) {
+        // the file could not be closed for want of room: the sound stays as it is, the next start finishes and reads it
+        guard FileManager.default.fileExists(atPath: me.path) || !FileManager.default.fileExists(atPath: dir.appendingPathComponent("me.pcm").path) else {
+            Pill.shared.show(DiskRules.unfinished, seconds: 12, lines: 3); done?(false); return
+        }
+        let first = disk.map { $0 + " " } ?? ""   // the disk ended the recording: said until the note is there
         let size = (try? FileManager.default.attributesOfItem(atPath: me.path)[.size] as? Int) ?? 0
         let mins = Double(size) / 32000 / 60
         let meta = (try? JSONSerialization.jsonObject(with: Data(contentsOf: dir.appendingPathComponent("meta.json")))) as? [String: Any] ?? [:]
         let event = meta["event"] as? [String: Any]
-        Pill.shared.show(String(format: call ? "Call %.0f min: transcribing both sides…" : "Note %.0f min: transcribing…", mins), seconds: 900)
+        Pill.shared.show(first + String(format: call ? "Call %.0f min: transcribing both sides…" : "Note %.0f min: transcribing…", mins), seconds: 900)
         log(String(format: "%@ ended: %.1f min, other side %@, in %@", call ? "call" : "long note", mins, them == nil ? "not recorded" : "recorded", dir.lastPathComponent))
         // the people of the meeting and the speakers the user named, with their nicknames and name forms (the people book)
         let named = Array(((meta["speakers"] as? [String: String]) ?? [:]).values)
@@ -161,7 +185,13 @@ extension Talk {
                 let next = { (labelled: [Brief.Row]) in
                     var transcript = labelled.map { ($0.who.isEmpty ? "" : "\($0.who): ") + $0.text }.joined(separator: call ? "\n" : " ")
                     if transcript.trimmingCharacters(in: .whitespaces).isEmpty { transcript = live }
-                    try? transcript.write(to: dir.appendingPathComponent("transcript.txt"), atomically: true, encoding: .utf8)
+                    do { try transcript.write(to: dir.appendingPathComponent("transcript.txt"), atomically: true, encoding: .utf8) } catch {
+                        // still unread: the mark stays, so it is read again; the words meanwhile are on the clipboard
+                        log("recording: the transcript could not be saved (\((error as NSError).code)), \(dir.lastPathComponent) stays unread")
+                        if !transcript.isEmpty { History.copy(transcript) }
+                        Pill.shared.show(DiskRules.isFull(error) ? DiskRules.unread : "Could not save the transcript. The sound is kept: press Read again in Recordings.", seconds: 12, lines: 3)
+                        done?(false); return
+                    }
                     Spool.markRead(dir)
                     // talk and screen together for an agent: brief.md, and the line to paste on the clipboard
                     let shots = Shot.load(dir)
@@ -172,35 +202,35 @@ extension Talk {
                         if shots.count >= 2 { handoff = line; History.copy(line) }   // one shot = a screen that never changed
                         log("brief: \(shots.count) screenshots, \(labelled.count) lines")
                     }
-                    guard !transcript.isEmpty else { Pill.shared.flash(call ? "No speech found in the call" : "No speech found"); done?(false); return }
+                    guard !transcript.isEmpty else { Pill.shared.flash(first + (call ? "No speech found in the call" : "No speech found")); done?(false); return }
                     if let handoff {
                         Pill.shared.show("Walkthrough with \(shots.count) screenshots copied · ⌘V into Claude or Codex", seconds: 6)
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.saveNote(transcript, audio: dir.path, call: call, event: event, handoff: handoff, done: done) }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.saveNote(transcript, audio: dir.path, call: call, event: event, handoff: handoff, disk: disk, done: done) }
                     } else {
-                        self.saveNote(transcript, audio: dir.path, call: call, event: event, done: done)
+                        self.saveNote(transcript, audio: dir.path, call: call, event: event, disk: disk, done: done)
                     }
                 }
-                let first = ordered.map { Brief.Row(who: $0.0, start: $0.2["start"] as? Double ?? 0, text: ($0.2["text"] as? String) ?? "") }
+                let plain = ordered.map { Brief.Row(who: $0.0, start: $0.2["start"] as? Double ?? 0, text: ($0.2["text"] as? String) ?? "") }
                 // a call: who said each line, placed by voice (engine/speakers.py); its lines.json then holds the labels
                 if call, !timed.isEmpty {
                     Pill.shared.show("Call: placing who said what…", seconds: 120)
-                    Speakers.run(dir) { ok in next(ok ? Speakers.rows(dir) : first) }
-                } else { next(first) }
+                    Speakers.run(dir) { ok in next(ok ? Speakers.rows(dir) : plain) }
+                } else { next(plain) }
             }
             if let them { self.readSide(them, names: names, lang: lang, finish) } else { finish([]) }
         }
     }
 
-    private func saveNote(_ text: String, audio: String, call: Bool = false, event: [String: Any]? = nil, handoff: String? = nil, done: ((Bool) -> Void)? = nil) {
+    private func saveNote(_ text: String, audio: String, call: Bool = false, event: [String: Any]? = nil, handoff: String? = nil, disk: String? = nil, done: ((Bool) -> Void)? = nil) {
         Pill.shared.show(call ? "Call: preparing a note…" : "Note: processing…", seconds: 90)
         var body: [String: Any] = ["text": text, "audio": audio, "call": call]
         if let event { body["event"] = event }
         Engine.shared.post("/note", body, timeout: 120) { j in
             defer { done?(true) }   // the transcript is in either way; the note is extra
-            guard let j, let title = j["title"] as? String else { Pill.shared.flash("Note was not saved"); History.copy(text); return }
+            guard let j, let title = j["title"] as? String else { Pill.shared.flash((disk.map { $0 + " " } ?? "") + "Note was not saved"); History.copy(text); return }
             let links = (j["links"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
             let fu = (j["followups"] as? [String]) ?? []
-            var lines = ["✓ \(title)"]
+            var lines = ["✓ \(title)"] + (disk.map { [$0] } ?? [])
             if !links.isEmpty { lines.append("About: " + links.joined(separator: ", ")) }
             if !fu.isEmpty { lines.append("Follow-ups: " + fu.map { "• " + $0 }.joined(separator: " ")) }
             lines.append("Saved: " + ((j["saved"] as? [String]) ?? []).joined(separator: ", "))

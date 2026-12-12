@@ -288,6 +288,7 @@ final class Talk {
     let tape = Tape()
     var micReopened = false        // a call's microphone that gave only zeros was opened again once
     var warning: String?           // what the recording strip says is not heard (CallHealth)
+    var diskMinutes: Int?, diskAt = Date.distantPast   // a nearly full disk (DiskRules), and when it was last looked at
     var shots: Shots?              // screenshots while a long note or call runs (setting `shots`)
     var screenVideo: ScreenVideoRecorder?
     /// Seconds without new words in this take (a call ends when its app let go of the mic and nobody spoke).
@@ -352,7 +353,7 @@ final class Talk {
     func begin(long: Bool = false, call: Bool = false) {
         guard state == .idle else { return }
         let mark = long ? Speed.begin(.recordStart) : nil
-        self.long = long; isCall = long && call; micReopened = false; warning = nil
+        self.long = long; isCall = long && call; micReopened = false; warning = nil; diskMinutes = nil; diskAt = .distantPast
         testing = false
         toNote = !long && CaptureNote.shared.takesVoice
         noteCard = toNote ? CaptureNote.shared.voiceCard() : nil
@@ -405,7 +406,13 @@ final class Talk {
         if long, let sp = Spool(call: isCall, app: isCall ? (CallWatch.callLabel.isEmpty ? NSRunningApplication.runningApplications(withBundleIdentifier: CallWatch.callApp ?? "").first?.localizedName ?? "" : CallWatch.callLabel)
                                            : NSWorkspace.shared.frontmostApplication?.localizedName ?? "") {
             spool = sp; tape.attach(sp, call: isCall)
-        }
+        } else if long {   // nowhere to write: not started, where main went on and had nothing to save at the end
+            let free = WavFile.free(at: Home.data) ?? .max
+            log("recording: could not start, its folder cannot be written (\(free / 1_000_000) MB free)")
+            Pill.shared.show(DiskRules.cannotStart(full: DiskRules.full(free: free)), seconds: 6)
+            VoiceEngine.shared.drop(); quietTimer?.invalidate(); isCall = false; self.long = false
+            return
+        } else { History.tellLowDisk() }
         // the microphone and the strip first (2026-10-21): the screen reads below can take 50-150 ms in Chromium apps
         guard let m = MicCapture.take(sink, call: isCall) else {
             Pill.shared.flash("Microphone could not start")
@@ -703,7 +710,11 @@ final class Talk {
         let wasCall = isCall
         shots?.stop(); shots = nil
         // the other side's last samples go after the rest, then both files close: nothing captured is thrown away
-        let files = tape.detach().map { sp -> (URL, URL, URL?, String) in let (m, t) = sp.close(); return (sp.dir, m, t, sp.liveText) }
+        let files = tape.detach().map { sp -> (URL, URL, URL?, String, String?) in
+            let (m, t) = sp.close()
+            return (sp.dir, m, t, sp.liveText, sp.stopped.map { DiskRules.stopped(full: $0.full, clock: Talk.clockTime($0.at)) })
+        }
+        let disk = files?.4        // the disk ended it: said now, over the reading and beside the finished note
         isCall = false; spool = nil
         stopRecordingBar()
         // only words the user saw in the strip are pasted: when the user stops on random sounds, a late reading of them is not
@@ -727,7 +738,7 @@ final class Talk {
             return
         }
         // the same notch says "Finishing" only now: a take that showed nothing has closed above without it (no flash)
-        if long { Pill.shared.reading() } else { Pill.shared.finishing(insert: flowInsertPending) }
+        if let disk { Pill.shared.show(disk, seconds: 20) } else if long { Pill.shared.reading() } else { Pill.shared.finishing(insert: flowInsertPending) }
         // never stay stuck with the mark on screen: no answer in 15 s ends the take
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
             guard self.state == .reading, self.started == mine else { return }
@@ -738,7 +749,7 @@ final class Talk {
             self.state = .idle; self.long = false; self.editing = nil
             self.flushTimer?.invalidate(); self.flushTimer = nil
             if files == nil { self.flowEvent(.cancel) }
-            Pill.shared.flash(files == nil ? "Transcription timed out · review in Voice history" : "Transcription timed out · review in Recordings")
+            Pill.shared.flash((disk.map { $0 + " " } ?? "") + (files == nil ? "Transcription timed out · review in Voice history" : "Transcription timed out · review in Recordings"))
         }
         // the take's text into the field; an Enter piece still on its way there goes in first (pieceDone runs this)
         func land(_ heard: String, _ loud: Bool) {
@@ -773,9 +784,9 @@ final class Talk {
             if !self.long { History.take(text, audio: takeAudio, app: app, loud: loud, raw: heard) }
             if self.long {
                 self.long = false
-                guard let (dir, me, them, kept) = files else { Pill.shared.flash("Recording was not saved"); return }
+                guard let (dir, me, them, kept, _) = files else { Pill.shared.flash("Recording was not saved"); return }
                 // the whole recording is read again (the live text can miss a stretch), as for calls
-                self.transcribe(dir: dir, me: me, them: them, call: wasCall, live: kept.count > text.count ? kept : text)
+                self.transcribe(dir: dir, me: me, them: them, call: wasCall, live: kept.count > text.count ? kept : text, disk: disk)
                 return
             }
             // the shot strip was open: the words are its note, nothing goes into the app
