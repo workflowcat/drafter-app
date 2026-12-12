@@ -379,7 +379,7 @@ struct EntityWorkspaceView: View {
     }
 
     private func status(_ text: String) -> some View {
-        Text(text).font(NativeFont.text(13)).foregroundStyle(S2Ink.g2).padding(.vertical, 12)
+        S2ListStatus(text).font(NativeFont.text(13)).foregroundStyle(S2Ink.g2).padding(.vertical, 12)
     }
     private func retry(_ text: String, action: @escaping () -> Void) -> some View {
         HStack(spacing: 8) { status(text); Button("Retry", action: action).controlSize(.small) }

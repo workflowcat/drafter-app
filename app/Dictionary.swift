@@ -229,6 +229,7 @@ struct DictionaryView: View {
                 }
                 .redacted(reason: s.redact ? .placeholder : [])
                 .onChange(of: s.chosen) { _, c in if let c { proxy.scrollTo(c) } }
+                .overlay { if s.shown.isEmpty { S2Empty(title: s.rows.isEmpty ? "Nothing here" : "Nothing matches", state: s.rows.isEmpty ? .asleep : .idle, size: UnhappyRules.foundSize, top: 0) } }
             }
             if !s.notice.isEmpty {
                 HStack(spacing: 8) {

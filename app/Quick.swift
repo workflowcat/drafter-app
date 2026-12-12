@@ -888,6 +888,21 @@ extension Quick {
         return hand + filler
     }
 
+    /// PREVIEW_ONLY=unhappy: nothing kept yet, nothing found, a picture's words not read, a file that could not be saved.
+    func previewUnhappy(_ folder: String) throws {
+        now = Calendar.current.date(bySettingHour: 12, minute: 45, second: 0, of: Date())!.timeIntervalSince1970
+        func shot(_ name: String) throws {
+            view.frame = NSRect(origin: .zero, size: QuickView.frameSize(self)); view.needsDisplay = true
+            try UIShots.save(view, folder + "/picker-" + name + ".png")
+        }
+        isOpen = true; look = .full; query = ""; kind = nil; sel = 0; top = 0; mode = .list; notice = ""
+        defer { isOpen = false; query = ""; notice = ""; load([]) }
+        load([]); refilter(); try shot("empty")
+        load(Self.sampleRows(40, now: now)); query = "crane invoice"; refilter(); try shot("no-match")
+        query = ""; refilter(); sel = 4; notice = "No text read in this picture yet"; try shot("no-text-in-picture")
+        notice = "Could not save to Desktop"; try shot("not-saved")
+    }
+
     func preview(_ folder: String) throws {
         // a fixed time of day, so the tape's hours read the same in every render
         let now = Calendar.current.date(bySettingHour: 12, minute: 45, second: 0, of: Date())!.timeIntervalSince1970

@@ -48,7 +48,7 @@ struct StreamCards: View {
                                 } header: { StreamDayHead(title: gr.title, count: gr.cards.reduce(0) { $0 + $1.ids.count }) }
                             }
                         }
-                        if cards.isEmpty { Text("Nothing here").font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g2).padding(.top, 40).frame(maxWidth: .infinity) }
+                        if cards.isEmpty { S2Empty(title: "Nothing here", state: .idle, size: UnhappyRules.foundSize) }
                     }
                     .frame(width: w).padding(.bottom, 40)
                     .frame(maxWidth: .infinity)

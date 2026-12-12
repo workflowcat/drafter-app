@@ -35,7 +35,8 @@ and goes to the app. Docs write keys in macOS order (⌃⌥⇧⌘) and use "Esc"
   ScreenVideo*, Tape*, Speakers, Transcript*, FileTranscribe, AudioImport.
 - The window: Window, Stream*, Journal* (the SQLite journal), Search*, Inspector*, Entity*, Names*, People*, Links*,
   TodayThread*, Topic*, ShareBriefRules (Share notes), SettingsView, Settings, SettingsRules, HelpViews, Look, Panel,
-  PageChrome, PageParts, Soft2* (the new Soft 2 look: tokens, parts, the character, a dev gallery).
+  PageChrome, PageParts, Soft2* (the new Soft 2 look: tokens, parts, the character, a dev gallery),
+  Unhappy* (empty pages and errors: the character beside them, which message is an error).
 - Clipboard and screenshots: Quick* (the clipboard picker), Clip*, Pick*, Paste*, Capture*, Deck*, Markup*, ScrollShot,
   PictureLook*.
 - Snippets and commands: Snippets, SnippetRules, SpokenSnippetRules, Fields, SmartFields, Command*, Commands, Presets,

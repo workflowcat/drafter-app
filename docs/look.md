@@ -372,3 +372,17 @@ what `WindowModel.readDocs` already reads (`app/RecordingsPageRules.swift`, `tes
 search on the page (the list code has none). The empty page shows the character, still. `PREVIEW_ONLY=recordings` draws
 it with made-up recordings; `PREVIEW_ONLY=idle` holds it at 0. The narrow rail fits the word "Recordings" by letting a
 long label shrink to three quarters; the shorter words are unchanged.
+
+## Soft 2 step 18: the unhappy states (12 December 2026)
+
+Empty pages and errors, on the board S2Unhappy's idea: the character says which kind of trouble it is, the words stay
+the app's own. `app/UnhappyRules.swift` (tested by `tests/unhappy_rules.swift`) reads a short message and says whether
+something did not work, there is nothing, or all is fine; `app/Unhappy.swift` holds the parts (`S2Empty`, `S2Notice`,
+`S2ListStatus`, `S2StateLight`, `S2UnhappyMark`, and `S2UnhappyDraw` for the AppKit surfaces). They only show: no
+button, key or click area. The character is one still drawing everywhere, full on an empty page, calm beside an error.
+
+- Empty pages: nothing there yet is asleep (64 pt: the Journal, Recordings, Links & Files, the clipboard picker; 48 in
+  Names, Words and the sheets), nothing found looks around (48), nothing left to tidy smiles. Names and Words drew a
+  blank list before; they now say the Journal's "Nothing here" and "Nothing matches".
+- `PREVIEW_ONLY=unhappy` draws all of them with made-up words; `PREVIEW_ONLY=idle` holds the empty pages at 0;
+  `tests/window_controls_vs_main.sh` names each changed line and refuses one that holds a control.

@@ -146,7 +146,41 @@ removed = {
                ['}'])],
                     "the workspace's Promises tab: Loading, Retry, the list (owner, 7 December 2026: to-dos cut, step 17)"),
 }
+# the unhappy states (hand-over step 18, coordinator's brief of 12 December 2026), named here and nowhere else: lines that
+# only show (an empty page, an error's words, the character beside them) and main's lines in their place. Neither side
+# may hold a control, and a pair that no longer finds its lines here fails the check.
+unhappy = {
+    'LinksView.swift': [
+        (['if s.extracting { Text("Loading links and files…").font(NativeFont.text(14)).foregroundStyle(p[.g2]).padding(24).allowsHitTesting(false) }',
+          'else { S2Empty(title: emptyText, state: none ? .asleep : .idle, size: none ? UnhappyRules.pageSize : UnhappyRules.foundSize, top: 0) }'],
+         ['Text(s.extracting ? "Loading links and files…" : emptyText)', '.font(NativeFont.text(14)).foregroundStyle(p[.g2])', '.padding(24).allowsHitTesting(false)']),
+        (['private var none: Bool { s.query.isEmpty && s.source == nil && s.host == nil }'], []),
+        (['none ? "No links or files yet." : "No matching links or files."'],
+         ['s.query.isEmpty && s.source == nil && s.host == nil ? "No links or files yet." : "No matching links or files."'])],
+    'Names.swift': [(['.overlay { if s.rows.isEmpty { S2Empty(title: s.entries.isEmpty ? "Nothing here" : "Nothing matches", state: s.entries.isEmpty ? .asleep : .idle, size: UnhappyRules.foundSize, top: 0) } }'], [])],
+    'Dictionary.swift': [(['.overlay { if s.shown.isEmpty { S2Empty(title: s.rows.isEmpty ? "Nothing here" : "Nothing matches", state: s.rows.isEmpty ? .asleep : .idle, size: UnhappyRules.foundSize, top: 0) } }'], [])],
+    'SettingsView.swift': [
+        (['S2UnhappyMark(state: .idle, size: UnhappyRules.foundSize, calm: false).padding(.bottom, 4)'], []),
+        (['init(advanced: Bool = false, search: String = "") {', '_advanced = State(initialValue: advanced); _search = State(initialValue: search)'],   # the preview's search word
+         ['init(advanced: Bool = false) {', '_advanced = State(initialValue: advanced)'])],
+    'TopicTidyView.swift': [(['S2Empty(title: title, state: glyph == "check" ? .done : .asleep, size: UnhappyRules.foundSize, top: 40)'],
+                             ['HStack(spacing: 8) {', 'Glyph(glyph, size: 16)', 'Text(title).font(NativeFont.text(13))', '}.foregroundStyle(S2Ink.g2).padding(.vertical, 24)'])],
+    'NamesTidyView.swift': [(['S2Empty(title: title, state: glyph == "check" ? .done : .asleep, size: UnhappyRules.foundSize, top: 40)'],
+                             ['HStack(spacing: 8) {', 'Glyph(glyph, size: 16)', 'Text(title).font(NativeFont.text(13))', '}', '.foregroundStyle(S2Ink.g2)', '.padding(.vertical, 24)'])],
+    'EntityWorkspaceView.swift': [(['S2ListStatus(text).font(NativeFont.text(13)).foregroundStyle(S2Ink.g2).padding(.vertical, 12)'],
+                                   ['Text(text).font(NativeFont.text(13)).foregroundStyle(S2Ink.g2).padding(.vertical, 12)'])],
+}
 import os
+COLOUR = r'Color\(nsColor: Native\.\w+\)|S2Palette\(scheme\)\[\.\w+\]|p\[\.\w+\]|UIInk\.\w+|S2Ink\.\w+'
+def calm(lines, name):
+    for here, main in unhappy.get(name, []):
+        here, main = [[re.sub(COLOUR, 'C', l) for l in side] for side in (here, main)]
+        for l in here + main:
+            if re.search(r'Button|onTap|Toggle|TextField|Picker|[gG]esture|keyboardShortcut|Pill\(|onSubmit', l): sys.exit('an unhappy pair holds a control: ' + l)
+        for i in range(len(lines) - len(here) + 1):
+            if lines[i:i + len(here)] == here: lines[i:i + len(here)] = main; break
+        else: sys.exit('unhappy pair in ' + name + ' finds nothing here: ' + here[0])
+    return lines
 def unrule(lines):   # a ruling is one run of main's lines, or a list of (run, the lines here put in its place)
     for key, (spec, _) in removed.items():
         if key not in want: continue
@@ -177,7 +211,7 @@ for name in sys.argv[2:]:
         t = line.strip()
         if not t: continue
         if re.fullmatch(r'@Environment\(\\\.colorScheme\) (private )?var scheme', t) or t == 'let p = S2Palette(scheme)': continue
-        t = re.sub(r'Color\(nsColor: Native\.\w+\)|S2Palette\(scheme\)\[\.\w+\]|p\[\.\w+\]|UIInk\.\w+|S2Ink\.\w+', 'C', t)
+        t = re.sub(COLOUR, 'C', t)
         for a, b2 in [('S2PageSearchField(', 'PageSearchField('), ('S2PagePill(', 'PagePillButton('), ('S2PagePane(padding: 14)', 'PageCard'),
                       ('S2SectionHead(', 'PageSectionHead('), ('S2PageField(', 'PageField(')]:
             t = t.replace(a, b2)
@@ -187,6 +221,7 @@ for name in sys.argv[2:]:
             if re.fullmatch(pat, t): t = main_line
         out.append(t)
 if side == 'main': out = unrule(out)
+else: out = calm(out, os.path.basename(sys.argv[1]))
 print('\n'.join(out))
 EOF
 }

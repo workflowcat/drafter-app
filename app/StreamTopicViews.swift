@@ -62,7 +62,7 @@ struct StreamTopics: View {
                                   latest: m.row(id: t.loose[0])?.at ?? 0, earliest: m.row(id: t.loose.last!)?.at ?? 0, st: st, quiet: true)
                     }
                     if t.topics.isEmpty && t.loose.isEmpty {
-                        Text("Nothing here").font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g2).padding(.top, 40).frame(maxWidth: .infinity)
+                        S2Empty(title: "Nothing here", state: .idle, size: UnhappyRules.foundSize)
                     }
                 }
                 .frame(width: w).padding(.top, 6).padding(.bottom, 40)

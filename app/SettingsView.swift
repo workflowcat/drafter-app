@@ -79,8 +79,8 @@ struct SettingsView: View {
     @State var loginNote = ""
     private let permTimer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
-    init(advanced: Bool = false) {
-        _advanced = State(initialValue: advanced)
+    init(advanced: Bool = false, search: String = "") {
+        _advanced = State(initialValue: advanced); _search = State(initialValue: search)
     }
 
     private var permItems: [PermissionItem] {
@@ -337,6 +337,7 @@ struct SettingsView: View {
                 settingsHeader
                 if !anySettingsMatch {
                     VStack(alignment: .leading, spacing: 10) {
+                        S2UnhappyMark(state: .idle, size: UnhappyRules.foundSize, calm: false).padding(.bottom, 4)
                         Text("No settings match \"\(search.trimmingCharacters(in: .whitespacesAndNewlines))\"")
                             .font(NativeFont.text(15, .medium)).foregroundStyle(S2Ink.ink)
                         Text("Try another keyword or clear the search to browse by category.")

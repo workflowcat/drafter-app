@@ -54,6 +54,17 @@ enum IdleCheck {
         model.page = .tape
         w.orderOut(nil); w.contentView = nil
 
+        // the same pages with nothing in them (hand-over step 18): the full character stands still there too
+        let none = WindowModel(); none.preview = true; none.now = now
+        none.rebuildTape()
+        NamesStore.shared.preview = true; NamesStore.shared.use([]); DictStore.shared.preview = true; DictStore.shared.use([:], waiting: [])
+        let ehost = CountingHost(rootView: WindowView(titlebar: true).environmentObject(none).environment(\.colorScheme, scheme))
+        let ew = window(ehost, NSSize(width: 1280, height: 860)); none.width = 1280
+        for (name, page) in pages where ["Journal", "Recordings", "Names", "Links", "Words"].contains(name) {
+            counts.append(("main window, \(name) empty: layout passes", idle({ none.page = page }, { ehost.layouts }, reset: { ehost.layouts = 0 })))
+        }
+        ew.orderOut(nil); ew.contentView = nil
+
         // the recording window, paused
         let m = RecordLive.shared
         m.preview = true; m.active = true; m.call = true; m.seconds = 754; m.title = "Made-up call"

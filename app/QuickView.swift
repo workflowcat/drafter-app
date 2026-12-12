@@ -122,10 +122,9 @@ final class QuickView: NSView {
         drawnRows = 0
         if m.shown.isEmpty {
             let none = m.items.isEmpty ? "Nothing copied, typed or said yet" : "Nothing matches"
-            let mid = y0 + 96, tw = min(lw, S2Draw.width(none, .row))
-            S2Draw.symbol(m.items.isEmpty ? "doc.on.clipboard" : "magnifyingglass", in: NSRect(x: Self.listX + (lw - 24) / 2, y: mid - 40, width: 24, height: 24),
-                          size: 20, color: S2Draw.c(.disc))
-            S2Draw.line(none, .row, S2Draw.c(.g2), x: Self.listX + (lw - tw) / 2, mid: mid, width: lw)
+            let mid = y0 + 96, tw = min(lw, S2Draw.width(none, .rowChosen)), side: CGFloat = m.items.isEmpty ? UnhappyRules.pageSize : UnhappyRules.foundSize
+            S2UnhappyDraw.mark(m.items.isEmpty ? .asleep : .idle, in: NSRect(x: Self.listX + (lw - side) / 2, y: mid - 22 - side, width: side, height: side), calm: false)
+            S2Draw.line(none, .rowChosen, S2Draw.c(.ink), x: Self.listX + (lw - tw) / 2, mid: mid, width: lw)
             return
         }
         m.top = fitTop(m)

@@ -234,6 +234,7 @@ struct NamesView: View {
                     }
                 }
                 .onChange(of: s.chosen) { _, c in if let c { proxy.scrollTo(c) } }
+                .overlay { if s.rows.isEmpty { S2Empty(title: s.entries.isEmpty ? "Nothing here" : "Nothing matches", state: s.entries.isEmpty ? .asleep : .idle, size: UnhappyRules.foundSize, top: 0) } }
             }
             if !s.notice.isEmpty {
                 HStack(spacing: 8) {

@@ -139,9 +139,8 @@ struct LinksView: View {
                 }
                 .overlay {
                     if s.shown.isEmpty {
-                        Text(s.extracting ? "Loading links and files…" : emptyText)
-                            .font(NativeFont.text(14)).foregroundStyle(p[.g2])
-                            .padding(24).allowsHitTesting(false)
+                        if s.extracting { Text("Loading links and files…").font(NativeFont.text(14)).foregroundStyle(p[.g2]).padding(24).allowsHitTesting(false) }
+                        else { S2Empty(title: emptyText, state: none ? .asleep : .idle, size: none ? UnhappyRules.pageSize : UnhappyRules.foundSize, top: 0) }
                     }
                 }
             }
@@ -157,8 +156,9 @@ struct LinksView: View {
         .onDisappear { s.stop() }
     }
 
+    private var none: Bool { s.query.isEmpty && s.source == nil && s.host == nil }
     private var emptyText: String {
-        s.query.isEmpty && s.source == nil && s.host == nil ? "No links or files yet." : "No matching links or files."
+        none ? "No links or files yet." : "No matching links or files."
     }
 
     private var sourceBar: some View {

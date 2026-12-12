@@ -36,7 +36,7 @@ struct CallVisualStage: View {
                         .id(shot.file).transition(.opacity)
                 } else {
                     VStack(spacing: 8) {
-                        Glyph(videoURL == nil ? "image" : "play", size: 32)
+                        if videoURL == nil { S2UnhappyMark(state: .asleep, size: UnhappyRules.foundSize, calm: false) } else { Glyph("play", size: 32) }
                         Text(videoURL == nil ? "No screen frames" : "Loading video…").font(NativeFont.text(13))
                     }.foregroundStyle(S2Ink.g1)
                 }

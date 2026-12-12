@@ -78,17 +78,7 @@ struct RecordingRow: View {
 
 /// No recordings yet: the character, still (a working surface, no timer), and how to make one.
 struct RecordingsEmpty: View {
-    @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let p = S2Palette(scheme)
-        VStack(spacing: 10) {
-            S2Character(state: .idle, size: 56, calm: true, time: S2Character.still)
-            Text("No recordings yet").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(p[.ink])
-            Text("⇧ Right Option starts a call or a long note; Record at the top does too.")
-                .font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(p[.g1])
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity).padding(.top, 90)
-        .accessibilityElement(children: .combine)
+        S2Empty(title: "No recordings yet", line: "⇧ Right Option starts a call or a long note; Record at the top does too.")
     }
 }

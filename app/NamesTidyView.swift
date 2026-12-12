@@ -288,11 +288,6 @@ struct NamesTidyView: View {
     }
 
     private func empty(_ title: String, glyph: String) -> some View {
-        HStack(spacing: 8) {
-            Glyph(glyph, size: 16)
-            Text(title).font(NativeFont.text(13))
-        }
-        .foregroundStyle(S2Ink.g2)
-        .padding(.vertical, 24)
+        S2Empty(title: title, state: glyph == "check" ? .done : .asleep, size: UnhappyRules.foundSize, top: 40)
     }
 }

@@ -170,6 +170,18 @@ final class PickPanel {
 
     // MARK: preview (made-up texts only)
 
+    /// PREVIEW_ONLY=unhappy: a filter that holds nothing, a text with no such parts.
+    func previewUnhappy(_ folder: String) throws {
+        preview = true
+        defer { preview = false; isOpen = false }
+        func shot(_ name: String) throws { view.needsDisplay = true; try UIShots.save(view, folder + "/pick-" + name + ".png") }
+        isOpen = true; note = ""; view.top = 0
+        state = PickState(text: Self.prose, level: .sentences, things: { _ in [] })
+        for k: PickKey in [.char("/"), .char("c"), .char("r"), .char("a"), .char("n"), .char("e")] { _ = state.key(k) }
+        try shot("filter-empty")
+        state = PickState(text: "A made-up line with no links.", level: .things, things: { _ in [] }); try shot("no-parts")
+    }
+
     func preview(_ folder: String) throws {
         preview = true
         defer { preview = false; isOpen = false }
@@ -416,7 +428,8 @@ final class PickView: NSView {
         rowRects = []
         if shown.isEmpty {
             let tx = s.pieces.isEmpty ? "No \(s.level.noun(2)) in this text" : "Nothing holds “\(s.query)”"
-            S2Draw.line(tx, .base, c(.g2), x: Self.textX, mid: y0 + 22, width: Self.textW)
+            S2UnhappyDraw.mark(.idle, in: NSRect(x: Self.textX, y: y0 + 14, width: UnhappyRules.foundSize, height: UnhappyRules.foundSize), calm: false)
+            S2Draw.line(tx, .base, c(.ink), x: Self.textX + UnhappyRules.foundSize + 16, mid: y0 + 14 + UnhappyRules.foundSize / 2, width: Self.textW - UnhappyRules.foundSize - 16)
         }
         var y = y0, vi = top
         let q = PickRules.fold(s.query)

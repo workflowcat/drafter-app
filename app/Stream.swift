@@ -1078,12 +1078,8 @@ struct GoToPalette: View {
 struct StreamEmpty: View {
     let query: StreamRules.Query
     var body: some View {
-        VStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").font(.system(size: 22)).foregroundStyle(S2Ink.g2)
-            Text(query.isEmpty ? "Nothing kept yet" : "Nothing matches").font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(S2Ink.ink)
-            Text("Words, @someone, links, calls, screens, in:app, today").font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.g1)
-        }
-        .frame(maxWidth: .infinity).padding(.top, 80)
+        S2Empty(title: query.isEmpty ? "Nothing kept yet" : "Nothing matches", line: "Words, @someone, links, calls, screens, in:app, today",
+                state: query.isEmpty ? .asleep : .idle, size: query.isEmpty ? UnhappyRules.pageSize : UnhappyRules.foundSize)
     }
 }
 
