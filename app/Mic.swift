@@ -13,6 +13,11 @@ final class MicCapture: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     private(set) var deviceID = ""
     // pre-roll (2026-10-21): while the mic is kept ready, the last ~0.6 s wait here and become the start of the next take
     private var ring: [Float] = []
+    /// Samples given to the take since it attached, the pre-roll not counted (MicSilenceRules: dead or only quiet).
+    private let countLock = NSLock()
+    private var given = 0
+    var delivered: Int { countLock.lock(); defer { countLock.unlock() }; return given }
+    private func count(_ n: Int?) { countLock.lock(); given = n.map { given + $0 } ?? 0; countLock.unlock() }
     private static let ringMax = 16000 * 6 / 10
 
     /// The microphone kept configured between takes (2026-10-21: building it on each press held the app ~85 ms), and,
@@ -43,6 +48,7 @@ final class MicCapture: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     }
 
     private func attach(_ sink: @escaping ([Float], Float) -> Void) {
+        count(nil)
         queue.async { [self] in
             let pre = ring; ring = []
             onSamples = sink
@@ -104,7 +110,7 @@ final class MicCapture: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         guard CMBlockBufferGetDataPointer(block, atOffset: 0, lengthAtOffsetOut: nil, totalLengthOut: &len, dataPointerOut: &ptr) == noErr,
               let ptr, len >= 4 else { return }
         let s = ptr.withMemoryRebound(to: Float.self, capacity: len / 4) { Array(UnsafeBufferPointer(start: $0, count: len / 4)) }
-        if let f = onSamples { f(s, s.reduce(0) { max($0, abs($1)) }); return }
+        if let f = onSamples { count(s.count); f(s, s.reduce(0) { max($0, abs($1)) }); return }
         ring.append(contentsOf: s)
         if ring.count > MicCapture.ringMax { ring.removeFirst(ring.count - MicCapture.ringMax) }
     }

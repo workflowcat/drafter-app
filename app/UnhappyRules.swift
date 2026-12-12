@@ -9,13 +9,13 @@ enum UnhappyRules {
     enum Tone: Equatable { case wrong, nothing, fine }
 
     private static let wrong = [
-        "could not", "cannot", "disk full", "disk almost full", "not saved", "not recorded", "not copied", "not loaded", "no mic signal", "no microphone", "no speech found",
+        "could not", "cannot", "disk full", "disk almost full", "not saved", "shot.png is gone", "is not ready yet", "finish the voice take first", "not recorded", "not copied", "not loaded", "no mic signal", "no microphone", "no speech found",
         "timed out", "no final transcript", "needs screen recording", "access is off", "no calendar access", "no text field",
         "немає поля для тексту", "is not on this mac", "did not come up", "did not start", "picture is gone", "no audio",
         "has changed", "selection changed", "text changed", "field changed", "changed elsewhere", "is off while",
         "no longer available", "not answering", "gave no answer", "not audio or video", "no claude cli", "voice stopped", "secure input or", "takes no picture",
     ]
-    private static let nothing = ["no ", "nothing "]
+    private static let nothing = ["no ", "nothing ", "heard nothing", "only a text has parts"]
 
     /// Reads a message's own words only: what stands after ": " or inside quotes can be the user's text or the system's.
     static func tone(_ message: String) -> Tone {

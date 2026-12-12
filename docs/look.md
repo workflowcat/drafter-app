@@ -118,7 +118,7 @@ screen by screen; until a screen moves over, it keeps the look above.
   that already arrive. Made smaller on 7 December 2026 (the owner: "it's covering half the screen"): while the user
   speaks the notch is a glance, not a reader: the housing with 50 pt a side (the 22 pt character, its eye looking
   around, left; the time right), one 12 pt line of the newest words cut at the start (fewer words, never a bigger
-  notch). No state word, "into" or keys while speaking (the line says "Listening", "No microphone signal" or
+  notch). No state word, "into" or keys while speaking (the line says "Listening", "No microphone signal", "Can't hear you yet" or
   "Waking" before the first word). One width for the whole dictation (8 December 2026, the owner: "the sizes of all
   the notches are a little different", "one with no jump, a stronger edge, more reactive, ... smoother close"):
   listening, speaking, finishing, the draft, every receipt and a voice note's short messages are the record notch's

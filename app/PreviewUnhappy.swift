@@ -115,7 +115,8 @@ enum UnhappyPreview {
         for (where_, notch, bar) in [("notch", CGFloat(185), CGFloat(38)), ("display", CGFloat(0), CGFloat(24))] {
             func strip(_ name: String) throws { try UIShots.save(comp.view, folder + "/strip-" + name + "-" + where_ + ".png") }
             func start() { comp.previewStart(notch: notch, bar: bar); comp.view.previewTime = 0.9 }
-            start(); comp.listening(); comp.note("No microphone signal"); try strip("no-mic")
+            start(); comp.listening(); comp.note(MicSilenceRules.deadLine); try strip("no-mic")
+            start(); comp.listening(); comp.note(MicSilenceRules.quietLine); try strip("quiet-room")
             start(); comp.copied("No text field: ⌘V to paste"); try strip("no-field")
             for (n, t) in [("failed", "Could not save to the journal"), ("nothing", "No recent voice note"), ("fine", "Offers off in Slack"),
                            ("failed-long", "Could not start the recording: the microphone is taken by another app. Close it there and try again.")] {

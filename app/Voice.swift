@@ -434,13 +434,25 @@ final class Talk {
         if long { startRecordingBar() }
         step("strip")
         mark?.drawn(isCall ? "call" : "long note")
-        // a muted or wrong microphone says so in the strip after 1.5 s, instead of a silent take that ends after 45 s
+        // a dead microphone says so in the strip after 1.5 s, instead of a silent take that ends after 45 s; one that
+        // works in a quiet room gets a softer line at 4 s (MicSilenceRules)
         let take = started
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            guard self.state == .listening, self.started == take, !self.long, self.peak < 0.002 else { return }
-            self.micSilent = true
-            Pill.shared.note("no mic signal")
-            log("take: no sound from \(m.name) after 1.5 s")
+        DispatchQueue.main.asyncAfter(deadline: .now() + MicSilenceRules.lookAt) {
+            guard self.state == .listening, self.started == take, !self.long else { return }
+            switch MicSilenceRules.verdict(peak: self.peak, delivered: m.delivered) {
+            case .sound: return
+            case .dead:
+                self.micSilent = true
+                Pill.shared.note(MicSilenceRules.deadLine)
+                log("take: no samples from \(m.name) after 1.5 s")
+            case .quiet:
+                DispatchQueue.main.asyncAfter(deadline: .now() + MicSilenceRules.quietAt - MicSilenceRules.lookAt) {
+                    guard self.state == .listening, self.started == take, !self.long, self.peak < MicSilenceRules.quietPeak else { return }
+                    self.micSilent = true
+                    Pill.shared.note(MicSilenceRules.quietLine)
+                    log("take: quiet so far from \(m.name), \(m.delivered) samples")
+                }
+            }
         }
         // the field, its selection and the names around it are read on the next turn, once the strip is drawn
         let mine = started
@@ -481,7 +493,7 @@ final class Talk {
         if clock.mic == nil { clock.mic = Date() }
         if clock.sound == nil, pk > 0.01, Talk.speech(s) { clock.sound = Date() }
         samples += s.count; peak = max(peak, pk)
-        if micSilent, peak >= 0.002 { micSilent = false; Pill.shared.note(nil) }
+        if micSilent, peak >= MicSilenceRules.quietPeak { micSilent = false; Pill.shared.note(nil) }
         if spool == nil { audio.append(contentsOf: s) }   // long notes and calls go to disk, not memory
         var theirs: Float?
         if let other, other.count == s.count {   // a call: the live transcript hears both sides, the recording keeps them apart
@@ -734,7 +746,7 @@ final class Talk {
             else if segmentsSent > 0, flow.queue > 0 || insertBusy || !insertQueue.isEmpty {
                 Pill.shared.finishing(insert: true)   // a segment Return closed is still on its way: its receipt shows
             }
-            else if heardPeak < 0.002, segmentsSent == 0 { Pill.shared.flash("No mic signal") } else { Pill.shared.hide() }
+            else if let word = MicSilenceRules.endFlash(peak: heardPeak, delivered: MicCapture.shared?.delivered ?? 0, segmentsSent: segmentsSent) { Pill.shared.flash(word) } else { Pill.shared.hide() }
             return
         }
         // the same notch says "Finishing" only now: a take that showed nothing has closed above without it (no flash)
@@ -833,7 +845,7 @@ final class Talk {
             // words in it (2026-10-20, the user: "I'm just shutting it down after a use")
             if text.isEmpty || !sawWords {
                 self.flowEvent(.cancel)   // the flow arms what was there before, or hides the strip
-                if heardPeak < 0.002, self.segmentsSent == 0 { Pill.shared.flash("No mic signal") }
+                if let word = MicSilenceRules.endFlash(peak: heardPeak, delivered: MicCapture.shared?.delivered ?? 0, segmentsSent: self.segmentsSent) { Pill.shared.flash(word) }
                 log("take ended: nothing new to paste" + (text.isEmpty ? "" : " (\(text.count) chars heard only at the end, dropped)"))
                 return
             }

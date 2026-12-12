@@ -40,6 +40,7 @@ struct StripContent {
     var bandOK = false                // the band says it is in the field (mint)
     var waking = false                // the voice engine loads; the user's audio is kept and goes in when it is ready
     var lang = ""                     // the language pin: "UK" / "EN" after the state word, "" unpinned
+    var quietLine = ""                // what `quiet` says: a dead microphone, or one that works in a quiet room (MicSilenceRules)
     var inVoice = false               // a message that ends a voice note ("No mic signal"): in the same notch, small lines
 }
 
@@ -351,7 +352,7 @@ final class ComposerStrip: StripFace {
 
     func note(_ text: String?) {
         guard shown || previewing, c.phase == .listening else { return }
-        c.quiet = text != nil; say(text == nil ? "Listening" : "No microphone signal"); view.needsDisplay = true
+        c.quiet = text != nil; c.quietLine = text ?? ""; say(text ?? "Listening"); view.needsDisplay = true
     }
 
     /// Return while the user speaks: the segment so far is on its way to the field; the new segment's words start fresh, the
@@ -693,7 +694,7 @@ final class ComposerView: NSView {
     /// The state word and the keys for a note's phase.
     private var stateWord: String {
         switch c.phase {
-        case .listening: return (!c.band.isEmpty ? c.band : c.quiet ? "No microphone signal" : c.waking ? "Waking" : "Listening") + langWord
+        case .listening: return (!c.band.isEmpty ? c.band : c.quiet ? c.quietLine : c.waking ? "Waking" : "Listening") + langWord
         case .piece: return "In the field · listening" + langWord
         case .finishing: return !c.band.isEmpty ? c.band : "Finishing"
         case .armed: return "Draft ready"
@@ -721,7 +722,7 @@ final class ComposerView: NSView {
     /// The character for a note's phase (calm in the notch; the hand-over's step 7: listening beside the state word).
     private var charState: S2CharState {
         switch c.phase {
-        case .listening: return c.quiet ? .wrong : c.waking ? .working : .listening
+        case .listening: return c.quiet ? (c.quietLine == MicSilenceRules.quietLine ? .idle : .wrong) : c.waking ? .working : .listening
         case .piece: return .listening
         case .finishing: return .working
         case .copied: return .wrong   // the words did not reach a field: on the clipboard instead

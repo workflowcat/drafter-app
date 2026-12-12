@@ -276,7 +276,7 @@ final class ClassicStrip: StripFace {
         guard panel?.isVisible == true, !box.long else { return }
         status.textColor = Native.muted
         setState(text == nil ? "Listening" : "Quiet", glyphOnly: true)
-        status.stringValue = text == nil ? lang : "no mic signal"
+        status.stringValue = text.map { $0 == MicSilenceRules.deadLine ? "no mic signal" : $0.lowercased() } ?? lang
     }
 
     static let insertedNote = "✓ In the field · still listening"

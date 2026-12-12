@@ -29,7 +29,7 @@ and goes to the app. Docs write keys in macOS order (⌃⌥⇧⌘) and use "Esc"
 - Typing: Keys, KeyHooks, KeyMap (every key, the one registry), Focus (Accessibility reads and inserts), Ghost and CaretSoft2 (its Soft 2 tip, glow and dotted lines), Fixer,
   Autocorrect, Typo*, Layout, Words, Typography, LiveType, Put*/Insert*, TakeBack (⌫ undoes a rewrite), PauseRewrite, Reader, Screen and
   ScreenContext (text above the caret).
-- Voice: Voice (the voice process), VoicePipeline, Voice*Rules, Talk*, Mic, Duck, Speed.
+- Voice: Voice (the voice process), VoicePipeline, Voice*Rules, Talk*, Mic, MicSilenceRules, Duck, Speed.
 - Recordings (calls and long notes): Call*, Recording, Recordings, RecordingsPage* (the sidebar's list), RecordWindow, Notch* (the record notch's and call
   offer's place, click areas and panels), MeetingNotes, Shots, Shot*,
   ScreenVideo*, Tape*, WavFile (the sound file, every write checked), DiskRules (a full disk), Speakers, Transcript*, FileTranscribe, AudioImport.
