@@ -8,7 +8,7 @@ import Foundation
         checks += 1
         if !ok() { failures += 1; print("FAIL: " + message) }
     }
-    static let exe = "/Users/ana/Applications/Example.app/Contents/MacOS/Example"
+    static let exe = "/Applications/Example.app/Contents/MacOS/Example"
     static var kicks: [[String]] = [], looked = 0
     static func decide(_ args: [String] = [exe], service: String?, owners: [String], code: Int32?) -> LaunchHandoverRules.Decision {
         kicks = []; looked = 0
