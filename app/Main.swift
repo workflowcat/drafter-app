@@ -196,6 +196,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static var lockFD: Int32 = -1   // held for the app's life (released by the system when it exits)
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        // first, before data/app.lock: a copy opened outside its launchd job lets the job start instead
+        if LoginItem.handedOver() { exit(0) }
         Focus.pasted = { PasteWatch.own($0) }   // the paste trail (soft round)
         AXOff.setGlobal()   // every Accessibility call waits at most 0.2 s for an app (app/AXOff.swift)
         // one Drafter only (2026-10-21: two copies ran after a restart, so two event taps and two engines): a second

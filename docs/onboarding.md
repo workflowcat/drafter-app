@@ -97,6 +97,8 @@ which permissions to grant. It asks before each download and never sends your te
     ```
 
     Then run the one command it prints.
+    From then on the login job owns the app: opened any other way (Finder, `open`), Drafter lets that job start it, so
+    one copy runs and macOS brings it back after a crash.
 
 11. **Try it.** Type a few words in Notes: grey text appears when the model is fairly sure, and Tab takes a word.
     With voice on, press Right Option, say a sentence, press Right Option again: the words wait in the strip, and ↵

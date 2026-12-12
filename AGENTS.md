@@ -40,7 +40,7 @@ and goes to the app. Docs write keys in macOS order (⌃⌥⇧⌘) and use "Esc"
   PictureLook*.
 - Snippets and commands: Snippets, SnippetRules, SpokenSnippetRules, Fields, SmartFields, Command*, Commands, Presets,
   Dictionary, DictRules, Mention*, EmailRules, PersonCardRules, Actions (the snippet run), DetectActions.
-- Glue: Main, MenuBar, Engine (the engine process), Connect (Connect a model), LocalConfig, Preview* (`--ui-preview`),
+- Glue: Main, LaunchHandoverRules (a copy opened outside its launchd job lets the job start), MenuBar, Engine (the engine process), Connect (Connect a model), LocalConfig, Preview* (`--ui-preview`),
   DevHooks, build.sh, icon/.
 
 `engine/`: server.py HTTP on 127.0.0.1:8798, started by the app · model.py one warm MLX model · catalog.py,
