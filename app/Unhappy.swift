@@ -80,3 +80,44 @@ enum S2UnhappyDraw {
         S2CharCG.draw(cg, in: r, pose: pose, size: r.width, colors: S2CharCG.colors(dark: S2Draw.dark))
     }
 }
+
+/// The short line at the screen's top right (`Ghost.flash`): its words on a paper capsule on its ledge, the calm
+/// character before them when something did not work. It never takes the mouse or the keys and goes after 1.6 s.
+final class S2ToastView: NSView {
+    static let height: CGFloat = 32, ledge: CGFloat = 3, type = S2Type(size: 14, line: 20, weight: 600)
+    var text = "" { didSet { needsDisplay = true } }
+    override var isFlipped: Bool { true }
+    private var wrong: Bool { UnhappyRules.tone(text) == .wrong }
+    private var textX: CGFloat { wrong ? 8 + UnhappyRules.markSize + 6 : 14 }
+    func fit(most: CGFloat) -> NSSize { NSSize(width: min(most, ceil(textX + S2Draw.width(text, Self.type) + 14)), height: Self.height + Self.ledge) }
+    override func draw(_ dirty: NSRect) {
+        let r = NSRect(x: 0, y: 0, width: bounds.width, height: Self.height), side = UnhappyRules.markSize
+        S2Draw.ledged(r, radius: r.height / 2, face: S2Draw.c(.paper), ledge: Self.ledge, ledgeColor: S2Draw.c(.depth))
+        if wrong { S2UnhappyDraw.mark(in: NSRect(x: 8, y: r.midY - side / 2, width: side, height: side)) }
+        S2Draw.line(text, Self.type, S2Draw.c(.ink), x: textX, mid: r.midY, width: r.width - textX - 14)
+    }
+}
+
+enum S2Toast {
+    private static let view = S2ToastView()
+    private static var gone: DispatchWorkItem?
+    private static let panel: CapturePanel = {
+        let p = CapturePanel(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
+        p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = false; p.level = .statusBar
+        p.ignoresMouseEvents = true; p.hidesOnDeactivate = false; p.animationBehavior = .none
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        p.contentView = view
+        return p
+    }()
+    static func show(_ text: String, on screen: NSScreen) {
+        let f = screen.visibleFrame
+        view.text = text
+        let s = view.fit(most: f.width - 32)
+        panel.setFrame(NSRect(x: f.maxX - s.width - 16, y: f.maxY - s.height - 8, width: s.width, height: s.height), display: true)
+        panel.orderFrontRegardless()
+        gone?.cancel()
+        let w = DispatchWorkItem { panel.orderOut(nil) }
+        gone = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6, execute: w)
+    }
+}

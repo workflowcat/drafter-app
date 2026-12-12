@@ -575,18 +575,12 @@ final class Ghost {
         panel.orderOut(nil)
     }
 
+    /// A short line at the screen's top right ("Text has changed"), 1.6 s, on its own paper capsule (app/Unhappy.swift):
+    /// it was grey text straight on the wallpaper.
     func flash(_ s: String) {
         guard let scr = NSScreen.main else { return }
         hide("flash")
-        label.font = Native.text(13, .medium); label.textColor = .secondaryLabelColor; label.stringValue = s; label.sizeToFit()
-        chipBox.isHidden = true; panel.alphaValue = 1
-        let f = scr.visibleFrame
-        panel.setFrame(NSRect(x: f.maxX - label.frame.width - 24, y: f.maxY - 34, width: label.frame.width + 8, height: 24), display: false)
-        label.frame.origin = NSPoint(x: 4, y: 4)
-        panel.orderFrontRegardless()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
-            if self?.text.isEmpty == true && self?.action == nil { self?.panel.orderOut(nil) }
-        }
+        S2Toast.show(s, on: scr)
     }
 }
 

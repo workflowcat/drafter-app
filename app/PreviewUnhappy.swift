@@ -37,6 +37,7 @@ enum UnhappyPreview {
         try emptyPages({ try page($0, $1, $2, then: $3) }, { model($0) })
         try sheets({ try shot($0, $1, w: $2, h: $3) }, { model($0) }, now: now)
         try pickers(folder, now: now)
+        try notch(folder)
         try errors({ try page($0, $1, $2, then: $3) }, { try shot($0, $1, w: $2, h: $3) }, { model($0) })
         print("unhappy previews: " + folder)
     }
@@ -103,6 +104,32 @@ enum UnhappyPreview {
         r.pane = .words; r.warning = "Not hearing the other side yet"
         try shot("record-window-warning", AnyView(RecordView(m: r)), RecordWindow.size.width, RecordWindow.size.height)
         r.warning = nil
+    }
+
+    /// The notch's messages (with a housing and on a plain display) and the corner's short lines.
+    private static func notch(_ folder: String) throws {
+        let comp = ComposerStrip.shared
+        Pill.shared.forced = .composer
+        for (where_, notch, bar) in [("notch", CGFloat(185), CGFloat(38)), ("display", CGFloat(0), CGFloat(24))] {
+            func strip(_ name: String) throws { try UIShots.save(comp.view, folder + "/strip-" + name + "-" + where_ + ".png") }
+            func start() { comp.previewStart(notch: notch, bar: bar); comp.view.previewTime = 0.9 }
+            start(); comp.listening(); comp.note("No microphone signal"); try strip("no-mic")
+            start(); comp.copied("No text field: ⌘V to paste"); try strip("no-field")
+            for (n, t) in [("failed", "Could not save to the journal"), ("nothing", "No recent voice note"), ("fine", "Offers off in Slack"),
+                           ("failed-long", "Could not start the recording: the microphone is taken by another app. Close it there and try again.")] {
+                start(); comp.flash(t); try strip(n)
+            }
+            start()
+            comp.recording(call: true, seconds: 95, title: "", outline: [], event: "Design review", shots: 0, warning: "Not hearing the other side yet")
+            try strip("record-warning")
+            comp.flash("Could not save to the journal"); try strip("failed-after-call")   // not a voice note's strip: the wide notch
+            comp.hide(after: 0)
+        }
+        for (n, t) in [("failed", "Could not put it in"), ("changed", "Text has changed"), ("fine", "Added: Lantern")] {
+            let v = S2ToastView(); v.text = t
+            v.frame = NSRect(origin: .zero, size: v.fit(most: 900))
+            try UIShots.save(v, folder + "/toast-" + n + ".png")
+        }
     }
 
     private static func pickers(_ folder: String, now: Double) throws {

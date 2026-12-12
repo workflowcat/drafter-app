@@ -12,8 +12,9 @@ import Foundation
                      "Calendar access is off (System Settings › Privacy › Calendars)", "Тут немає поля для тексту", "Text has changed",
                      "Selection changed; revised text copied", "The shot's picture is gone", "No audio in this recording", "The field changed under the words",
                      "Notes changed elsewhere. Your draft is kept. Copy it before reloading.", "Other side not recorded: call audio did not start",
-                     "The field takes no picture · it is on the clipboard", "Audio is no longer available (voice clips are kept for 14 days)"]
-        for w in wrong where w != "Other side not recorded: call audio did not start" { check(UnhappyRules.tone(w) == .wrong, "wrong: " + w) }
+                     "The field takes no picture · it is on the clipboard", "Audio is no longer available (voice clips are kept for 14 days)",
+                     "Claude gave no answer", "Not audio or video: plan.txt"]
+        for w in wrong { check(UnhappyRules.tone(w) == .wrong, "wrong: " + w) }
         for n in ["Nothing matches", "Nothing to undo", "No matching calls.", "No text on the clipboard", "No free times in the next week", "No other version"] {
             check(UnhappyRules.tone(n) == .nothing, "nothing: " + n)
         }

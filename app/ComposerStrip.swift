@@ -721,10 +721,11 @@ final class ComposerView: NSView {
     /// The character for a note's phase (calm in the notch; the hand-over's step 7: listening beside the state word).
     private var charState: S2CharState {
         switch c.phase {
-        case .listening: return c.quiet ? .idle : c.waking ? .working : .listening
+        case .listening: return c.quiet ? .wrong : c.waking ? .working : .listening
         case .piece: return .listening
         case .finishing: return .working
-        case .armed, .copied: return .idle
+        case .copied: return .wrong   // the words did not reach a field: on the clipboard instead
+        case .armed: return .idle
         case .kept, .inserted: return .done
         default: return .idle
         }
@@ -818,7 +819,10 @@ final class ComposerView: NSView {
             let call = c.kind == "Call"
             S2Draw.c(call ? .notchClip : .nkcBg).setFill(); NSBezierPath(ovalIn: m).fill()
             TapeDraw.glyph(call ? "phone" : "chat", m.insetBy(dx: 5, dy: 5), color: S2Draw.c(call ? .notchClipGlyph : .onNotch))
-        case .message: TapeDraw.glyph("check", l.voice ? m.insetBy(dx: 4, dy: 4) : m, color: on2)
+        case .message:   // a tick only when it went well; main ticked "Could not save" too
+            let tone = UnhappyRules.tone(c.rows.first ?? "")
+            if tone == .fine { TapeDraw.glyph("check", l.voice ? m.insetBy(dx: 4, dy: 4) : m, color: on2) }
+            else { S2UnhappyDraw.mark(tone == .wrong ? .wrong : .idle, in: l.voice ? m : m.insetBy(dx: -4, dy: -4)) }
         default:
             guard let cg = NSGraphicsContext.current?.cgContext else { return }
             let reduce = c.still || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -945,7 +949,8 @@ final class ComposerView: NSView {
         if let t2 = l.text2 {
             let r = R(t2)
             if c.warning {
-                let w = S2Draw.line("⚠ ", .small, S2Draw.c(.lightB), x: r.minX, mid: r.midY)
+                let w: CGFloat = 26
+                S2UnhappyDraw.mark(in: NSRect(x: r.minX, y: r.midY - 10, width: 20, height: 20))
                 S2Draw.line(c.point, .small, on, x: r.minX + w, mid: r.midY, width: r.width - w)
             } else {
                 S2Draw.line(c.point, .small, on2, x: r.minX, mid: r.midY, width: r.width)

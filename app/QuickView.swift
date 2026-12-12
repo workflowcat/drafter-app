@@ -394,8 +394,10 @@ final class QuickView: NSView {
             let nw = S2Draw.line(n, nt, S2Draw.c(.ink), x: x, mid: mid)
             S2Draw.line(" found", S2Type(size: 14, line: 20, weight: 600), S2Draw.c(.g2), x: x + nw, mid: mid)
         } else {
+            let side = UnhappyRules.markSize, wrong = UnhappyRules.tone(m.notice) == .wrong, tx = wrong ? x + side + 6 : x
+            if wrong { S2UnhappyDraw.mark(in: NSRect(x: x, y: mid - side / 2, width: side, height: side)) }
             S2Draw.line(QuickRules.footWords(found: m.shown.count, notice: m.notice), S2Type(size: 14, line: 20, weight: 600), S2Draw.c(.g1),
-                        x: x, mid: mid, width: right - x)
+                        x: tx, mid: mid, width: right - tx)
         }
     }
 

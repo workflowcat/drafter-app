@@ -392,5 +392,10 @@ button, key or click area. The character is one still drawing everywhere, full o
   a model, the model picker, Welcome), in place of the orange dot over Settings' permissions (24) and on What Drafter
   sees (32), over a recording with no words (40) and in the record window's warning. An engine that failed says "Engine
   not running" and "Not running" ("Engine loading" and "Loading" before), and Welcome stops its spinner for it.
+- The notch, the picker's foot and the corner: a notch message gets its tick only when it went well; one that says
+  something did not work has the calm character, "No recent voice note" and its like the looking-around one. No
+  microphone signal, words left on the clipboard for want of a field, and the record notch's warning (a "⚠" before) have
+  it too. The short line at the screen's top right ("Text has changed", `Ghost.flash`) sits on a paper capsule
+  (`S2Toast`) where it was grey text on the wallpaper; it still goes after 1.6 s and never takes the mouse.
 - `PREVIEW_ONLY=unhappy` draws all of them with made-up words; `PREVIEW_ONLY=idle` holds the empty pages at 0;
   `tests/window_controls_vs_main.sh` names each changed line and refuses one that holds a control.
