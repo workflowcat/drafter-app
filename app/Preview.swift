@@ -18,7 +18,7 @@ enum UIShots {
         v.frame = NSRect(x: 0, y: 0, width: 600, height: 720); w.contentView = v
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         try save(v, folder + "/welcome.png")
-        for n in [1, 3, 6] {   // other steps open (Soft 2 step 16 renders)
+        for n in [1, 2, 3, 6] {   // other steps open (Soft 2 step 16 renders)
             let s = NSHostingView(rootView: WelcomeView(done: {}, preview: true, previewStep: n))
             s.frame = v.frame; w.contentView = s
             RunLoop.main.run(until: Date().addingTimeInterval(0.3))

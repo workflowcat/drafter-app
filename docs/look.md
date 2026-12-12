@@ -291,7 +291,8 @@ screen by screen; until a screen moves over, it keeps the look above.
   (`app/CallStudioView.swift` and `DocView`'s Share notes). Welcome: the character saying hi, full and moving, 96
   (`WelcomeLook`), the title in the welcome type, the page on the pane's face on its ledge, the step you are on lifted
   on the selection tint with its ledge (never an outline), step numbers on solid, done on the ok green, fields as
-  Soft 2 fields at main's sizes, Done as main's one-key pill on the main face (`WelcomeDone`, main's frame). The same
+  Soft 2 fields at main's sizes, the main button as main's one-key pill on the main face (`WelcomeDone`, main's frame): Next on steps 1 to 5, Done on 6
+  (`WelcomeRules`, 12 December 2026). The same
   six steps, words, buttons and keys; switches and the other buttons stay the system's. The 2 s check now redraws
   only when a permission, the engine or the connected model changed. The Studio: Soft 2 colours, no outlines (the
   stage, the notes field), the frame on screen on the selection tint with its ledge, You on solid and the other side

@@ -95,6 +95,9 @@ struct WelcomeView: View {
     @State private var about = LocalConfig.user("about")
     @State private var languages = ((LocalConfig.json["user"] as? [String: Any])?["languages"] as? [String] ?? ["en"]).joined(separator: ", ")
     @State private var saved = ""
+    /// The profile fields as last written (or as read when the window opened): Next saves them when they changed.
+    @State private var kept: [String]? = nil
+    private var fields: [String] { [name, email, about, languages] }
     @State private var voice = Drafter.shared.settings.voice
     @State private var voiceModels: [VoiceModelRow] = []
     @State private var loginItem = LoginItem.enabled
@@ -160,12 +163,7 @@ struct WelcomeView: View {
                     S2PageField(placeholder: "Short role or context (optional)", text: $about).frame(maxWidth: 340)
                     S2PageField(placeholder: "Languages, e.g. en, uk", text: $languages).frame(maxWidth: 340)
                     HStack(spacing: 8) {
-                        Button("Save") {
-                            let langs = languages.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
-                            let ok = Welcome.saveUser(name: name, languages: langs, email: email, about: about)
-                            saved = ok ? "Saved" : "Could not save. Check that data/ can be written."
-                            if ok { nameDone = true; picked = nil }
-                        }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                        Button("Save") { if saveProfile() { picked = nil } }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                         if !saved.isEmpty { Text(saved).foregroundStyle(S2Ink.g1) }
                     }
                 }
@@ -241,7 +239,7 @@ struct WelcomeView: View {
                 HStack {
                     Text("Open this again from the menu bar: Welcome and setup…").font(NativeFont.text(12)).foregroundStyle(S2Ink.g1)
                     Spacer()
-                    WelcomeDone { done() }   // main's one-key pill (HudPill's go end), on the Soft 2 main face
+                    WelcomeDone(word: WelcomeRules.word(step: current)) { press() }   // main's one-key pill (HudPill's go end), on the Soft 2 main face
                 }.padding(.top, 12)
             }
             .padding(24).font(NativeFont.text(13)).foregroundStyle(S2Ink.ink)
@@ -250,7 +248,7 @@ struct WelcomeView: View {
         }
         .background { S2Ink.paper.ignoresSafeArea() }
         .frame(width: 620, height: 760)
-        .onAppear { lastSeen = seen(); if let n = previewStep { picked = n }; refreshVoiceModels() }
+        .onAppear { lastSeen = seen(); if kept == nil { kept = fields }; if let n = previewStep { picked = n }; refreshVoiceModels() }
         .onReceive(timer) { _ in
             // asks again every 2 s, but draws again only when an answer changed (idle round: a tick every 2 s laid
             // the whole window out with nothing new to show)
@@ -258,6 +256,24 @@ struct WelcomeView: View {
             if now != lastSeen { lastSeen = now; tick += 1 }
             if voiceDownloading || voiceModels.isEmpty { refreshVoiceModels() }
         }
+    }
+
+    /// The main button: the next step (a changed profile is saved first, as Save does), Done on the last one.
+    private func press() {
+        switch WelcomeRules.press(step: current, edited: kept.map { $0 != fields } ?? false, name: name) {
+        case .go(let n): picked = n
+        case .saveThenGo(let n): if saveProfile() { picked = n }
+        case .needsName: saved = "Add your name to save this."
+        case .finish: done()
+        }
+    }
+
+    private func saveProfile() -> Bool {
+        let langs = languages.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
+        let ok = Welcome.saveUser(name: name, languages: langs, email: email, about: about)
+        saved = ok ? "Saved" : "Could not save. Check that data/ can be written."
+        if ok { nameDone = true; kept = fields }
+        return ok
     }
 
     private func refreshVoiceModels() {
@@ -344,16 +360,17 @@ enum WelcomeLook {
     static let character: CGFloat = 96
 }
 
-/// Done at the foot: main's one-key pill (`HudPill`'s go end: the word and its key cap, 24 high) at main's size, on the
+/// The main button at the foot, Next or Done (app/WelcomeRules.swift): main's one-key pill (`HudPill`'s go end: the word and its key cap, 24 high) at main's size, on the
 /// Soft 2 main face (`--main`, words and cap on `--on-main`). ↵ is not bound here, as in main.
 struct WelcomeDone: View {
+    let word: String
     let action: () -> Void
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let p = S2Palette(scheme)
         Button(action: action) {
             HStack(spacing: 6) {
-                Text("Done").font(.system(size: 12, weight: .bold, design: .rounded))
+                Text(word).font(.system(size: 12, weight: .bold, design: .rounded))
                 Text("↵").font(.system(size: 11, weight: .bold, design: .rounded))
                     .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
                     .background(RoundedRectangle(cornerRadius: Panel.key, style: .continuous).fill(p[.mainKc]))
