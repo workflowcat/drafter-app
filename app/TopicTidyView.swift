@@ -72,7 +72,6 @@ struct TopicTidyView: View {
         HStack(alignment: .top, spacing: 16) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 4) {
-                    if topics.isEmpty { empty("No topics to consolidate", glyph: "folder") }
                     ForEach(topics) { cluster in
                         Button { selectedTopic = cluster.id } label: {
                             HStack(alignment: .top, spacing: 8) {
@@ -110,6 +109,8 @@ struct TopicTidyView: View {
                 }
             } else { Spacer() }
         }.padding(.bottom, 16)
+        // over the whole sheet, not the list's 260 pt column, so it stands in the middle as on the other empty pages
+        .overlay(alignment: .top) { if topics.isEmpty { empty("No topics to consolidate", glyph: "folder") } }
     }
 
     private func topicBody(_ topic: TopicCluster) -> String {

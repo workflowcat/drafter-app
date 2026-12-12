@@ -163,7 +163,11 @@ unhappy = {
         (['S2UnhappyMark(state: .idle, size: UnhappyRules.foundSize, calm: false).padding(.bottom, 4)'], []),
         (['init(advanced: Bool = false, search: String = "") {', '_advanced = State(initialValue: advanced); _search = State(initialValue: search)'],   # the preview's search word
          ['init(advanced: Bool = false) {', '_advanced = State(initialValue: advanced)'])],
-    'TopicTidyView.swift': [(['S2Empty(title: title, state: glyph == "check" ? .done : .asleep, size: UnhappyRules.foundSize, top: 40)'],
+    'TopicTidyView.swift': [
+                            (['LazyVStack(alignment: .leading, spacing: 4) {', 'ForEach(topics) { cluster in'],   # centred on the sheet, 12 December 2026
+                             ['LazyVStack(alignment: .leading, spacing: 4) {', 'if topics.isEmpty { empty("No topics to consolidate", glyph: "folder") }', 'ForEach(topics) { cluster in']),
+                            (['.overlay(alignment: .top) { if topics.isEmpty { empty("No topics to consolidate", glyph: "folder") } }'], []),
+                            (['S2Empty(title: title, state: glyph == "check" ? .done : .asleep, size: UnhappyRules.foundSize, top: 40)'],
                              ['HStack(spacing: 8) {', 'Glyph(glyph, size: 16)', 'Text(title).font(NativeFont.text(13))', '}.foregroundStyle(S2Ink.g2).padding(.vertical, 24)'])],
     'NamesTidyView.swift': [(['Text(s.notice.isEmpty ? "Changes are saved." : s.notice)'],   # words, 12 December 2026
                               ['Text(s.notice.isEmpty ? "Changes save to names-edits.json and survive rebuilds." : s.notice)']),
