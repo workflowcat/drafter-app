@@ -354,8 +354,7 @@ enum DeckRules {
     static func reopenTime(index: Int, packT: Double) -> Date? {
         index == 0 && packT > 0 ? Date(timeIntervalSince1970: packT) : nil
     }
-    /// A shot's own buttons (on the hovered or selected shot): Insert, Copy, Delete at its foot; Voice, Mark up,
-    /// Take again as small round symbols at its top right (Pin left the deck: Soft 2, 7 December 2026, the owner's cut). The foot: Next shot, Copy all, Insert all (filled).
+    /// A shot's own buttons, round symbols (the open card's: cardRow; a folded row's on hover: all six) (Pin left the deck: Soft 2, 7 December 2026, the owner's cut). The foot: Next shot, Copy all, Insert all (filled).
     enum ShotAct: Int, CaseIterable {
         case insert, copy, delete, voice, markup, retake
         static let words: [ShotAct] = [.insert, .copy, .delete]
@@ -374,11 +373,21 @@ enum DeckRules {
         }
         var tip: String {
             switch self {
-            case .insert: return "Insert this shot into your field"; case .copy: return "Copy this shot"
+            case .insert: return "Insert this shot"; case .copy: return "Copy this shot"
             case .delete: return "Delete this shot · Undo for 10 s"; case .voice: return "Say a caption for this shot"
             case .markup: return "Mark up this shot"; case .retake: return "Take this shot again"
             }
         }
+    }
+    /// The open card's round symbols, left to right (owner, 12 December 2026: the deck showed Copy and Insert twice; the
+    /// big pair is the foot's alone). One shot: the foot's pair is this shot's, so the card has neither.
+    static func cardRow(count: Int) -> [ShotAct] { (count > 1 ? [.copy, .insert] : []) + [.markup, .voice, .retake, .delete] }
+    /// Their places from the card head's right end, in points: the four tools where they always were (6 apart), Copy and
+    /// Insert 4 apart left of them, so all six and the time fit the head's 248 pt.
+    static func cardRowX(_ acts: [ShotAct], right: CGFloat, tool t: CGFloat) -> [CGFloat] {
+        var x = right - t, out: [CGFloat] = []
+        for (k, a) in acts.enumerated().reversed() { out.insert(x, at: 0); x -= t + (k > 0 && (a == .insert || acts[k - 1] == .insert) ? 4 : 6) }
+        return out
     }
     enum FootAct: Int, CaseIterable {
         case next, copyAll, insertAll

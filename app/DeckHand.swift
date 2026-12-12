@@ -3,8 +3,8 @@
 // under it) are in docs/rounds/2026-11-17-deck.md. Soft 2 look (7 December 2026, the S2Stack board): one paper panel on
 // its ledge; the head: the screenshot chip, "Shots", the count, a round + for the next shot and the close x (drag the
 // head to move the deck); one column, oldest at the top: the selected shot open on the selection tint (its number and
-// time, round Mark up, Voice, Take again and Delete, the picture, its caption, Copy and Insert for this one), the others
-// folded to 52 pt rows (number, a small picture, the caption, the time; on hover the same actions as round symbols);
+// time, round Mark up, Voice, Take again and Delete, with several shots round Copy and Insert before them; the picture,
+// its caption), the others folded to 52 pt rows (number, a small picture, the caption, the time; on hover the same actions as round symbols);
 // the foot: "All N, in order", Copy all, Insert all (ink, with ↵ while ↵ still inserts). Every action and key is the
 // one round 5 had; Pin left the deck (the owner's cut, 7 December 2026: app/Pin.swift stays). The column scrolls up
 // and down only past 70% of the screen (DeckRules.placeStack); a new shot scrolls it to the bottom. A click on a shot
@@ -65,7 +65,7 @@ final class HandView: NSView {
     private func itemHeight(_ i: Int) -> CGFloat {
         guard open(i) else { return Self.rowH }
         let p = Self.cardPad
-        return p + Self.tool + 10 + imageSize(i).height + 10 + captionH(i) + 10 + Self.tool + p
+        return p + Self.tool + 10 + imageSize(i).height + 10 + captionH(i) + p
     }
     /// Where each shot sits in the list (deck order: oldest at the top, newest at the bottom).
     private func offsets() -> [CGFloat] {
@@ -85,14 +85,13 @@ final class HandView: NSView {
         let o = offsets()
         return NSRect(x: Self.pad, y: listTop + (o.indices.contains(i) ? o[i] : 0) - scrollY, width: DeckRules.stackW, height: itemHeight(i))
     }
-    /// The open card's parts: its head row, picture, caption field and the row of Copy and Insert.
-    private func cardParts(_ b: NSRect, _ i: Int) -> (head: NSRect, image: NSRect, caption: NSRect, acts: NSRect) {
+    /// The open card's parts: its head row, picture and caption field.
+    private func cardParts(_ b: NSRect, _ i: Int) -> (head: NSRect, image: NSRect, caption: NSRect) {
         let p = Self.cardPad, im = imageSize(i)
         let head = NSRect(x: b.minX + p, y: b.minY + p, width: b.width - 2 * p, height: Self.tool)
         let image = NSRect(x: b.minX + p + ((Self.imageW - im.width) / 2).rounded(), y: head.maxY + 10, width: im.width, height: im.height)
         let cap = NSRect(x: b.minX + p, y: image.maxY + 10, width: b.width - 2 * p, height: captionH(i))
-        let acts = NSRect(x: b.minX + p, y: cap.maxY + 10, width: b.width - 2 * p, height: Self.tool)
-        return (head, image, cap, acts)
+        return (head, image, cap)
     }
 
     @discardableResult
@@ -129,18 +128,14 @@ final class HandView: NSView {
                 (.copyAll, NSRect(x: right - ia - 8 - ca, y: y, width: ca, height: h)),
                 (.insertAll, NSRect(x: right - ia, y: y, width: ia, height: h))]
     }
-    /// Shot `i`'s own buttons. Open: Mark up, Voice, Take again, Delete as round symbols in its head; Copy (main) and
-    /// Insert (ink) under its caption. Folded: the same six as 24 pt round symbols at the row's right.
+    /// Shot `i`'s own buttons. Open: round symbols in its head (DeckRules.cardRow: Mark up, Voice, Take again, Delete,
+    /// and with several shots Copy and Insert before them). Folded: the same six as 24 pt round symbols at the row's right.
     func shotButtons(_ i: Int) -> [(DeckRules.ShotAct, NSRect)] {
         let b = box(i)
         var out: [(DeckRules.ShotAct, NSRect)] = []
         if open(i) {
-            let parts = cardParts(b, i), t = Self.tool
-            var tx = parts.head.maxX - t
-            for a in Self.cardTools.reversed() { out.append((a, NSRect(x: tx, y: parts.head.minY, width: t, height: t))); tx -= t + 6 }
-            let cw = Self.pillW(DeckRules.ShotAct.copy.word(), glyph: true), iw = Self.pillW(DeckRules.ShotAct.insert.word(), glyph: true)
-            out.append((.copy, NSRect(x: parts.acts.minX, y: parts.acts.minY, width: cw, height: t)))
-            out.append((.insert, NSRect(x: parts.acts.minX + cw + 8, y: parts.acts.minY, width: iw, height: t)))
+            let head = cardParts(b, i).head, t = Self.tool, acts = DeckRules.cardRow(count: count)
+            for (a, x) in zip(acts, DeckRules.cardRowX(acts, right: head.maxX, tool: t)) { out.append((a, NSRect(x: x, y: head.minY, width: t, height: t))) }
         } else {
             let s = Self.small, n = CGFloat(Self.rowActs.count)
             var x = b.maxX - 10 - n * s - (n - 1) * 3
@@ -148,7 +143,6 @@ final class HandView: NSView {
         }
         return out
     }
-    static let cardTools: [DeckRules.ShotAct] = [.markup, .voice, .retake, .delete]
     static let rowActs: [DeckRules.ShotAct] = [.insert, .copy, .voice, .markup, .retake, .delete]
     private func enabled(_ a: DeckRules.ShotAct) -> Bool {
         guard let m = model else { return false }
@@ -310,7 +304,7 @@ final class HandView: NSView {
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityLabel() -> String? {
         "Screenshot deck, \(count) pictures, picture \((selected ?? 0) + 1) selected. Buttons on each picture: " +
-            DeckRules.ShotAct.allCases.map { $0.word(listening: listening) }.joined(separator: ", ") +
+            DeckRules.ShotAct.allCases.filter { count > 1 || DeckRules.cardRow(count: count).contains($0) }.map { $0.word(listening: listening) }.joined(separator: ", ") +
             ". Next shot in the head. At the foot: " + [DeckRules.FootAct.copyAll, .insertAll].map { $0.word(count: count) }.joined(separator: ", ")
     }
 
@@ -420,13 +414,13 @@ final class HandView: NSView {
         }
     }
     /// The open shot (`.s2p-card-sel`): on the selection tint and its ledge; number, time and round tools; the picture;
-    /// its caption in a paper field (a take's level and words while it listens); Copy and Insert, "this one".
+    /// its caption in a paper field (a take's level and words while it listens).
     private func drawCard(_ i: Int, _ b: NSRect) {
         guard let m = model else { return }
         let parts = cardParts(b, i)
         S2Draw.ledged(b, radius: 22, face: c(.selT), ledge: 6, ledgeColor: c(.selS))
         number(i, center: NSPoint(x: parts.head.minX + 12, y: parts.head.midY))
-        S2Draw.line(m.pics[i].at.map { Self.clock.string(from: $0) } ?? "", .time, c(.g2), x: parts.head.minX + 32, mid: parts.head.midY)
+        S2Draw.line(m.pics[i].at.map { Self.clock.string(from: $0) } ?? "", .time, c(.g2), x: parts.head.minX + 29, mid: parts.head.midY)
         c(.paper).setFill(); NSBezierPath(roundedRect: parts.image.insetBy(dx: -4, dy: -4), xRadius: 14, yRadius: 14).fill()
         picture(i, in: parts.image, radius: 10, fill: false)
         // the caption field
@@ -453,10 +447,6 @@ final class HandView: NSView {
             }
         }
         if showsButtons(i) { drawButtons(i) }
-        if count > 1, let last = shotButtons(i).last?.1 {
-            let w = S2Draw.width("this one", .small)
-            if parts.acts.maxX - w > last.maxX + 8 { S2Draw.line("this one", .small, c(.g2), x: parts.acts.maxX - w, mid: parts.acts.midY) }
-        }
     }
     private func symbolName(_ a: DeckRules.ShotAct, live: Bool) -> String {
         switch a {
@@ -469,16 +459,6 @@ final class HandView: NSView {
         for (a, r0) in shotButtons(i) {
             let over = hoverAct.map { $0.0 == i && $0.1 == a } ?? false, d = down == "shot\(i).\(a.rawValue)", on = enabled(a)
             let r = r0.offsetBy(dx: 0, dy: d ? 1 : 0)
-            if open(i), a == .copy || a == .insert {
-                // Copy is the main button, Insert sits beside it in ink (.s2-main, .s2-inkbtn)
-                let main = a == .copy
-                S2Draw.ledged(r, radius: r.height / 2, face: c(main ? .main : .solid), ledge: d ? 1 : 3, ledgeColor: c(main ? .mainLedge : .solidLedge))
-                if over && !d { c(.onMain).withAlphaComponent(0.12).setFill(); NSBezierPath(roundedRect: r, xRadius: r.height / 2, yRadius: r.height / 2).fill() }
-                let fg = c(main ? .onMain : .onSolid).withAlphaComponent(on ? 1 : 0.5)
-                S2Draw.symbol(symbolName(a, live: false), in: NSRect(x: r.minX + 8, y: r.minY, width: 14, height: r.height), size: 11, color: fg, weight: .bold)
-                S2Draw.line(a.word(), .button, fg, x: r.minX + 26, mid: r.midY)
-                continue
-            }
             let live = a == .voice && listens(i)
             S2Draw.ledged(r, radius: r.height / 2, face: c(live ? .cVoice : over ? .well : .paper), ledge: d ? 0 : 2, ledgeColor: c(.depth))
             let fg: NSColor = live ? c(.onChip) : !on ? c(.g2).withAlphaComponent(0.5) : a == .delete && over ? c(.cVoice) : c(over ? .ink : .g1)
@@ -516,7 +496,7 @@ final class HandView: NSView {
     /// The tip for what the mouse is on: a symbol button's word, the next shot and its key, Insert all, the close x.
     private func drawTip() {
         guard pressed == nil, held == nil, dragDeck == nil else { return }
-        if let (i, a) = hoverAct, let r = shotButtons(i).first(where: { $0.0 == a })?.1, !(open(i) && (a == .copy || a == .insert)) {
+        if let (i, a) = hoverAct, let r = shotButtons(i).first(where: { $0.0 == a })?.1 {
             S2Draw.tip(a == .voice && listens(i) ? "Stop the caption" : a.tip, over: r, bar: r, bounds: bounds)
         } else if hoverFoot == .next {
             S2Draw.tip("Take the next shot", key: captureKey, over: nextRect, bar: nextRect, bounds: bounds)
