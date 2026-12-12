@@ -164,7 +164,9 @@ unhappy = {
         (['S2StateLight(ok: s.tone != .warn, color: dotColor, side: 10, mark: 32)'], ['Circle()', '.fill(dotColor)', '.frame(width: 10, height: 10)']),
         (['engineReady: !UnhappyPreview.missing,', 'engineInfo: UnhappyPreview.missing ? "engine failed: the model did not load" : "local-3b · 2.1 GB · 412 words",'],   # the preview's sample
          ['engineReady: true,', 'engineInfo: "local-3b · 2.1 GB · 412 words",'])],
-    'Recordings.swift': [(['S2UnhappyMark(state: d.whyEmpty(warnings: m.warnings[d.id] ?? []).contains(where: \\.problem) ? .wrong : .asleep, size: 40)'], [])],
+    'Recordings.swift': [
+        (['Group { if wide { wideLayout(proxy) } else { narrowLayout(proxy) } }', '.overlay(alignment: .bottom) { PageNotice(st: m.stream) }'], ['if wide { wideLayout(proxy) } else { narrowLayout(proxy) }']),   # the notice, 12 December 2026
+        (['S2UnhappyMark(state: d.whyEmpty(warnings: m.warnings[d.id] ?? []).contains(where: \\.problem) ? .wrong : .asleep, size: 40)'], [])],
     'SettingsView.swift': [
         (['S2StateLight(ok: attention == 0, color: Color(nsColor: Native.ok))'], ['Circle().fill(Color(nsColor: attention == 0 ? Native.ok : Native.warn)).frame(width: 7, height: 7)']),
         (['let ax = m.preview ? !UnhappyPreview.missing : Focus.trusted()', 'let scr = m.preview ? !UnhappyPreview.missing : Screen.allowed',   # the preview's permissions

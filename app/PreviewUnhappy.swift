@@ -93,6 +93,11 @@ enum UnhappyPreview {
         call.title = "Design review"; call.call = true; call.secs = 754; call.meSecs = 754; call.themSecs = 750; call.hasAudio = true; call.read = true
         some.warnings[call.id] = ["Your microphone gives only silence (muted or taken by another app?)"]
         some.openDoc(call); try page("recording-no-words", some, .doc, nil)
+        try page("recording-no-audio", some, .doc) { some.status = "This recording has no audio to play" }
+        try page("recording-combining", some, .doc) { some.status = "Combining 3 into one recording…" }
+        try page("recordings-could-not-combine", some, .recordings) { some.status = "Could not combine: the disk is full" }
+        try page("journal-status", some, .tape) { some.status = "Could not save the details: the disk is full" }
+        some.stream.notice = nil; some.quietStatus("")
         missing = true; defer { missing = false }
         try page("settings-permissions", some, .settings, nil)
         try page("engine-failed", some, .screen, nil)

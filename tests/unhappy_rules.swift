@@ -22,6 +22,13 @@ import Foundation
                   "Already reading this recording", "Notebook opened", "", String(repeating: "word ", count: 40) + "could not"] {
             check(UnhappyRules.tone(f) == .fine, "fine: " + f)
         }
+        for s in ["Could not combine: no room", "This recording has no audio to play", "Could not save the details: x", "No snippet with that key.", "Combining 3 into one recording…"] {
+            check(NoticeRules.shows(s, optionsShown: false), "noticed: " + s)
+        }
+        for s in ["", "▶ Playing · 6 s", "3 picked · ⌘⇧E Combine", "Lantern · 1 of 3 · ↵ what to do · esc"] { check(!NoticeRules.shows(s, optionsShown: false), "has its own place: " + s) }
+        check(!NoticeRules.shows("snippet · click to run", optionsShown: true), "under the command's own list")
+        check(UnhappyRules.tone("This recording has no audio to play") == .wrong && UnhappyRules.tone("Could not combine: no room") == .wrong, "no tick")
+        check(NoticeRules.busy("Combining 3 into one recording…") && !NoticeRules.busy("Saved"), "no tick while it runs")
         // each state's still moment shows what makes it that state
         func pose(_ s: S2CharState) -> S2CharPose { S2CharMotion.pose(s, calm: false, size: 64, t: UnhappyRules.moment(s), reduceMotion: false) }
         check(pose(.wrong).dropOpacity > 0.9 && pose(.wrong).bodyDegrees > 6, "went wrong leans with its drop out")

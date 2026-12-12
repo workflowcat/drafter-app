@@ -285,11 +285,7 @@ struct StreamFoot: View {
                 Button { m.combine() } label: { KeyedLabel(word: "Combine", key: "⌘⇧E") }.buttonStyle(.borderedProminent)
                 Button { m.picked = []; m.status = "" } label: { KeyedLabel(word: "Clear", key: "esc") }.buttonStyle(.bordered)
             } else if let n = st.notice {
-                switch UnhappyRules.tone(n.text) {   // main ticked every line, "Could not save" too
-                case .wrong: S2UnhappyMark()
-                case .nothing: S2UnhappyMark(state: .idle)
-                case .fine: Image(systemName: "checkmark.circle").foregroundStyle(S2Ink.c(.ok))
-                }
+                NoticeMark(text: n.text)
                 Text(n.text).font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(S2Ink.ink).lineLimit(1)
                 Spacer()
                 if n.undo { Button { m.undoFromNotice() } label: { KeyedLabel(word: "Undo", key: "⌘Z") }.buttonStyle(.bordered) }
@@ -304,6 +300,39 @@ struct StreamFoot: View {
         }
         .controlSize(.regular)
         .padding(.horizontal, 12).frame(height: 40)
+    }
+}
+
+/// What stands before a notice: a tick only when it went well (main ticked every line, "Could not save" too).
+struct NoticeMark: View {
+    let text: String
+    var body: some View {
+        switch UnhappyRules.tone(text) {
+        case .wrong: S2UnhappyMark()
+        case .nothing: S2UnhappyMark(state: .idle)
+        case .fine: if !NoticeRules.busy(text) { Image(systemName: "checkmark.circle").foregroundStyle(S2Ink.c(.ok)) }
+        }
+    }
+}
+
+/// The same notice on the window's other pages, which have no foot: a paper capsule at the bottom for its 8 s. It only
+/// shows: no Undo button there, and the mouse goes through it.
+struct PageNotice: View {
+    @ObservedObject var st: StreamState
+    var body: some View {
+        if let n = st.notice {
+            HStack(spacing: 8) {
+                NoticeMark(text: n.text)
+                Text(n.text).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(S2Ink.ink).lineLimit(1)
+            }
+            .padding(.horizontal, 14).frame(height: 32)
+            .background {
+                Capsule().fill(S2Ink.line).offset(y: 3)
+                Capsule().fill(S2Ink.host)
+            }
+            .padding(.horizontal, 24).padding(.bottom, 14)
+            .allowsHitTesting(false)
+        }
     }
 }
 

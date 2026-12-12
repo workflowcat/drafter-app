@@ -216,8 +216,13 @@ final class WindowModel: ObservableObject {
     /// minutes after the clip ended).
     var status: String {
         get { live.status }
-        set { guard newValue != live.status else { return }; live.status = newValue; settleStatus() }
+        set { guard newValue != live.status else { return }; live.status = newValue; settleStatus()
+            // the line itself is drawn in two places only: every message also goes where it is seen
+            if NoticeRules.shows(newValue, optionsShown: !options.isEmpty) { showNotice(newValue, undo: newValue.contains("Undo") && !undos.isEmpty) }
+        }
     }
+    /// The line without the notice (the notice sets it itself).
+    func quietStatus(_ s: String) { guard s != live.status else { return }; live.status = s; settleStatus() }
     private var statusSeq = 0
     // the line at the top
     @Published var command = "" { didSet { seq += 1; options = []; thinking = false } }
@@ -416,6 +421,8 @@ struct WindowView: View {
                     case .shortcuts: ShortcutsView()
                     }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // the Journal has its foot for it, a recording's page shows it over its player
+                    .overlay(alignment: .bottom) { if m.page != .tape, m.page != .doc { PageNotice(st: m.stream) } }
             }
             .padding(.trailing, full ? WindowLookRules.pad : 0)
           }

@@ -43,3 +43,15 @@ enum UnhappyRules {
     /// The character's sizes (the board's): a first empty page 64, nothing found 48, an error beside its words 24.
     static let pageSize: Double = 64, foundSize: Double = 48, markSize: Double = 24
 }
+
+/// The window's status line (`WindowModel.status`) was drawn only under the command list and in the Tidy sheet, so "Could
+/// not combine" and "This recording has no audio to play" were never seen: its messages go to the notice now.
+enum NoticeRules {
+    /// A message, not a line that already has its own place: playback (the player shows it), the picked rows' bar, the
+    /// words found in a text with their keys, or what stands under the command's own list.
+    static func shows(_ status: String, optionsShown: Bool) -> Bool {
+        !status.isEmpty && !optionsShown && !status.hasPrefix("▶") && !status.contains(" picked · ") && !status.hasSuffix("· esc")
+    }
+    /// Still running ("Combining 3 into one recording…"): no tick yet.
+    static func busy(_ text: String) -> Bool { text.hasSuffix("…") }
+}

@@ -254,10 +254,13 @@ extension WindowModel {
 
     /// One line at the foot of the column for 8 s: what happened, and Undo (⌘Z) when the last step can be undone.
     func notice(_ text: String, undo: Bool? = nil) {
-        status = text
+        quietStatus(text)
+        showNotice(text, undo: undo ?? !undos.isEmpty)
+    }
+    func showNotice(_ text: String, undo: Bool) {
         stream.noticeWork?.cancel()
         let id = (stream.notice?.id ?? 0) + 1
-        stream.notice = StreamState.Notice(text: text, undo: undo ?? !undos.isEmpty, id: id)
+        stream.notice = StreamState.Notice(text: text, undo: undo, id: id)
         let w = DispatchWorkItem { [weak self] in if self?.stream.notice?.id == id { self?.stream.notice = nil } }
         stream.noticeWork = w
         if !preview { DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: w) }

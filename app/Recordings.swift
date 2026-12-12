@@ -567,7 +567,8 @@ struct DocView: View {
                 header.padding(.horizontal, 24).padding(.vertical, 16)
                 if !group.isEmpty { mergeOffer.padding(.horizontal, 24).padding(.bottom, 12) }
                 Rectangle().fill(S2Ink.line).frame(height: 1)
-                if wide { wideLayout(proxy) } else { narrowLayout(proxy) }
+                Group { if wide { wideLayout(proxy) } else { narrowLayout(proxy) } }
+                    .overlay(alignment: .bottom) { PageNotice(st: m.stream) }
                 if d.secs > 0 || !d.turns.isEmpty || !d.shots.isEmpty || videoURL != nil {
                     CallMasterTimeline(
                         live: m.live,
