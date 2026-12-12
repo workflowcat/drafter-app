@@ -695,7 +695,7 @@ enum ContextDraw {
             TapeDraw.line(e.whoLine, NSRect(x: x + nw + 10, y: y + 12, width: w - nw - 10, height: 16), TapeDraw.at(Native.text(12), Native.muted))
             y += rowH
         }
-        foot(b, [("↑↓", "choose"), ("↵", "Insert"), ("1-6", "kind"), ("esc", "plain")])
+        foot(b, [("↑↓", "move"), ("↵", "Choose"), ("1-6", "kind"), ("esc", "plain")])
     }
 
     /// The keys in the one dark pill (Rebuild B); ↵ is the main action at its blue end.
