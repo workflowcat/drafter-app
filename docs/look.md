@@ -226,13 +226,13 @@ screen by screen; until a screen moves over, it keeps the look above.
   board's list and detail layout with Copy and Insert, "Try it", the frame's own 32 pt corners and ledge.
 - Moved over: Help (no board; `app/HelpViews.swift`): the same sections and text on `--host` panes, keys as key caps,
   rounded body type.
-- Moved over: Words (board S2Words; `app/Dictionary.swift`) and Links & Files (board S2Links; `app/LinksView.swift`):
+- Moved over: Dictionary (board S2Words; `app/Dictionary.swift`) and Links & Files (board S2Links; `app/LinksView.swift`):
   palette colours, panes, the search field, well fields, the chosen row and the filter on the tinted pill. Fonts, rows
   and every control that changes stored data (Learn, Ignore, Edit, Remove, Add word, Save, Undo) and every row action
   keep main's exact code for size and place: `zsh tests/window_controls_vs_main.sh` compares those views with
   origin/main after setting colours and drawn grounds aside and fails on any other difference. Not built: the boards'
   list and detail layouts, Copy and Insert on these pages. Links has no forget control today, so none was added.
-- Moved over: Screen (`app/InspectorView.swift`) and Settings (`app/SettingsView.swift`, `TapeSettings`,
+- Moved over: What Drafter sees (`app/InspectorView.swift`) and Settings (`app/SettingsView.swift`, `TapeSettings`,
   `ModelSettings`, `ParitySettings`, `VoiceStyleSettings`, `ConnectSection` in `app/Connect.swift`): Soft 2 colours
   through `S2Ink` (dynamic colours with S2Palette's values), panes, section heads, the search field and fields, the chosen
   category and word on the selection pill, soft grounds without outlines. The state colours (ready, waiting, needs
@@ -360,7 +360,7 @@ every removed control (`removed`), and `tests/key_map.swift` (`cuts`) keeps them
   command panel. The ⌘K field stays with its one plain row: a ;snippet looked up by its exact key, inserted or copied,
   no model. Kept and asked: speaking over a selection (the cloud voice rewrite), which belongs to the `rewrite` switch.
 - To-dos (promises): the engine no longer reads sent lines for promises (engine/promises.py and its `/promises`,
-  `/promises/done`, `/promises/drop` routes), the Open Promises list on the Shortcuts page, a name's Promises tab in its
+  `/promises/done`, `/promises/drop` routes), the Open Promises list on the Snippets page, a name's Promises tab in its
   workspace (Share notes keeps role, facts and links), the today thread's open promises and their 30 s poll, and the
   pre-meeting "5-second brief" on a call, which showed open promises only. `data/promises.json` stays on disk, unread.
   A call's summary and its to-dos belong to the AI summaries, which stay.
@@ -385,7 +385,7 @@ something did not work, there is nothing, or all is fine; `app/Unhappy.swift` ho
 button, key or click area. The character is one still drawing everywhere, full on an empty page, calm beside an error.
 
 - Empty pages: nothing there yet is asleep (64 pt: the Journal, Recordings, Links & Files, the clipboard picker; 48 in
-  Names, Words and the sheets), nothing found looks around (48), nothing left to tidy smiles. Names and Words drew a
+  Names, Dictionary and the sheets), nothing found looks around (48), nothing left to tidy smiles. Both drew a
   blank list before; they now say the Journal's "Nothing here" and "Nothing matches".
 - `PREVIEW_ONLY=unhappy` draws all of them with made-up words; `PREVIEW_ONLY=idle` holds the empty pages at 0;
   `tests/window_controls_vs_main.sh` names each changed line and refuses one that holds a control.

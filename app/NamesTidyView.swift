@@ -83,7 +83,7 @@ struct NamesTidyView: View {
 
             Divider().overlay(S2Ink.line)
             HStack(spacing: 12) {
-                Text(s.notice.isEmpty ? "Changes save to names-edits.json and survive rebuilds." : s.notice)
+                Text(s.notice.isEmpty ? "Changes are saved." : s.notice)
                     .font(NativeFont.text(12)).foregroundStyle(S2Ink.g2).lineLimit(1)
                 Spacer(minLength: 0)
                 S2PagePill(title: "Undo", glyph: "arrow-back-up", enabled: s.canUndo) { s.undo() }

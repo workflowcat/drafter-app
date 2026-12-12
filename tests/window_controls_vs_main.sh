@@ -165,9 +165,13 @@ unhappy = {
          ['init(advanced: Bool = false) {', '_advanced = State(initialValue: advanced)'])],
     'TopicTidyView.swift': [(['S2Empty(title: title, state: glyph == "check" ? .done : .asleep, size: UnhappyRules.foundSize, top: 40)'],
                              ['HStack(spacing: 8) {', 'Glyph(glyph, size: 16)', 'Text(title).font(NativeFont.text(13))', '}.foregroundStyle(S2Ink.g2).padding(.vertical, 24)'])],
-    'NamesTidyView.swift': [(['S2Empty(title: title, state: glyph == "check" ? .done : .asleep, size: UnhappyRules.foundSize, top: 40)'],
+    'NamesTidyView.swift': [(['Text(s.notice.isEmpty ? "Changes are saved." : s.notice)'],   # words, 12 December 2026
+                              ['Text(s.notice.isEmpty ? "Changes save to names-edits.json and survive rebuilds." : s.notice)']),
+                             (['S2Empty(title: title, state: glyph == "check" ? .done : .asleep, size: UnhappyRules.foundSize, top: 40)'],
                              ['HStack(spacing: 8) {', 'Glyph(glyph, size: 16)', 'Text(title).font(NativeFont.text(13))', '}', '.foregroundStyle(S2Ink.g2)', '.padding(.vertical, 24)'])],
-    'EntityWorkspaceView.swift': [(['S2ListStatus(text).font(NativeFont.text(13)).foregroundStyle(S2Ink.g2).padding(.vertical, 12)'],
+    'EntityWorkspaceView.swift': [(['.accessibilityLabel("Level \\(level.rawValue), \\(level.label)")'],   # Name, One line, Full
+                                   ['.accessibilityLabel("Level \\(level.rawValue), \\(level.label.dropFirst(3))")']),
+                                  (['S2ListStatus(text).font(NativeFont.text(13)).foregroundStyle(S2Ink.g2).padding(.vertical, 12)'],
                                    ['Text(text).font(NativeFont.text(13)).foregroundStyle(S2Ink.g2).padding(.vertical, 12)'])],
 }
 import os

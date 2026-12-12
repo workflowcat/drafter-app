@@ -85,7 +85,7 @@ struct HelpView: View {
                             part("Voice", glyph: "microphone", "Words show in the strip first. Ukrainian and English, your dictionary, spoken corrections and lists.",
                                  keys: KeyMap.help("voice"),
                                  stat: m.stats.map { "today: \($0["takes"]?.shown ?? 0) takes" } ?? "")
-                            part("Calls and long notes", glyph: "phone", "Audio goes to disk while it records, with screenshots when the screen changes. At the end: a transcript of both sides, a title from your calendar, people, a summary and to-dos. Calls & notes shows them as notes you can search; For agent hands one to Claude or Codex. A call is recorded only when you say so.",
+                            part("Calls and long notes", glyph: "phone", "Audio goes to disk while it records, with screenshots when the screen changes. At the end: a transcript of both sides, a title from your calendar, people and a summary. The Recordings page keeps them all; Copy for agent hands one to Claude or Codex. A call is recorded only when you say so.",
                                  keys: KeyMap.help("calls"))
                             part("Command field", glyph: "sparkle", "Press ⌘K in the window and type a ;snippet key: its text is copied when you click it. Nothing runs until you click.",
                                  keys: KeyMap.help("actions"))
@@ -104,13 +104,13 @@ struct HelpView: View {
                     part("Voice", glyph: "microphone", "Words show in the strip first. Ukrainian and English, your dictionary, spoken corrections and lists.",
                          keys: KeyMap.help("voice"),
                          stat: m.stats.map { "today: \($0["takes"]?.shown ?? 0) takes" } ?? "")
-                    part("Calls and long notes", glyph: "phone", "Audio goes to disk while it records, with screenshots when the screen changes. At the end: a transcript of both sides, a title from your calendar, people, a summary and to-dos. Calls & notes shows them as notes you can search; For agent hands one to Claude or Codex. A call is recorded only when you say so.",
+                    part("Calls and long notes", glyph: "phone", "Audio goes to disk while it records, with screenshots when the screen changes. At the end: a transcript of both sides, a title from your calendar, people and a summary. The Recordings page keeps them all; Copy for agent hands one to Claude or Codex. A call is recorded only when you say so.",
                          keys: KeyMap.help("calls"))
                     part("Command field", glyph: "sparkle", "Press ⌘K in the window and type a ;snippet key: its text is copied when you click it. Nothing runs until you click.",
                          keys: KeyMap.help("actions"))
                     part("Elsewhere", glyph: "globe", "", keys: KeyMap.help("elsewhere"))
                 }
-                part("The journal", glyph: "list", "Everything Drafter kept, newest first, in chunks of time that grow coarser with age: Today and Yesterday by part of the day, this week and last week by day, this month by week, earlier months and years. Under them, sessions: a stretch in one app with gaps under 10 minutes. Kinds: Clips, Drafts, Voice notes, Recordings, Pictures, Links, Files. The sidebar names each place with its count; the reader on the right shows the chosen item in full. Your changes are kept beside the original; Revert brings the original back. Voice audio is kept for 14 days. Password fields and protected clipboard items are never kept.",
+                part("The journal", glyph: "list", "Everything Drafter kept, newest first, by day; a past day folds into one line. Time or Topics at the foot changes how it is grouped. Kinds: Clips, Drafts, Voice notes, Recordings, Pictures, Links, Files. ↵ opens a row in place. Your changes are kept beside the original; Revert brings the original back. Voice audio is kept for 14 days. Password fields and protected clipboard items are never kept.",
                      keys: JournalKeys.all, stat: "drafts today: \(t["typed"] ?? 0)", twoColumns: wide)
             }
             .padding(.horizontal, PageLayout.margin)

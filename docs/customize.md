@@ -19,7 +19,7 @@ Settings has a search field at the top: type a word ("model", "quick", "mode") t
 | How bold the ghosts are | Settings > Typing | Fewer and surer, or more and earlier. |
 | A writing instruction for every app, or for one app | Settings > Typing | For example "short, no greetings" for Slack. Goes into the local model's prompt. |
 | Voice level per app: Raw, Clean, Polished, or your own mode | Settings > Voice, or say "mode email" as a whole take, or type `;mode` | Your own modes are a name and a prompt. Polished and your modes use a connected model. |
-| Snippets (`;mail` to your address and so on) | The Shortcuts page (⌘J in the window) | Saved in `data/snippets.json`. |
+| Snippets (`;mail` to your address and so on) | The Snippets page (⌘J in the window) | Saved in `data/snippets.json`. |
 | Words Drafter should know (names, terms) | The Dictionary page (⇧⌘D, or the menu bar pen) | Helps both typing and dictation. |
 | Clipboard picker keys (⇧⌘V; ⌃⌥V off by default) | Settings, search "clipboard" | Keys are in one registry, `app/KeyMap.swift`; Help shows the live list. |
 | Cloud helpers: a rewrite after a pause, tidying a voice take, the outline and summary of a recording, the kind of a new name | Settings > Cloud > Connect a model, then each switch under Cloud | Off until you connect Claude Code, an Anthropic key or any OpenAI-compatible endpoint (a local server works too, with no key). Each switch then sends to the model you connected. [Privacy](privacy.md) lists what each switch sends. |

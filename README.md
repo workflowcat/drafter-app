@@ -96,7 +96,7 @@ Any other key drops the ghost and goes to the app as usual.
 ## The first hour
 
 - Type in any app. Grey text appears when the model is fairly sure. Short guesses stay hidden on purpose.
-- Open the window from the menu bar. **Voice**, **Calls & notes**, **Typed** and **Clipboard** show what Drafter kept.
+- Open the window from the menu bar. **Journal** and **Recordings** show what Drafter kept.
   **Settings** turns each part on or off. **Help** has the keys.
 - With "Learn from what I send" on (menu bar), Drafter keeps what you send in `data/typed.jsonl` for phrase memory and training.
 - Turn on voice in the menu bar pen (Voice on Right Option). Say something with Right Option: the words show in the
@@ -104,7 +104,7 @@ Any other key drops the ghost and goes to the app as usual.
 - ⇧⌘V opens the clipboard picker over any app. ↵ inserts the row, ⌘C copies it. Settings turns copies older than 30 days off (`quickDays`). How many copies it keeps (`quickMax`, 1000) and
   which copies are never kept (`quickSecret`) are config-only keys in `data/settings.json`.
 - The look follows macOS: light or dark, your accent colour, the system font.
-- Shortcuts are snippets: type `;mail` and Tab inserts your address once you fill it in.
+- **Snippets**: type `;mail` and Tab inserts your address once you fill it in.
 
 ## Train on your writing
 

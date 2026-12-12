@@ -74,9 +74,9 @@ enum EntityContextLevel: Int, CaseIterable {
     case name = 1, oneLine, fullPack
     var label: String {
         switch self {
-        case .name: return "L1 Name"
-        case .oneLine: return "L2 One-line"
-        case .fullPack: return "L3 Full pack"
+        case .name: return "Name"
+        case .oneLine: return "One line"
+        case .fullPack: return "Full"
         }
     }
 }

@@ -249,7 +249,7 @@ struct EntityWorkspaceView: View {
                         Text(level.label).font(NativeFont.text(12)).padding(.horizontal, 10).frame(height: 28)
                             .background(S2RowGround(on: s.level == level, radius: 14)).contentShape(Capsule())
                     }.buttonStyle(.plain).accessibilityAddTraits(s.level == level ? .isSelected : [])
-                        .accessibilityLabel("Level \(level.rawValue), \(level.label.dropFirst(3))")
+                        .accessibilityLabel("Level \(level.rawValue), \(level.label)")
                 }
                 Spacer()
                 Button { copy(s.context) } label: {

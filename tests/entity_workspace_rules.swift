@@ -171,7 +171,7 @@ struct EntityWorkspaceRulesTests {
     }
 
     static func context() {
-        check(EntityContextLevel.allCases.map(\.label) == ["L1 Name", "L2 One-line", "L3 Full pack"], "context level labels")
+        check(EntityContextLevel.allCases.map(\.label) == ["Name", "One line", "Full"], "context level labels")
         check(EntityContextLevel.allCases.map(\.rawValue) == [1, 2, 3], "engine level values")
         let response: [String: Any] = ["found": 1, "name": "Sample canonical name", "text": "  A sample line.\n\n- Detail\n- Link  "]
         check(EntityWorkspaceRules.contextCopyText(response, entity: person, level: .name) == "Sample canonical name", "L1 canonical name only")

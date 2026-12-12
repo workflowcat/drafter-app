@@ -677,7 +677,7 @@ enum ContextDraw {
             }
             y += h
         }
-        foot(b, [("←→", "level"), ("⌫", "remove"), ("↵", "put in"), ("⌘C", "copy"), ("esc", "keep")])
+        foot(b, [("←→", "level"), ("⌫", "remove"), ("↵", "Insert"), ("⌘C", "copy"), ("esc", "keep")])
     }
 
     static func choose(_ b: NSRect, name: String, options: [Entity], sel: Int) {
@@ -695,7 +695,7 @@ enum ContextDraw {
             TapeDraw.line(e.whoLine, NSRect(x: x + nw + 10, y: y + 12, width: w - nw - 10, height: 16), TapeDraw.at(Native.text(12), Native.muted))
             y += rowH
         }
-        foot(b, [("↑↓", "choose"), ("↵", "this one"), ("1-6", "kind"), ("esc", "plain")])
+        foot(b, [("↑↓", "choose"), ("↵", "Insert"), ("1-6", "kind"), ("esc", "plain")])
     }
 
     /// The keys in the one dark pill (Rebuild B); ↵ is the main action at its blue end.

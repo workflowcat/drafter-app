@@ -92,7 +92,7 @@ Open it from the menu bar pen.
   time, length and who or which app; a click opens it with its transcript, chapters, speakers and notes, and Esc comes
   back to the list.
 - **Dictionary** (⇧⌘D): words Drafter should know. It helps typing and dictation.
-- **Shortcuts** (⌘J): your snippets (`;mail` and so on).
+- **Snippets** (⌘J): short cues that put in a longer text (`;mail` and so on).
 - **Links & Files**, **What Drafter sees** (⇧⌘I), **Settings**, **Help**.
 - **Welcome and setup** (menu bar): the first-run window with permissions, your name and languages, voice and an optional model. Opens by itself at the first launch.
 

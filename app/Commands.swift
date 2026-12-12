@@ -253,7 +253,7 @@ enum CommandDraw {
         let fy = y + CGFloat(max(1, rows.count)) * CommandView.row + 4
         Panel.divider(x0: 0, x1: b.width, y: fy)
         let person = sel < rows.count && rows[sel].kind == .person
-        var keys: [(key: String, word: String)] = [("↵", uk ? "вставити" : "put in")]
+        var keys: [(key: String, word: String)] = [("↵", uk ? "вставити" : "Insert")]
         if person { keys.append(("1-7", uk ? "поле" : "a field")) }
         keys.append(("esc", uk ? "закрити" : "close"))
         Panel.hints(keys, x: pad + 4, mid: fy + CommandView.foot / 2)

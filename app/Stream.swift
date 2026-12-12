@@ -70,7 +70,7 @@ struct StreamBar: View {
                 Image(systemName: "ellipsis.circle")
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .help("Go to a day, Names, Links, Screen, Settings and Help")
+            .help("Go to a day, Names, Links & Files, What Drafter sees, Settings and Help")
         }
         .padding(.horizontal, 14).frame(height: 44)   // Soft 2: no hairline under it, the page sits on the paper
         .sheet(isPresented: Binding(get: { m.stream.tidyOpen }, set: { m.stream.tidyOpen = $0 })) { TopicTidyView().environmentObject(m) }
@@ -421,7 +421,7 @@ struct StreamUnderField: View {
                 } else if query.kind == "link" || query.kind == "file" {
                     Button("Links & Files page") { m.show(.links) }.buttonStyle(.link)
                 } else if query.kind == "picture" {
-                    Button("Live screen inspector") { m.show(.screen) }.buttonStyle(.link)
+                    Button("What Drafter sees") { m.show(.screen) }.buttonStyle(.link)
                 }
             } else {
                 Text(m.stream.ranked ? "Best first · \(total)" : "\(total)").foregroundStyle(S2Ink.g2)
