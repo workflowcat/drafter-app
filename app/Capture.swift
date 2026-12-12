@@ -886,6 +886,9 @@ extension Capture {
         try save(note.view, "capture-deck-tip")
         note.view.hovered = 2; note.view.hoverAct = (2, .retake)
         try save(note.view, "capture-deck-card-tip")
+        note.view.hoverAct = nil; note.view.hoverNumber = 2
+        try save(note.view, "capture-deck-time-tip")
+        note.view.hoverNumber = nil
         note.view.hovered = nil; note.view.hoverAct = nil; note.view.hoverFoot = .next
         try save(note.view, "capture-deck-next-tip")
         note.view.hoverFoot = nil

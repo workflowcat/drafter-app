@@ -382,8 +382,10 @@ enum DeckRules {
     /// The open card's round symbols, left to right (owner, 12 December 2026: the deck showed Copy and Insert twice; the
     /// big pair is the foot's alone). One shot: the foot's pair is this shot's, so the card has neither.
     static func cardRow(count: Int) -> [ShotAct] { (count > 1 ? [.copy, .insert] : []) + [.markup, .voice, .retake, .delete] }
+    /// The open card tells its time only beside four symbols; with six the number's tip does.
+    static func cardShowsTime(count: Int) -> Bool { count <= 1 }
     /// Their places from the card head's right end, in points: the four tools where they always were (6 apart), Copy and
-    /// Insert 4 apart left of them, so all six and the time fit the head's 248 pt.
+    /// Insert 4 apart left of them. Six leave no air for the time (the owner, 12 December 2026), so only one shot's card shows it.
     static func cardRowX(_ acts: [ShotAct], right: CGFloat, tool t: CGFloat) -> [CGFloat] {
         var x = right - t, out: [CGFloat] = []
         for (k, a) in acts.enumerated().reversed() { out.insert(x, at: 0); x -= t + (k > 0 && (a == .insert || acts[k - 1] == .insert) ? 4 : 6) }

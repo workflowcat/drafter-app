@@ -176,7 +176,7 @@ screen by screen; until a screen moves over, it keeps the look above.
   The deck (`HandView` in `app/DeckHand.swift`): one paper panel on a 6 pt ledge (painted by a ground panel under the
   deck's window, so the window stays main's size and a click on the ledge reaches the app below); the head with the screenshot chip,
   "Shots", the count, a round + for the next shot and the close x; the selected shot open on the selection tint
-  (number, time, round Mark up, Voice, Take again, Delete, the picture, its caption; the big Copy and Insert are the
+  (number, time for one shot or in the number's tip for several, round Mark up, Voice, Take again, Delete, the picture, its caption; the big Copy and Insert are the
   foot's alone since 12 December 2026: with several shots the card has them as round symbols left of Mark up, with one
   shot not at all, `DeckRules.cardRow`); the others folded to 52 pt rows (number, small picture, caption, time; on hover the same actions as round symbols); the foot
   with "All N, in order", Copy all and Insert all. No click area is larger than round 5's. Pin left the deck (its

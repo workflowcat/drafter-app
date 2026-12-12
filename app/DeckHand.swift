@@ -2,8 +2,8 @@
 // long strip, larger images, the actions on each shot). Rounds 4-4c ("Hand": a fan of cards above the caret, one bar
 // under it) are in docs/rounds/2026-11-17-deck.md. Soft 2 look (7 December 2026, the S2Stack board): one paper panel on
 // its ledge; the head: the screenshot chip, "Shots", the count, a round + for the next shot and the close x (drag the
-// head to move the deck); one column, oldest at the top: the selected shot open on the selection tint (its number and
-// time, round Mark up, Voice, Take again and Delete, with several shots round Copy and Insert before them; the picture,
+// head to move the deck); one column, oldest at the top: the selected shot open on the selection tint (its number and,
+// for one shot, its time; with several the number's tip tells it; round Mark up, Voice, Take again and Delete, with several shots round Copy and Insert before them; the picture,
 // its caption), the others folded to 52 pt rows (number, a small picture, the caption, the time; on hover the same actions as round symbols);
 // the foot: "All N, in order", Copy all, Insert all (ink, with ↵ while ↵ still inserts). Every action and key is the
 // one round 5 had; Pin left the deck (the owner's cut, 7 December 2026: app/Pin.swift stays). The column scrolls up
@@ -157,6 +157,7 @@ final class HandView: NSView {
 
     var hovered: Int?
     var hoverAct: (Int, DeckRules.ShotAct)?
+    var hoverNumber: Int?
     var hoverFoot: DeckRules.FootAct?
     var hoverClose = false
     /// The renders: draw the listening shot's take as live.
@@ -168,12 +169,12 @@ final class HandView: NSView {
     private var dragDeck: NSPoint?
 
     func reset() {
-        hovered = nil; hoverAct = nil; hoverFoot = nil; hoverClose = false; held = nil; pressed = nil; dragDeck = nil; scrollY = 0
+        hovered = nil; hoverAct = nil; hoverNumber = nil; hoverFoot = nil; hoverClose = false; held = nil; pressed = nil; dragDeck = nil; scrollY = 0
     }
     func stopMotion() {}
     /// The deck's shots changed (added, taken out, moved, selected): the panel fits again.
     func cardsChanged() {
-        held = nil; hovered = nil; hoverAct = nil
+        held = nil; hovered = nil; hoverAct = nil; hoverNumber = nil
         model?.refit()
         fit(); needsDisplay = true
         // hover again from where the mouse is now: the shots under it moved
@@ -201,12 +202,16 @@ final class HandView: NSView {
         guard let i = shot(at: p), showsButtons(i) else { return nil }
         return shotButtons(i).first { $0.1.contains(p) }.map { (i, $0.0) }
     }
+    /// The open card's number: its tip tells the time when the card's row has no room for it.
+    func numberRect(_ i: Int) -> NSRect { let h = cardParts(box(i), i).head; return NSRect(x: h.minX, y: h.midY - Self.small / 2, width: Self.small, height: Self.small) }
+    private func timeText(_ i: Int) -> String { model?.pics[i].at.map { Self.clock.string(from: $0) } ?? "" }
     private func hover(_ p: NSPoint?) {
         guard held == nil, dragDeck == nil else { return }
         hoverClose = p.map { closeRect.contains($0) } ?? false
         hoverFoot = p.flatMap { q in footButtons().first { $0.1.contains(q) }?.0 }
         hovered = p.flatMap { shot(at: $0) }
         hoverAct = p.flatMap { actAt($0) }
+        hoverNumber = p.flatMap { q in hovered.flatMap { open($0) && !DeckRules.cardShowsTime(count: count) && numberRect($0).contains(q) ? $0 : nil } }
         if let q = p, headRect.contains(q), !hoverClose, hoverFoot == nil { NSCursor.openHand.set() } else { NSCursor.arrow.set() }
         needsDisplay = true
     }
@@ -420,7 +425,7 @@ final class HandView: NSView {
         let parts = cardParts(b, i)
         S2Draw.ledged(b, radius: 22, face: c(.selT), ledge: 6, ledgeColor: c(.selS))
         number(i, center: NSPoint(x: parts.head.minX + 12, y: parts.head.midY))
-        S2Draw.line(m.pics[i].at.map { Self.clock.string(from: $0) } ?? "", .time, c(.g2), x: parts.head.minX + 29, mid: parts.head.midY)
+        if DeckRules.cardShowsTime(count: count) { S2Draw.line(timeText(i), .time, c(.g2), x: parts.head.minX + 32, mid: parts.head.midY) }
         c(.paper).setFill(); NSBezierPath(roundedRect: parts.image.insetBy(dx: -4, dy: -4), xRadius: 14, yRadius: 14).fill()
         picture(i, in: parts.image, radius: 10, fill: false)
         // the caption field
@@ -498,6 +503,8 @@ final class HandView: NSView {
         guard pressed == nil, held == nil, dragDeck == nil else { return }
         if let (i, a) = hoverAct, let r = shotButtons(i).first(where: { $0.0 == a })?.1 {
             S2Draw.tip(a == .voice && listens(i) ? "Stop the caption" : a.tip, over: r, bar: r, bounds: bounds)
+        } else if let i = hoverNumber, open(i), !timeText(i).isEmpty {
+            let r = numberRect(i); S2Draw.tip("Taken at \(timeText(i))", over: r, bar: r, bounds: bounds)
         } else if hoverFoot == .next {
             S2Draw.tip("Take the next shot", key: captureKey, over: nextRect, bar: nextRect, bounds: bounds)
         } else if hoverFoot == .insertAll, let r = footButtons().last?.1 {
