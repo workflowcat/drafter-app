@@ -7,6 +7,8 @@ import SwiftUI
 struct WindowRail: View {
     @EnvironmentObject var m: WindowModel
     struct Place: Identifiable {
+        /// `word`: the page's one name, as its title, the sidebar, the menus and Help say it (12 December 2026); `short`: what
+        /// the 54 pt rail has room for, a word of that name.
         let page: WindowModel.Page, word: String, short: String, symbol: String, key: String
         var id: String { word }
     }
@@ -15,9 +17,9 @@ struct WindowRail: View {
         Place(page: .recordings, word: "Recordings", short: "Recordings", symbol: "waveform", key: ""),   // no key (8 December 2026)
         Place(page: .names, word: "Names", short: "Names", symbol: "person.2", key: "⇧⌘N"),
         Place(page: .links, word: "Links & Files", short: "Links", symbol: "link", key: "⇧⌘L"),
-        Place(page: .screen, word: "What Drafter sees", short: "Screen", symbol: "eye", key: "⇧⌘I"),
-        Place(page: .dictionary, word: "Dictionary", short: "Words", symbol: "character.book.closed", key: "⇧⌘D"),
-        Place(page: .shortcuts, word: "Shortcuts", short: "Snippets", symbol: "command", key: "⌘J"),
+        Place(page: .screen, word: "What Drafter sees", short: "Sees", symbol: "eye", key: "⇧⌘I"),
+        Place(page: .dictionary, word: "Dictionary", short: "Dictionary", symbol: "character.book.closed", key: "⇧⌘D"),
+        Place(page: .shortcuts, word: "Snippets", short: "Snippets", symbol: "command", key: "⌘J"),
     ]
     static let foot: [Place] = [
         Place(page: .settings, word: "Settings", short: "Settings", symbol: "gearshape", key: "⌘,"),

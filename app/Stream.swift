@@ -61,7 +61,7 @@ struct StreamBar: View {
                     Button("Links & Files") { m.show(.links) }.keyboardShortcut("l", modifiers: [.command, .shift])
                     Button("What Drafter sees") { m.show(.screen) }.keyboardShortcut("i", modifiers: [.command, .shift])
                     Button("Dictionary") { m.show(.dictionary) }.keyboardShortcut("d", modifiers: [.command, .shift])
-                    Button("Shortcuts") { m.show(.shortcuts) }.keyboardShortcut("j")
+                    Button("Snippets") { m.show(.shortcuts) }.keyboardShortcut("j")
                 }
                 Divider()
                 Button("Settings…") { m.show(.settings) }.keyboardShortcut(",")

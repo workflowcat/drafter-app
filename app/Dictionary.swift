@@ -1,7 +1,7 @@
 // The Dictionary page (17 November 2026, research item 2): every word in the shared dictionary (data/words.json,
 // engine/dictionary.py) and every heard -> meant pair, with the words waiting to be learned (engine/edits.py) as the
 // top group. Type to search, ↵ edit (on a word to learn: learn it), ⌘⌫ remove (ignore), ⌘Z undo. ⇧⌘D in the window and
-// the menu's "Open dictionary" open it. The page reads the file; every change goes through the engine
+// the menu's "Dictionary…" open it. The page reads the file; every change goes through the engine
 // (/words/edit, /words/loose, /words/remove, /edits), which also rebuilds the terms and heard lists Voice reads.
 // Rules: app/DictRules.swift. The same pattern as the Names page (app/Names.swift).
 import SwiftUI

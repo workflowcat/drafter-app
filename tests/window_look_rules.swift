@@ -35,7 +35,8 @@ enum WindowLookRulesTest {
         check(W.exceptions.count == 1, "one named exception only")
         // keys: as the board
         check(!W.showsKey("Journal") && !W.showsKey("Settings") && !W.showsKey("Help"), "Journal, Settings and Help show no key")
-        check(["Names", "Links", "Screen", "Words", "Snippets"].allSatisfy(W.showsKey), "the five other places show their key")
+        check(["Names", "Links & Files", "Dictionary", "Snippets"].allSatisfy(W.showsKey), "the places with room show their key")
+        check(!W.showsKey("What Drafter sees"), "the longest name has no room for its cap")
         // the lights: where they go for macOS 26's title bar, another title bar, full screen and the compact rail
         let mac = W.macLights
         check(!W.lightsFit(mac, titlebarH: 32), "where macOS puts them the lights sit on the sidebar's edge")

@@ -24,10 +24,11 @@ struct S2PlaceRow: View {
                 .foregroundStyle(p[on ? .onSolid : .g1])
                 .frame(width: S2Space.chip, height: S2Space.chip)
                 .background(Circle().fill(p[on ? .solid : hover ? .line : .well]))
-            Text(place.short).font(.system(size: 15.5, weight: on ? .bold : .medium, design: .rounded))
+            HStack(spacing: 0) {
+            Text(place.word).font(.system(size: 15.5, weight: on ? .bold : .medium, design: .rounded))
                 .foregroundStyle(p[.ink]).lineLimit(1)
-            Spacer(minLength: 4)
-            if WindowLookRules.showsKey(place.short), !place.key.isEmpty {
+            Spacer(minLength: 6)
+            if WindowLookRules.showsKey(place.word), !place.key.isEmpty {
                 Text(place.key).font(.system(size: 11.5, weight: .bold, design: .rounded)).foregroundStyle(p[.kcFg])
                     .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 22)
                     .background {
@@ -35,6 +36,7 @@ struct S2PlaceRow: View {
                         RoundedRectangle(cornerRadius: S2Radius.keyCap, style: .continuous).fill(p[.kcBg])
                     }
                     .accessibilityHidden(true)
+            }
             }
         }
         .padding(.leading, 7).padding(.trailing, 10)

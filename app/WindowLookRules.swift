@@ -55,8 +55,9 @@ enum WindowLookRules {
     }
 
     /// The places that show their key cap in the sidebar: the board shows none for Journal and Settings, and Help
-    /// (not on the board) follows Settings. Their keys stay in the ⋯ menu and in Help.
-    static func showsKey(_ short: String) -> Bool { !["Journal", "Settings", "Help"].contains(short) }
+    /// (not on the board) follows Settings. "What Drafter sees" shows none either: the row has 149 pt for the word and
+    /// the cap, the word takes 134 chosen and the cap 39. Their keys stay in the tip, the ⋯ menu and Help.
+    static func showsKey(_ word: String) -> Bool { !["Journal", "Settings", "Help", "What Drafter sees"].contains(word) }
 
     // MARK: the lights
 

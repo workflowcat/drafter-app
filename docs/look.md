@@ -27,7 +27,7 @@ The words the window, Help and these docs use, one meaning each:
 - **Recording:** a call or a long spoken note (⇧ Right Option). Its audio, transcript and notes stay together.
 - **Meeting notes:** a recording started for a calendar event, from the strip's offer.
 - **The stream:** the window's main view: what you typed, said, copied and recorded, by day.
-- **Snippets:** short cues like `;mail` that put in a longer text (the Shortcuts page, ⌘J).
+- **Snippets:** short cues like `;mail` that put in a longer text (the Snippets page, ⌘J).
 - **Copy for agent:** puts a line on the clipboard that points a coding agent at the open recording (⇧⌘A).
 - **Share notes:** puts a recording's notes on the clipboard, for you to paste where you want.
 - **To do:** the follow-ups found in a recording's notes. Written "To do", never "To-dos".
@@ -212,13 +212,14 @@ screen by screen; until a screen moves over, it keeps the look above.
 - Moved over: the main window's shell (board S2Journal's frame; `app/WindowRail.swift`, `app/WindowSoft2.swift`, numbers
   in `app/WindowLookRules.swift`). The same window as before (opens 1040x760, smallest 520x380, the system frame and
   shadow) on Soft 2 paper. A wide window shows the sidebar on `--host` (226 pt, 8 from the edges): the window's lights
-  moved inside it (`WindowLightsPlacer` places them again after every title-bar layout; full screen is AppKit's), the character (idle, calm, 24) and "Drafter", then Journal, Names, Links, Screen, Words, Snippets,
-  and Settings and Help at the foot, each with its key cap as on the board (none for Journal, Settings, Help); the page
+  moved inside it (`WindowLightsPlacer` places them again after every title-bar layout; full screen is AppKit's), the character (idle, calm, 24) and "Drafter", then every page by its one name (12 December 2026: the title, the menus and Help say the same),
+  and Settings and Help at the foot, each with its key cap (none for Journal, Settings, Help, nor "What Drafter sees",
+  which has no room for it); the narrow rail says Links and Sees for the two long names; the page
   you are on on the flat selection pill. Below 714 pt it is main's icon rail in Soft 2 colours, so a page never gets
   less room than main gave it. Each place takes clicks over its whole drawn row at main's 42 high: page navigation is the one named exception to
   "no larger than main's" (ruling of 7 December 2026); the click check lists it and fails anything else that grows. Page heads: the
   title 28/34 800, the count after it, the page's line under it. The bar above (Back, Record, ⋯) is unchanged but for
-  its hairline. First page: Shortcuts (board S2Snippets), the same sections, fields and buttons on `--host` panes,
+  its hairline. First page: Snippets (board S2Snippets), the same sections, fields and buttons on `--host` panes,
   labels, well fields, pills on a ledge drawn under them, a trigger as its key cap; every control keeps main's frame.
   Render with `PREVIEW_ONLY=main zsh scripts/look-preview.sh <out>`; it fails when a control is larger than main's.
   Not built (new behaviour or the owner's): the status card "Ready to listen", the page head's search field, the

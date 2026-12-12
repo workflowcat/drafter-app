@@ -452,7 +452,7 @@ struct WindowView: View {
         .background { WindowGround() }   // Soft 2: the window's paper (the board's `.s2w-win`)
     }
     var pageTitle: String {
-        switch m.page { case .doc: return m.doc?.title ?? ""; case .settings: return "Settings"; case .help: return "Help"; case .names: return "Names"; case .links: return "Links & Files"; case .screen: return "Screen"; case .dictionary: return "Dictionary"; case .shortcuts: return "Shortcuts"; case .recordings: return "Recordings"; case .tape: return "" }
+        switch m.page { case .doc: return m.doc?.title ?? ""; case .settings: return "Settings"; case .help: return "Help"; case .names: return "Names"; case .links: return "Links & Files"; case .screen: return "What Drafter sees"; case .dictionary: return "Dictionary"; case .shortcuts: return "Snippets"; case .recordings: return "Recordings"; case .tape: return "" }
     }
 }
 

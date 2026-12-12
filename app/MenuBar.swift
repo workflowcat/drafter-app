@@ -79,7 +79,7 @@ final class Menu: NSObject, NSMenuDelegate {
         sc.target = self; sc.state = t.settings.screenContext ? .on : .off
         let sh = m.addItem(withTitle: "Screenshots while recording (on this Mac only)", action: #selector(toggleShots), keyEquivalent: "")
         sh.target = self; sh.state = t.settings.shots ? .on : .off
-        m.addItem(withTitle: "Open dictionary", action: #selector(openDictionary), keyEquivalent: "").target = self
+        m.addItem(withTitle: "Dictionary…", action: #selector(openDictionary), keyEquivalent: "").target = self
         m.addItem(.separator())
         m.addItem(withTitle: "Tab takes the next grey word or runs the chip", action: nil, keyEquivalent: "").isEnabled = false
         let q = m.addItem(withTitle: "Quit Drafter", action: #selector(quit), keyEquivalent: "q")

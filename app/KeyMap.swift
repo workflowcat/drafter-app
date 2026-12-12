@@ -155,7 +155,7 @@ enum KeyMap {
         KeyDef(id: "openLinks", keys: "⇧⌘L", job: "window", surface: .window, help: "Links & Files", section: "elsewhere"),
         KeyDef(id: "openScreen", keys: "⇧⌘I", job: "window", surface: .window, help: "What Drafter sees", section: "elsewhere"),
         KeyDef(id: "settings", keys: "⌘,", job: "window", surface: .window, help: "Settings", section: "elsewhere"),
-        KeyDef(id: "shortcuts", keys: "⌘J", job: "window", surface: .window, help: "Shortcuts", section: "elsewhere"),
+        KeyDef(id: "shortcuts", keys: "⌘J", job: "window", surface: .window, help: "Snippets", section: "elsewhere"),
     ]
 
     static func entry(_ id: String) -> KeyDef? { all.first { $0.id == id } }

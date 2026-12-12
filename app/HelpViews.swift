@@ -1,4 +1,4 @@
-// Help, ideas and the Shortcuts page (split out of Window.swift on 25 November 2026, review item 11).
+// Help, ideas and the Snippets page (split out of Window.swift on 25 November 2026, review item 11).
 import AppKit
 import SwiftUI
 import AVFoundation
@@ -78,7 +78,7 @@ struct HelpView: View {
                                  keys: KeyMap.help("names"))
                             part("Dictionary", glyph: "text", "Every word voice and typing should spell your way, with what voice heard for it. Words to learn on top: words you changed after dictating. Learn one and voice writes it right next time.",
                                  keys: KeyMap.help("dictionary"))
-                            part("Shortcuts and replacements", glyph: "bookmark", "Your email, calendar link and your own replacements work without the model. Your initials + Space puts in your email; ;cal + Space your calendar link. Edit them in Shortcuts.", keys: [])
+                            part("Snippets", glyph: "bookmark", "Your email, calendar link and your own replacements work without the model. Your initials + Space puts in your email; ;cal + Space your calendar link. Edit them in Snippets.", keys: [])
                         }
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                         VStack(alignment: .leading, spacing: 14) {
@@ -100,7 +100,7 @@ struct HelpView: View {
                          keys: KeyMap.help("names"))
                     part("Dictionary", glyph: "text", "Every word voice and typing should spell your way, with what voice heard for it. Words to learn on top: words you changed after dictating. Learn one and voice writes it right next time.",
                          keys: KeyMap.help("dictionary"))
-                    part("Shortcuts and replacements", glyph: "bookmark", "Your email, calendar link and your own replacements work without the model. Your initials + Space puts in your email; ;cal + Space your calendar link. Edit them in Shortcuts.", keys: [])
+                    part("Snippets", glyph: "bookmark", "Your email, calendar link and your own replacements work without the model. Your initials + Space puts in your email; ;cal + Space your calendar link. Edit them in Snippets.", keys: [])
                     part("Voice", glyph: "microphone", "Words show in the strip first. Ukrainian and English, your dictionary, spoken corrections and lists.",
                          keys: KeyMap.help("voice"),
                          stat: m.stats.map { "today: \($0["takes"]?.shown ?? 0) takes" } ?? "")
@@ -218,7 +218,7 @@ struct ShortcutsView: View {
         let p = S2Palette(scheme)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                PageHeader("Shortcuts", subtitle: "Space expands an exact shortcut · Tab accepts a suggestion · Replacements stay local; searches use your connected account")
+                PageHeader("Snippets", subtitle: "Space expands an exact shortcut · Tab accepts a suggestion · Replacements stay local; searches use your connected account")
 
                 // 1. Email & Calendar Link
                 S2PagePane {
