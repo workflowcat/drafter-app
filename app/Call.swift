@@ -359,7 +359,8 @@ final class Spool {
             let p = dir.appendingPathComponent(n + ".pcm"), w = dir.appendingPathComponent(n + ".wav")
             guard FileManager.default.fileExists(atPath: p.path) else { out.append(FileManager.default.fileExists(atPath: w.path) ? w : nil); continue }
             let ready = WavFile.isWav(p)
-            guard n == "me" || WavFile.loud(p, skip: ready ? WavFile.headerSize : 0) else {
+            // a silent other side goes; one that could not be read stays for the next start (review, 14 December 2026)
+            if n == "them", WavFile.loud(p, skip: ready ? WavFile.headerSize : 0) == false {
                 out.append(nil); try? FileManager.default.removeItem(at: p); continue
             }
             // the sound goes only when its WAV is whole: a failed step leaves the .pcm, and the next start finishes it

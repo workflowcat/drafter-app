@@ -55,7 +55,8 @@ import Foundation
         check(WavFile.isWav(u) && WavFile.finish(u), "finished in place")
         let d = try Data(contentsOf: u)
         check(d.prefix(44) == WavFile.header(bytes: 6500) && d.count == 6544, "its header tells the real length")
-        check(WavFile.loud(u, skip: 44) && !WavFile.loud(u, skip: 44, level: 30000), "loud reads the sound, not the header")
+        check(WavFile.loud(u, skip: 44) == true && WavFile.loud(u, skip: 44, level: 30000) == false, "loud reads the sound, not the header")
+        check(WavFile.loud(dir.appendingPathComponent("none.pcm"), skip: 44) == nil, "a file that cannot be read is not called silent")
         room = 10
         check(WavFile(dir.appendingPathComponent("b.pcm"), put: filling) == nil && size(dir.appendingPathComponent("b.pcm")) == -1, "no room for a header: no file")
         check((WavFile.free(at: dir) ?? 0) > 0 && WavFile.free(at: dir.appendingPathComponent("none")) == nil, "free space")

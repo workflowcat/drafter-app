@@ -172,6 +172,17 @@ struct TapeChecks {
         try? FileManager.default.removeItem(at: old.appendingPathComponent("me.wav"))
         _ = Spool.wavs(old)
         check(size(old.appendingPathComponent("me.wav")) == 3244 && size(old.appendingPathComponent("me.pcm")) == -1, "older samples still become a WAV")
+        // the other side that cannot be read is not silence: it stays (review, 14 December 2026)
+        let shut = Spool.root.appendingPathComponent("unreadable"); try? FileManager.default.createDirectory(at: shut, withIntermediateDirectories: true)
+        let sideU = shut.appendingPathComponent("them.pcm")
+        try? (WavFile.header(bytes: 3200) + WavFile.pcm(chunk)).write(to: sideU)
+        chmod(sideU.path, 0)
+        check(WavFile.loud(sideU, skip: 44) == nil, "unreadable is not silent")
+        _ = Spool.wavs(shut)
+        chmod(sideU.path, 0o644)
+        check(FileManager.default.fileExists(atPath: sideU.path), "an unreadable other side is never deleted")
+        let quiet = shut.appendingPathComponent("q.pcm"); try? (WavFile.header(bytes: 3200) + WavFile.pcm([Float](repeating: 0, count: 1600))).write(to: quiet)
+        check(WavFile.loud(quiet, skip: 44) == false, "a silent file is silent")
         if failures > 0 { print("\(failures) failed"); exit(1) }
         print("tape: all passed")
     }

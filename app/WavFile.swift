@@ -72,8 +72,10 @@ final class WavFile {
     }
 
     /// Any sample over `level` (an other side that stayed silent is not kept).
-    static func loud(_ url: URL, skip: Int, level: Int32 = 300) -> Bool {
-        guard let d = try? Data(contentsOf: url, options: .mappedIfSafe), d.count > skip else { return false }
+    /// nil: the file could not be read, so nobody knows (never taken for silence: the caller keeps it).
+    static func loud(_ url: URL, skip: Int, level: Int32 = 300) -> Bool? {
+        guard let d = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
+        guard d.count > skip else { return false }
         return d.withUnsafeBytes { UnsafeRawBufferPointer(rebasing: $0[skip...]).bindMemory(to: Int16.self).contains { abs(Int32($0)) > level } }
     }
 
