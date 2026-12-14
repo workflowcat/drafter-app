@@ -477,7 +477,7 @@ final class EntityMark {
     private var timer: Timer?
     init() { panel.contentView = line }
 
-    /// A thin dotted line under the name for 8 s (a small "2" after it when two things share the name). Never moves the
+    /// A soft band under the name for 8 s (a small "2" after it when two things share the name). Never moves the
     /// caret, never changes text.
     func show(_ m: EntityMention, in s: Spot, ambiguous: Bool) {
         var r: CGRect?
@@ -488,34 +488,45 @@ final class EntityMark {
             if walk.count > m.back { r = FixMarks.shared.box(s.el, walk[m.back], walk[m.back - m.length]) }
         }
         guard let rect = r, rect.width > 2 else { return }
-        draw(Ghost.shared.cocoa(rect), ambiguous: ambiguous)
+        draw(Ghost.shared.cocoa(rect), ambiguous: ambiguous, dark: Ghost.shared.hostDark(for: s.el))
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 8, repeats: false) { [weak self] _ in self?.hide() }
     }
-    func draw(_ c: CGRect, ambiguous: Bool) {
+    func draw(_ c: CGRect, ambiguous: Bool, dark: Bool? = nil) {
         line.ambiguous = ambiguous
-        panel.setFrame(NSRect(x: c.minX, y: c.minY - 3, width: c.width + (ambiguous ? 10 : 0), height: ambiguous ? 9 : 2), display: true)
+        let look = NSAppearance.host(dark: dark)
+        if line.appearance != look { line.appearance = look }
+        let s = EntityDots.size(width: c.width, ambiguous: ambiguous)
+        panel.setFrame(NSRect(x: c.minX, y: c.minY - s.height + 1, width: s.width, height: s.height), display: true)
         line.needsDisplay = true
         panel.orderFrontRegardless()
     }
     func hide() { timer?.invalidate(); panel.orderOut(nil) }
     /// Preview: the mark's view alone, for a made-up word.
     static func preview(width: CGFloat, ambiguous: Bool) -> NSView {
-        let v = EntityDots(frame: NSRect(x: 0, y: 0, width: width + (ambiguous ? 10 : 0), height: ambiguous ? 9 : 2)); v.ambiguous = ambiguous; return v
+        let v = EntityDots(frame: NSRect(origin: .zero, size: EntityDots.size(width: width, ambiguous: ambiguous))); v.ambiguous = ambiguous; return v
     }
 }
 
-/// Dots in the muted ink, one on, two off: quieter than a fix mark (warn, two on two off).
+/// A known name (Soft 2, `.s2-ment`, owner's pick 14 December 2026): one solid soft band, 4 pt high in `--ent-u`,
+/// 3 pt under the letters, round ends, so it never reads as the grey dots under a word Drafter fixed (DotLine). Two
+/// things sharing the name: the same band and a small grey "2" after it. Drawn when shown; no timer of its own.
 final class EntityDots: NSView {
-    var ambiguous = false
+    var ambiguous = false { didSet { if ambiguous != oldValue { needsDisplay = true } } }
+    override var isFlipped: Bool { true }
+    static let band: CGFloat = 4, gap: CGFloat = 3, two: CGFloat = 12
+    /// The view under a word `width` wide: the gap, the band, and room for the "2".
+    static func size(width: CGFloat, ambiguous: Bool) -> NSSize {
+        NSSize(width: width + (ambiguous ? two : 0), height: ambiguous ? 12 : gap + band)
+    }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     override func draw(_ r: NSRect) {
-        let y: CGFloat = ambiguous ? bounds.height - 2 : 0
-        Native.muted.setFill()
-        var x: CGFloat = 0
-        let end = bounds.width - (ambiguous ? 10 : 0)
-        while x < end { NSRect(x: x, y: y, width: 1.5, height: 1.5).fill(); x += 4 }
+        let end = bounds.width - (ambiguous ? EntityDots.two : 0)
+        let y = EntityDots.gap
+        S2Draw.c(.entU).setFill()
+        NSBezierPath(roundedRect: NSRect(x: 0, y: y, width: max(EntityDots.band, end), height: EntityDots.band), xRadius: 2, yRadius: 2).fill()
         if ambiguous {
-            ("2" as NSString).draw(at: NSPoint(x: end + 3, y: -1), withAttributes: [.font: Native.mono(10, .medium), .foregroundColor: Native.muted])
+            S2Draw.line("2", .keyCap, S2Draw.c(.g2), x: end + 3, mid: y + EntityDots.band / 2)
         }
     }
 }
@@ -766,7 +777,7 @@ enum EntityPreview {
             try UIShots.field(folder + "/\(name).png", typed: typed, caret: caret, panel: empty, font: font) { o in
                 let c = Ghost.shared.cocoa(r)
                 let v = EntityMark.preview(width: c.width, ambiguous: two)
-                if let d = UIShots.bitmap(v) { d.over(NSRect(x: c.minX - o.x, y: c.minY - o.y - 3 - (two ? 7 : 0), width: v.frame.width, height: v.frame.height)) }
+                if let d = UIShots.bitmap(v) { d.over(NSRect(x: c.minX - o.x, y: c.minY - o.y - v.frame.height + 1, width: v.frame.width, height: v.frame.height)) }
             }
         }
         // the preview at each level: the person chosen and unfolded, the project at one line
