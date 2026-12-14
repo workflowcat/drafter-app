@@ -24,6 +24,31 @@ enum UIShots {
             RunLoop.main.run(until: Date().addingTimeInterval(0.3))
             try save(s, folder + "/welcome-step\(n).png")
         }
+        try welcomeReturn()
+    }
+    /// Return goes through the real window to the real button: 1 to 6, then Done; never out of the box to try it in, nor
+    /// while a word is composed. Nothing is saved: the profile is untouched.
+    private static func welcomeReturn() throws {
+        func turn() { RunLoop.main.run(until: Date().addingTimeInterval(0.15)) }
+        func fail(_ s: String) -> NSError { NSError(domain: "Welcome, Return: " + s, code: 3) }
+        var closed = 0
+        let keys = WelcomeKeys()
+        let w = WelcomeWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 720), styleMask: [.titled], backing: .buffered, defer: false)
+        w.contentView = NSHostingView(rootView: WelcomeView(done: { closed += 1 }, keys: keys, preview: true, previewStep: 1))
+        w.keys = keys; turn()
+        func send() {
+            w.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil,
+                                         characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)!)
+            turn()
+        }
+        for n in 2...6 { send(); if keys.step() != n { throw fail("step \(keys.step()), not \(n)") } }
+        func box(_ v: NSView) -> NSTextView? { (v as? NSTextView).flatMap { $0.isFieldEditor ? nil : $0 } ?? v.subviews.lazy.compactMap(box).first }
+        guard let t = w.contentView.flatMap(box), w.makeFirstResponder(t) else { throw fail("no box to try it in") }
+        send()
+        if closed != 0 || t.string != "\n" { throw fail("the box did not keep its Return") }
+        w.makeFirstResponder(nil); send()
+        if closed != 1 { throw fail("Done did not close") }
+        print("welcome: Return pressed Next five times and Done once; the box to try it in kept its own")
     }
     static func run(_ folder: String, dark: Bool) throws {
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)

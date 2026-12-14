@@ -30,11 +30,13 @@ enum Welcome {
 
     static func show() {
         if let window { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 720), styleMask: [.titled, .closable],
+        let keys = WelcomeKeys()
+        let w = WelcomeWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 720), styleMask: [.titled, .closable],
                          backing: .buffered, defer: false)
         w.title = "Welcome to Drafter"
         w.isReleasedWhenClosed = false
-        w.contentView = NSHostingView(rootView: WelcomeView(done: { finish() }))
+        w.contentView = NSHostingView(rootView: WelcomeView(done: { finish() }, keys: keys))
+        w.keys = keys
         w.center()
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
             markDone(); window = nil
@@ -83,8 +85,29 @@ struct VoiceModelRow: Identifiable, Equatable {
     let pct: Int
 }
 
+/// The window's Return, handed to the view's main button.
+final class WelcomeKeys {
+    var step: () -> Int = { 1 }
+    var press: (() -> Void)?
+}
+
+/// Return presses the main button (WelcomeRules.returnPresses). Seen before the fields: they would keep it to themselves.
+final class WelcomeWindow: NSWindow {
+    var keys: WelcomeKeys?
+    override func sendEvent(_ e: NSEvent) {
+        if e.type == .keyDown, e.keyCode == 36 || e.keyCode == 76, e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+           let keys, let press = keys.press {
+            let text = firstResponder as? NSTextView
+            if WelcomeRules.returnPresses(step: keys.step(), typing: text.map { $0.isFieldEditor ? .line : .box } ?? .none,
+                                          composing: text?.hasMarkedText() == true, held: e.isARepeat) { press(); return }
+        }
+        super.sendEvent(e)
+    }
+}
+
 struct WelcomeView: View {
     let done: () -> Void
+    var keys: WelcomeKeys? = nil
     /// Previews and the idle check: made-up state only, no calls to an engine (one may be running on this Mac).
     var preview = false
     /// Previews only: the step shown open.
@@ -248,7 +271,7 @@ struct WelcomeView: View {
         }
         .background { S2Ink.paper.ignoresSafeArea() }
         .frame(width: 620, height: 760)
-        .onAppear { lastSeen = seen(); if kept == nil { kept = fields }; if let n = previewStep { picked = n }; refreshVoiceModels() }
+        .onAppear { keys?.step = { current }; keys?.press = { press() }; lastSeen = seen(); if kept == nil { kept = fields }; if let n = previewStep { picked = n }; refreshVoiceModels() }
         .onReceive(timer) { _ in
             // asks again every 2 s, but draws again only when an answer changed (idle round: a tick every 2 s laid
             // the whole window out with nothing new to show)
@@ -361,7 +384,7 @@ enum WelcomeLook {
 }
 
 /// The main button at the foot, Next or Done (app/WelcomeRules.swift): main's one-key pill (`HudPill`'s go end: the word and its key cap, 24 high) at main's size, on the
-/// Soft 2 main face (`--main`, words and cap on `--on-main`). ↵ is not bound here, as in main.
+/// Soft 2 main face (`--main`, words and cap on `--on-main`). The window sends ↵ here (WelcomeWindow).
 struct WelcomeDone: View {
     let word: String
     let action: () -> Void
