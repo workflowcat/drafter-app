@@ -399,6 +399,8 @@ button, key or click area. The character is one still drawing everywhere, full o
   it too. The short line at the screen's top right ("Text has changed", `Ghost.flash`) sits on a paper capsule
   (`S2Toast`) where it was grey text on the wallpaper; it still goes after 1.6 s and never takes the mouse.
 - A nearly full or full disk uses the same warning line, message and corner capsule (docs/voice-and-calls.md, A full disk).
+- Typed words that could not be saved: the record window shows the warning line over My notes (the box stays as it is);
+  elsewhere the line says they are on the clipboard (record-window-notes-unsaved, toast-notes-clipboard in the unhappy previews).
 - The window's status messages ("Could not combine", "This recording has no audio to play") show in the Journal's notice,
   and on the other pages as the same line on a capsule at the bottom (`PageNotice`), 8 s. A line that ends in "…" has no
   tick. Playback, the picked rows and the command list keep their own places (`NoticeRules`).

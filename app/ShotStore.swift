@@ -61,7 +61,17 @@ enum ShotStore {
     }
     private static func save(_ p: ShotPack) {
         let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let d = try? e.encode(p) { try? d.write(to: jsonURL(p.id), options: .atomic) }
+        do { try e.encode(p).write(to: jsonURL(p.id), options: .atomic) } catch {
+            // what he said or typed under the cards is the part no one can take again: on the clipboard, and said
+            let words = (p.captions + [p.note]).filter { !$0.isEmpty }.joined(separator: "\n")
+            log("shots: \(p.id) could not be saved (\((error as NSError).code))")
+            guard !words.isEmpty else { return }
+            DispatchQueue.main.async {
+                History.copy(words)
+                if let scr = NSScreen.main { S2Toast.show(DiskRules.notSaved("The note under the shot", full: DiskRules.isFull(error), waiting: false), on: scr, seconds: 8) }
+            }
+            return
+        }
         try? p.agentText(path: pngURL(p.id).path).write(to: mdURL(p.id), atomically: true, encoding: .utf8)
     }
 

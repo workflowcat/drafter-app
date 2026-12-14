@@ -83,6 +83,10 @@ struct JournalStoreChecks {
         mem.change("x", to: "y", original: "z")
         check(mem.changed("x") == "y", "in memory for the preview")
         archiveChecks(dir)
+        // a write the disk refuses (here: a file that cannot exist): the edit stays in memory and the error is told
+        let refused = JournalStore(url: URL(fileURLWithPath: "/dev/null/journal.json"))
+        refused.change("t:1", to: "my words", original: "words")
+        check(refused.saveError != nil && refused.changed("t:1") == "my words", "a refused write keeps the edit and says so")
         if failures > 0 { print("\(failures) failed"); exit(1) }
         print("journal store: all passed")
     }

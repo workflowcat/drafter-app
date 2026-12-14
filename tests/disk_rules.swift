@@ -29,6 +29,9 @@ import Foundation
         check(DiskRules.isFull(NSError(domain: "x", code: 1, userInfo: [NSUnderlyingErrorKey: full])), "under another error")
         check(!DiskRules.isFull(NSError(domain: NSPOSIXErrorDomain, code: Int(EIO))), "a broken disk is not a full one")
         check(DiskRules.dictation(kept: 0, row: true).hasSuffix("was not saved.") && DiskRules.dictation(kept: 12.4, row: true).contains("first 12 s"), "a dictation")
+        check(DiskRules.notSaved("Your notes", full: true, waiting: true, they: true) == "Disk full. Your notes could not be saved: they stay here.", "notes waiting")
+        check(DiskRules.notSaved("Your edit", full: false, waiting: false) == "Your edit could not be saved: it is on the clipboard.", "an edit on the clipboard")
+        check(DiskRules.isFull(NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)) && !DiskRules.notSaved("x", full: false, waiting: true).hasPrefix("Disk"), "only a full disk is called full")
         check(DiskRules.sayAgain(since: 3600) && !DiskRules.sayAgain(since: 3599), "once an hour")
 
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("disk-rules-" + UUID().uuidString)

@@ -171,7 +171,15 @@ final class RecordLive: ObservableObject {
         guard active else { return }
         active = false
         meterTimer?.invalidate(); meterTimer = nil
-        saveNow()
+        if !saveNow() {   // the last try: the words go on the clipboard and the corner says so (the notch is the reading's)
+            let t = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+            History.copy(t)
+            let line = (notesUnsaved ?? "").hasPrefix("Disk full") ? DiskRules.notSaved("Your notes", full: true, waiting: false, they: true)
+                : DiskRules.notSaved("Your notes", full: false, waiting: false, they: true)
+            if let scr = NSScreen.main { S2Toast.show(line, on: scr, seconds: 8) }
+            log("record window: the notes went on the clipboard, \(t.count) characters")
+        }
+        notesUnsaved = nil
         RecordNotch.shared.hide()
         let wasOpen = RecordWindow.shared.isOpen
         RecordWindow.shared.close()
@@ -193,11 +201,23 @@ final class RecordLive: ObservableObject {
         saveGen += 1; let g = saveGen
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in if self?.saveGen == g { self?.saveNow() } }
     }
-    private func saveNow() {
-        guard !preview, let d = dir, FileManager.default.fileExists(atPath: d.path) else { return }
-        let url = d.appendingPathComponent(RecordLive.notesFile)
+    /// Not saved yet (a full disk): said under the box; the words stay there and each change tries again.
+    @Published var notesUnsaved: String?
+    /// The notes on the disk. False when they are not: they are still in the box (and at the end, on the clipboard).
+    @discardableResult
+    private func saveNow() -> Bool {
+        guard !preview else { return true }
         let t = notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        if t.isEmpty { try? FileManager.default.removeItem(at: url) } else { try? (t + "\n").write(to: url, atomically: true, encoding: .utf8) }
+        guard let d = dir, FileManager.default.fileExists(atPath: d.path) else { return t.isEmpty }
+        let url = d.appendingPathComponent(RecordLive.notesFile)
+        if t.isEmpty { try? FileManager.default.removeItem(at: url); notesUnsaved = nil; return true }
+        do { try (t + "\n").write(to: url, atomically: true, encoding: .utf8); if notesUnsaved != nil { notesUnsaved = nil }; return true }
+        catch {
+            let line = DiskRules.notSaved("Your notes", full: DiskRules.isFull(error), waiting: true, they: true)
+            if notesUnsaved == nil { log("record window: the notes could not be saved (\((error as NSError).code)), kept in the window") }
+            notesUnsaved = line
+            return false
+        }
     }
 
     static func clock(_ s: Int) -> String { s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60) }
@@ -366,7 +386,7 @@ struct RecordView: View {
 
     private var transcript: some View { RecordTranscript(w: m.live) }
 
-    private var mine: some View { RecordMine(n: m.mine).padding(.horizontal, 12) }
+    private var mine: some View { RecordMine(n: m.mine, unsaved: m.notesUnsaved).padding(.horizontal, 12) }
 
     /// The foot: the closing hint, Pause (plain) and Stop (the main button), no larger than main's large buttons.
     private var controls: some View {
@@ -549,10 +569,12 @@ final class RecordLidView: NSView {
 /// never moves it. Main's free text, saved as my-notes.md; the board's time per note is not built (new behaviour).
 struct RecordMine: View {
     @ObservedObject var n: RecordNotes
+    var unsaved: String? = nil
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let p = S2Palette(scheme)
         VStack(alignment: .leading, spacing: 2) {
+            if let u = unsaved { S2Notice(u).s2Type(.small).foregroundStyle(p[.ink]).lineLimit(2).padding(.top, 6) }
             S2Label(RecordLookRules.notesLabel).padding(.leading, -4).padding(.bottom, -4).accessibilityHidden(true)
             TextEditor(text: $n.text)
                 .font(Soft2.font(S2Type(size: 15, line: 22, weight: 600)))

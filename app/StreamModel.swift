@@ -417,6 +417,15 @@ extension WindowModel {
     /// ⌘↵: the edit is kept. An item's text: the user's change beside the original (JournalStore; the history file is never
     /// rewritten); a journal draft: its text; a Combine: a new draft; a recording: its title and points (meta.json).
     /// ⌘Z (or the notice's Undo) takes it back.
+    /// An edit the journal could not write: it stays in the journal for now, and his words go on the clipboard too.
+    private func editSaved(_ text: String) -> Bool {
+        guard let e = journalStore.saveError else { return true }
+        History.copy(text)
+        notice(DiskRules.notSaved("Your edit", full: DiskRules.isFull(e), waiting: false), undo: false)
+        log("journal: an edit could not be saved (\((e as NSError).code)), on the clipboard")
+        return false
+    }
+
     func saveEdit() {
         guard let id = editing else { return }
         editing = nil; nav.region = .list; focusField += 1
@@ -429,7 +438,7 @@ extension WindowModel {
             guard draft != before else { return }
             journalStore.update(key, text: draft)
             undos.append(("Edit", { [weak self] in self?.journalStore.update(key, text: before); self?.rebuildTape(); self?.notice("Your edit is undone", undo: false) }))
-            rebuildTape(); notice("Saved · ⌘Z Undo"); return
+            rebuildTape(); if !editSaved(draft) { return }; notice("Saved · ⌘Z Undo"); return
         }
         let before = journalStore.changed(id)
         switch StreamRules.save(original: it.text, before: before, draft: draft) {
@@ -449,6 +458,7 @@ extension WindowModel {
             self.buildTick += 1; self.refilter(); self.notice("Your edit is undone", undo: false)
         }))
         buildTick += 1; refilter()
+        if !editSaved(draft) { return }
         notice(rows[i].change == nil ? "The original again · ⌘Z Undo" : "Saved · the original is kept · ⌘Z Undo")
     }
     /// Old name for a save without a word (topic tidy saves a pending edit first).
@@ -535,6 +545,7 @@ extension WindowModel {
         }))
         chosen = "j:" + d.id
         rebuildTape()
+        if !editSaved(t) { return }
         notice("Draft from \(n) items · in the journal · ⌘Z Undo")
     }
     /// ⌘-click: a row joins or leaves the pick.

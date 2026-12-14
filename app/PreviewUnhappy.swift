@@ -108,6 +108,10 @@ enum UnhappyPreview {
         r.preview = true; r.active = true; r.call = true; r.seconds = 95; r.title = "Design review"; r.me = 0.62; r.them = 0
         r.pane = .words; r.warning = "Not hearing the other side yet"
         try shot("record-window-warning", AnyView(RecordView(m: r)), RecordWindow.size.width, RecordWindow.size.height)
+        r.warning = nil; r.pane = .notes; r.notes = "Ask Ana about the second floor plan"
+        r.notesUnsaved = DiskRules.notSaved("Your notes", full: true, waiting: true, they: true)
+        try shot("record-window-notes-unsaved", AnyView(RecordView(m: r)), RecordWindow.size.width, RecordWindow.size.height)
+        r.notesUnsaved = nil; r.notes = ""
         r.warning = DiskRules.low(12)
         try shot("record-window-disk", AnyView(RecordView(m: r)), RecordWindow.size.width, RecordWindow.size.height)
         r.warning = nil
@@ -139,7 +143,7 @@ enum UnhappyPreview {
             comp.flash("Could not save to the journal"); try strip("failed-after-call")   // not a voice note's strip: the wide notch
             comp.hide(after: 0)
         }
-        for (n, t) in [("failed", "Could not put it in"), ("changed", "Text has changed"), ("fine", "Added: Lantern"), ("disk-low", DiskRules.low(40)), ("disk-dictation", DiskRules.dictation(kept: 12, row: true))] {
+        for (n, t) in [("failed", "Could not put it in"), ("changed", "Text has changed"), ("fine", "Added: Lantern"), ("disk-low", DiskRules.low(40)), ("disk-dictation", DiskRules.dictation(kept: 12, row: true)), ("notes-clipboard", DiskRules.notSaved("Your notes", full: true, waiting: false, they: true))] {
             let v = S2ToastView(); v.text = t
             v.frame = NSRect(origin: .zero, size: v.fit(most: 900))
             try UIShots.save(v, folder + "/toast-" + n + ".png")

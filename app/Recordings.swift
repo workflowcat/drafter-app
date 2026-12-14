@@ -282,8 +282,10 @@ extension WindowModel {
         guard !preview else { return }
         var map = d.speakers
         map[label] = person.isEmpty ? nil : person
-        try? CallDoc.saveMeta(d.dir, ["speakers": map])
-        if !person.isEmpty { var b = PeopleBook.load(WindowModel.bookURL); b.add(person); try? b.save(WindowModel.bookURL) }
+        do { try CallDoc.saveMeta(d.dir, ["speakers": map]) } catch {   // the name he typed: said, never a receipt
+            status = DiskRules.notSaved("The speaker's name", full: DiskRules.isFull(error), waiting: false); History.copy(person); return
+        }
+        if !person.isEmpty { var b = PeopleBook.load(WindowModel.bookURL); b.add(person); try? b.save(WindowModel.bookURL) }   // a suggestion list: the name is in the recording
         log("recording: a speaker named in \(d.dir.lastPathComponent)")
         status = person.isEmpty ? "Speaker name taken off" : "«\(CallDoc.who(label))» is \(person) in this recording"
         loadDocs()
@@ -293,7 +295,9 @@ extension WindowModel {
         guard !preview else { return }
         var b = PeopleBook.load(WindowModel.bookURL)
         b.set(person, forms: text)
-        try? b.save(WindowModel.bookURL)
+        do { try b.save(WindowModel.bookURL) } catch {
+            status = DiskRules.notSaved("The name forms", full: DiskRules.isFull(error), waiting: false, they: true); History.copy(text); return
+        }
         status = "Name forms for \(person): \(b.people[person]?.count ?? 0)"
     }
 

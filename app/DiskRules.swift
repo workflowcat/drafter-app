@@ -51,6 +51,12 @@ enum DiskRules {
         if !row { return "Disk full. This dictation was not saved in the journal." }
         return secs < 1 ? "Disk full. This dictation's sound was not saved." : "Disk full. Saved the first \(Int(secs)) s of this dictation's sound."
     }
+    /// The user's own words that did not get to the disk. `waiting`: they stay where he typed them and the next change
+    /// tries again; otherwise they go on the clipboard. `they`: the words are plural ("Your notes").
+    static func notSaved(_ what: String, full: Bool, waiting: Bool, they: Bool = false) -> String {
+        (full ? "Disk full. " : "") + what + " could not be saved: " + (waiting ? (they ? "they stay here." : "it stays here.") : (they ? "they are on the clipboard." : "it is on the clipboard."))
+    }
+
     /// A dictation is short, so a nearly full disk is said at most once an hour, not at every press.
     static func sayAgain(since: Double) -> Bool { since >= 3600 }
 

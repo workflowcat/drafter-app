@@ -103,11 +103,13 @@ final class JournalStore {
         parts.sorted { $0.at < $1.at }.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 
+    /// The last write failed (a full disk): the change is kept here, and the next write takes it along.
+    private(set) var saveError: Error?
     private func save() {
         guard let url else { return }
         let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
         guard let d = try? e.encode(file) else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? d.write(to: url, options: .atomic)
+        do { try d.write(to: url, options: .atomic); saveError = nil } catch { saveError = error }
     }
 }
