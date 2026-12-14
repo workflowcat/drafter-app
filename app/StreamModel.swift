@@ -478,7 +478,10 @@ extension WindowModel {
         if titleChanged { set["title"] = title == d.event ? "" : title }
         if pointsChanged { set["points"] = pts }
         do { try CallDoc.saveMeta(d.dir, set); log("recording: edited in place in \(d.dir.lastPathComponent)") }
-        catch { notice("Could not save: \(error.localizedDescription)", undo: false); return }
+        catch {   // the editor is closed: what he typed goes on the clipboard
+            History.copy(([titleChanged ? title : ""] + (pointsChanged ? pts : [])).filter { !$0.isEmpty }.joined(separator: "\n"))
+            notice(DiskRules.notSaved("Your edit", full: DiskRules.isFull(error), waiting: false), undo: false); return
+        }
         undos.append(("Edit", { [weak self] in
             var back: [String: Any?] = [:]
             if titleChanged { back["title"] = oldTitle }
@@ -500,7 +503,9 @@ extension WindowModel {
         let meta = (try? JSONSerialization.jsonObject(with: Data(contentsOf: d.dir.appendingPathComponent("meta.json")))) as? [String: Any] ?? [:]
         let old = meta["lineEdits"] as? [[String: Any]] ?? []
         let next = CallDoc.lineEdit(old, index: e.index, was: CallDoc.originalLine(old, index: e.index) ?? was, now: now)
-        do { try CallDoc.saveMeta(d.dir, ["lineEdits": next]) } catch { notice("Could not save the line", undo: false); return }
+        do { try CallDoc.saveMeta(d.dir, ["lineEdits": next]) } catch {
+            History.copy(now); notice(DiskRules.notSaved("The line", full: DiskRules.isFull(error), waiting: false), undo: false); return
+        }
         undos.append(("Edit", { [weak self] in try? CallDoc.saveMeta(d.dir, ["lineEdits": old]); self?.loadDocs(); self?.notice("The line is back", undo: false) }))
         loadDocs(); notice("Line saved · ⌘Z Undo")
     }

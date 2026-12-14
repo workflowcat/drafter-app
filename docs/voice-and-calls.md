@@ -99,7 +99,7 @@ Every write of sound is checked, and the free space where it goes is looked at e
   Read again reads it.
 - What you typed is never dropped silently. My notes in the record window stay in the box and say "Your notes could not
   be saved: they stay here"; each change tries again, and at the end they go on the clipboard. A journal edit, a combined
-  draft, a speaker's name, name forms and the note under a screenshot go on the clipboard when they cannot be written.
+  draft, a recording's title, points or edited line, a speaker's name, name forms and the note under a screenshot go on the clipboard when they cannot be written.
 - A dictation's sound is written after the take. If it does not fit, a line at the screen's top right says how much was
   saved; the words go into the field as always. A nearly full disk is said there at most once an hour.
 
