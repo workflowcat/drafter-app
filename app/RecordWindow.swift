@@ -574,7 +574,10 @@ struct RecordMine: View {
     var body: some View {
         let p = S2Palette(scheme)
         VStack(alignment: .leading, spacing: 2) {
-            if let u = unsaved { S2Notice(u).s2Type(.small).foregroundStyle(p[.ink]).lineLimit(2).padding(.top, 6) }
+            if let u = unsaved {   // two lines at the window's usual width, never cut
+                S2Notice(u).s2Type(.small).foregroundStyle(p[.ink]).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+            }
             S2Label(RecordLookRules.notesLabel).padding(.leading, -4).padding(.bottom, -4).accessibilityHidden(true)
             TextEditor(text: $n.text)
                 .font(Soft2.font(S2Type(size: 15, line: 22, weight: 600)))
