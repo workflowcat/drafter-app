@@ -29,6 +29,7 @@ final class Command: NSObject, NSTextFieldDelegate {
     private var timer: Timer?
     private var origin: Spot?            // the field the user was in, for snippets and inserts
     var isOpen: Bool { panel?.isVisible ?? false }
+    var previewPanel: CommandPanel? { panel }   // previews and the typing bench
 
 
     private func make() -> CommandPanel {

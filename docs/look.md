@@ -168,6 +168,9 @@ screen by screen; until a screen moves over, it keeps the look above.
   Chips, the next-message card and the mid-line and boxed ghost cards keep their look for now. Render with
   `PREVIEW_ONLY=caret zsh scripts/look-preview.sh <out>`; `PREVIEW_ONLY=ghostbench` prints the ghost's cost per letter,
   per new ghost, per ⇥ and per fix.
+  Every typing surface of the screens map (1.1 to 1.13: grey words, fix, fixed word, the chips, the next-message card,
+  the lookup results, the ; lists, the marked name, which one?, context to attach) renders with `PREVIEW_ONLY=typing`;
+  `PREVIEW_ONLY=typingbench` prints what each one costs to show and to draw whole.
 - Moved over: capture (boards S2Capture and S2Stack). The overlay (`CaptureView` in `app/Capture.swift`): the warm dim
   (`s2pDim`), the hole ringed in paper, a dragged region's 8 knobs and its size chip, a paper hint at the top naming
   the keys that work now (space window or region, ↵ whole screen, esc), and the capture pill (`S2Pill`): a paper bar on

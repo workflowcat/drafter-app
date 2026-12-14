@@ -131,14 +131,7 @@ enum MentionDraw {
 extension MentionCard {
     /// `--mention-preview <png> [--dark]`: the list for `;an` over made-up people, saved as a picture. Never the file.
     static func previewShot(_ path: String, dark: Bool) throws {
-        func ent(_ id: String, _ name: String, _ who: String, _ h: [String: [String]], org: String? = nil) -> Entity {
-            var e = Entity(id: id, kind: "person", name: name); e.who = who; e.handles = h; e.org = org; e.heat = 3; return e
-        }
-        Entities.previewStore = EntityStore(records: [
-            ent("p:1", "Ana Example", "designer, at Sample Studio", ["phone": ["+380 44 555 0100"], "email": ["ana@example.test"], "address": ["Sample st 1, Kyiv"]], org: "Sample Studio"),
-            ent("p:2", "Anatoliy Demo", "finance lead", ["email": ["tolik@example.test"]]),
-            ent("p:3", "Анна Зразок", "lawyer, at Made-up Legal", ["phone": ["+380 67 000 0000"]]),
-        ])
+        Entities.previewStore = sampleStore()
         defer { Entities.previewStore = nil }
         let card = MentionCard.shared
         card.people = [0, 1, 2]; card.sel = 0
@@ -146,6 +139,17 @@ extension MentionCard {
         card.view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         card.view.frame = NSRect(origin: .zero, size: card.view.fit())
         try UIShots.save(card.view, path)
+    }
+    /// Three made-up people for the previews and the typing bench.
+    static func sampleStore() -> EntityStore {
+        func ent(_ id: String, _ name: String, _ who: String, _ h: [String: [String]], org: String? = nil) -> Entity {
+            var e = Entity(id: id, kind: "person", name: name); e.who = who; e.handles = h; e.org = org; e.heat = 3; return e
+        }
+        return EntityStore(records: [
+            ent("p:1", "Ana Example", "designer, at Sample Studio", ["phone": ["+380 44 555 0100"], "email": ["ana@example.test"], "address": ["Sample st 1, Kyiv"]], org: "Sample Studio"),
+            ent("p:2", "Anatoliy Demo", "finance lead", ["email": ["tolik@example.test"]]),
+            ent("p:3", "Анна Зразок", "lawyer, at Made-up Legal", ["phone": ["+380 67 000 0000"]]),
+        ])
     }
 }
 

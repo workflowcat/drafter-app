@@ -76,6 +76,8 @@ enum UIShots {
         if only == "idle" { try IdleCheck.run(dark: dark); return }   // what each surface does while nothing happens (app/PreviewIdle.swift)
         if only == "journalbench" { try StreamBench.journal(dark: dark); return }   // the Journal on 2,000 made-up rows: scroll steps against main's drawing, keystrokes
         if only == "ghostbench" { ghostBench(); return }
+        if only == "typing" { try TypingPreview.run(folder, dark: dark); return }   // the typing surfaces, map 1.1-1.13 (PreviewTyping.swift)
+        if only == "typingbench" { TypingPreview.bench(); return }
         if only == "capture" { try Capture.preview(folder, dark: ""); return }   // Soft 2 step 12: the capture overlay and pill, the deck, markup and scroll next to it
         if only == "caret" { try caretShots(folder); return }   // Soft 2 step 8: ghost, tip, glow, fix, fix mark on three grounds   // the ghost's main-thread cost per keystroke and per new ghost
         if only == "notchscale" { try notchScaleShots(folder, dark: dark); return }   // every notch state on a 1512x982 screen at true scale
