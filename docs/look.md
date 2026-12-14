@@ -165,7 +165,12 @@ screen by screen; until a screen moves over, it keeps the look above.
   it); with no room on the screen it is not shown and takes nothing. Another Space hides the fix marks until they are
   checked again. Secure input clears the ghost, the tip and the fix marks at every check while it is on, and drawing already on
   its way stops itself.
-  Chips, the next-message card and the mid-line and boxed ghost cards keep their look for now. Render with
+  Chips at the caret (map 1.4 several fixes, 1.6 snippet, 1.7 person detail, 1.8 lookup, free times) and the boxed grey
+  words take the tip's paper pill on the tip drop, its tail up to the caret: a round glyph chip in the kind's hue
+  (`CaretChipRules`: text for a snippet or grey words, solid for a person, main for a fix, voice for words said, link ink
+  for a lookup or anything that opens), the words in 13.5/600 ink, and ⇥ on a key cap at the right end only when Tab
+  takes the chip (KeyRules.tabRunsChip; a chip only a click runs shows no key). They take the field's light or dark, as
+  the tip. The next-message card and the mid-line card keep their look for now. Render with
   `PREVIEW_ONLY=caret zsh scripts/look-preview.sh <out>`; `PREVIEW_ONLY=ghostbench` prints the ghost's cost per letter,
   per new ghost, per ⇥ and per fix.
   Every typing surface of the screens map (1.1 to 1.13: grey words, fix, fixed word, the chips, the next-message card,

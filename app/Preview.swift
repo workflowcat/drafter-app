@@ -1052,10 +1052,10 @@ extension UIShots {
         g.unsure = 0; g.show("receive", action: nil, at: caret, replace: "recie")
         try field(folder + "/ghost-fix.png", typed: "I did not recie", caret: caret, panel: g.panel)
         g.hide()
-        try chip("snippet", "my mail is au", ["id": "snippet", "chip": "⇥ alex@example.com"])
+        try chip("snippet", "my mail is au", ["id": "snippet", "chip": "⇥ alex@example.com", "run": ["kind": "expand"]])
         // the "action" chip (a reminder) left with Actions (owner, 7 December 2026, step 17)
-        try chip("proofread", "I recieve it tommorow", ["id": "proofread", "chip": "⇥ Fix 2 · recieve → receive, tommorow → tomorrow"])
-        try chip("person", "Mila's number is ", ["id": "person", "chip": "Mila Synthetic · phone · +380 00 000 0000"])
+        try chip("proofread", "I recieve it tommorow", ["id": "reader", "chip": "Fix 2 · recieve → receive, tommorow → tomorrow", "run": ["kind": "proofread"]])
+        try chip("person", "Mila's number is ", ["id": "person", "chip": "Mila Synthetic · phone · +380 00 000 0000", "run": ["kind": "expand"]])
         // the next message: a card above an empty box
         let fieldBox = CGRect(x: 300, y: -2580, width: 520, height: 40)
         let caretBox = CGRect(x: 312, y: -2570, width: 1, height: 20)

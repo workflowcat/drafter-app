@@ -28,8 +28,8 @@ final class Ghost {
     private(set) var boxed = false
     var visible: Bool { panel.isVisible && (!text.isEmpty || action != nil) }
 
-    let chipBox = Ground()
-    let mark = KindMark()
+    /// Soft 2 (map 1.4, 1.6-1.8): the chip under the caret, the caret tip's pill (CaretChipView, CaretChipRules).
+    let chipBox = CaretChipView()
     private var fontCache: (AXUIElement, NSFont, NSColor?)?
 
     /// Soft 2: the tip naming today's keys and the glow on words just taken, each in its own panel that never takes the
@@ -63,7 +63,7 @@ final class Ghost {
         let v = NSView(); panel.contentView = v
         label.lineBreakMode = .byClipping
         chip.lineBreakMode = .byTruncatingTail
-        chipBox.addSubview(mark); chipBox.addSubview(chip)
+        chipBox.addSubview(chip)
         v.addSubview(midBox); v.addSubview(label); v.addSubview(chipBox)
         midBox.isHidden = true
         tipPanel.contentView = tip; glowPanel.contentView = glow
@@ -120,8 +120,21 @@ final class Ghost {
     func hitChip(_ p: CGPoint) -> Bool {
         guard panel.isVisible, action != nil, !chipBox.isHidden, !isDraft else { return false }
         let h = NSScreen.screens.first?.frame.height ?? 0
-        let f = chipBox.frame.offsetBy(dx: panel.frame.minX, dy: panel.frame.minY)
+        let f = chipBox.convert(chipBox.pill, to: nil).offsetBy(dx: panel.frame.minX, dy: panel.frame.minY)
         return f.insetBy(dx: -2, dy: -2).contains(NSPoint(x: p.x, y: h - p.y))
+    }
+
+    /// The chip's words in Soft 2's ink for the field's light or dark (the chip takes the host's palette, as the tip).
+    private func chipLook() -> (NSAppearance?, NSColor, NSFont) {
+        let look = NSAppearance.host(dark: hostDark)
+        let dk = hostDark ?? (NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+        let v = S2Token.ink.rgba(dark: dk)
+        return (look, NSColor(srgbRed: v.r, green: v.g, blue: v.b, alpha: v.a), Soft2.nsFont(CaretTip.words))
+    }
+    private func newInk() -> NSColor {
+        let dk = hostDark ?? (NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+        let v = S2Token.s2cNew.rgba(dark: dk)
+        return NSColor(srgbRed: v.r, green: v.g, blue: v.b, alpha: v.a)
     }
 
     /// A click (event tap location, top-left based) on a visible next-message / instant-reply draft card:
@@ -178,8 +191,8 @@ final class Ghost {
         // the grey words in the field's own font, as if already typed; no keycap after them since 1 November 2026
         // (The user: "I know what tab does, clean it up")
         let (font0, fieldColor) = fieldFont(c.height)
-        let font = boxed ? Native.text(13) : font0
-        let color = self.mid ? Native.muted : boxed ? Native.ink : fieldColor   // on the card's ground, not the field's: the card's own quiet ink
+        let font = boxed ? chipLook().2 : font0
+        let color = self.mid ? Native.muted : boxed ? chipLook().1 : fieldColor   // on the pill's paper, not the field's: Soft 2 ink
         label.font = font; label.textColor = color; ghostColor = color
         unsure = min(unsure, suggestion.count)
         paint(suggestion)
@@ -189,43 +202,48 @@ final class Ghost {
         // a chip: a flat row under the caret - kind square, then the offer
         var chipH: CGFloat = 0, chipW: CGFloat = 0
         if let a = action, let t = a["chip"] as? String {
-            // a chip: a flat row under the caret - the kind's mark in its colour, then the offer in the system font
-            mark.kind = Kind.of(a["id"] as? String ?? "")
-            chip.font = Native.text(13); chip.textColor = Native.ink
+            // a chip: the caret tip's pill under the caret - a glyph chip for what it offers, the words, the key that
+            // takes it (⇥ only when Tab takes this chip: KeyRules.tabRunsChip; a click runs the others)
+            let (look, ink, font) = chipLook()
+            if chipBox.appearance != look { chipBox.appearance = look }
+            chipBox.look = CaretChipRules.look(a["id"] as? String ?? "")
+            chipBox.key = CaretChipRules.key(tabTakes: KeyRules.tabRunsChip(kind: (a["run"] as? [String: Any])?["kind"] as? String))
+            chip.font = font; chip.textColor = ink
             chip.isHidden = false
-            chip.stringValue = t.hasPrefix("⇥ ") ? String(t.dropFirst(2)) : t
+            chip.stringValue = CaretChipRules.words(t)
             // the pause rewrite (app/PauseRewrite.swift): up to 3 lines, the changed words marked in the accent ink
             let rewrite = a["id"] as? String == "pauseRewrite"
             chip.maximumNumberOfLines = rewrite ? 3 : 1
             chip.lineBreakMode = rewrite ? .byWordWrapping : .byTruncatingTail
             if let ms = a["marks"] as? [[Int]], !ms.isEmpty {
-                let at = NSMutableAttributedString(string: chip.stringValue, attributes: [.font: Native.text(13), .foregroundColor: Native.ink])
+                let at = NSMutableAttributedString(string: chip.stringValue, attributes: [.font: font, .foregroundColor: ink])
                 let n = (chip.stringValue as NSString).length
                 for m in ms where m.count == 2 && m[0] >= 0 && m[1] > 0 && m[0] + m[1] <= n {
-                    at.addAttributes([.underlineStyle: NSUnderlineStyle.single.rawValue, .foregroundColor: Native.blue],
+                    at.addAttributes([.underlineStyle: NSUnderlineStyle.single.rawValue, .foregroundColor: newInk()],
                                      range: NSRange(location: m[0], length: m[1]))
                 }
                 chip.attributedStringValue = at
             }
             if rewrite { chip.frame.size = chip.sizeThatFits(NSSize(width: 420, height: 200)) } else { chip.sizeToFit() }
             let tw = min(chip.frame.width, 420)
-            // the panels' row: 30 pt, 10 pt in, the kind's symbol, 8 pt, the words, 12 pt out
-            chipH = max(30, chip.frame.height + 12)
-            chipW = 10 + 16 + 8 + tw + 12
-            chipBox.frame = NSRect(x: 0, y: 0, width: chipW, height: chipH)
-            mark.frame = NSRect(x: 10, y: ((chipH - 16) / 2).rounded(), width: 16, height: 16)
-            chip.frame = NSRect(x: 34, y: ((chipH - chip.frame.height) / 2).rounded(), width: tw, height: chip.frame.height)
-            chipBox.isHidden = false; chipBox.needsDisplay = true; mark.needsDisplay = true
-            w = max(w, chipW)
+            chipH = CaretChipRules.height(words: chip.frame.height, capH: CaretChipView.capH)
+            chipW = CaretChipRules.width(words: tw, key: CaretChipView.capWidth(chipBox.key))
+            chipBox.pillSize = NSSize(width: chipW, height: chipH)
+            chipBox.frame = NSRect(origin: .zero, size: CaretChipView.size(pill: chipBox.pillSize))
+            chip.frame = NSRect(origin: chipBox.wordsOrigin(chip.frame.height), size: NSSize(width: tw, height: chip.frame.height))
+            chipBox.isHidden = false
         } else { chipBox.isHidden = true }
         if self.mid || boxed || action != nil || suggestion.isEmpty { quietParts() }
         if self.mid { placeMid(c, lh: lh); appear(); return }
         if boxed { fitBoxed(at: c); appear(); return }
-        let gap: CGFloat = chipH > 0 ? 6 : 0
-        let frame = NSRect(x: c.maxX, y: c.minY - chipH - gap, width: w + 4, height: lh + chipH + gap)
+        // a chip: its pill starts at the caret, 8 pt under the line (the tail reaches up into the gap); the view's room
+        // for the drop lies outside the pill, so the panel starts that much further left and lower
+        let gap: CGFloat = chipH > 0 ? 8 : 0
+        let side: CGFloat = chipH > 0 ? CaretChipView.side : 0, below: CGFloat = chipH > 0 ? CaretChipView.bottom : 0
+        let frame = NSRect(x: c.maxX - side, y: c.minY - chipH - gap - below, width: max(w + 4, chipW) + 2 * side, height: lh + chipH + gap + below)
         panel.setFrame(frame, display: false)
         // baseline: the grey text sits on the caret's line, centred in its height like the text it continues
-        label.frame = NSRect(x: 0, y: chipH + gap + (lh - label.frame.height) / 2, width: label.frame.width, height: label.frame.height)
+        label.frame = NSRect(x: side, y: below + chipH + gap + (lh - label.frame.height) / 2, width: label.frame.width, height: label.frame.height)
         appear()
         if action == nil, !suggestion.isEmpty { caretParts(c, lh: lh, newWords: newWords) }
     }
@@ -350,15 +368,21 @@ final class Ghost {
     private func fitBoxed(at c: CGRect? = nil) {
         label.sizeToFit()
         if label.superview?.subviews.last !== label { panel.contentView?.addSubview(label, positioned: .above, relativeTo: chipBox) }
-        mark.kind = .next
+        let look = NSAppearance.host(dark: hostDark)
+        if chipBox.appearance != look { chipBox.appearance = look }
+        chipBox.look = CaretChipRules.look("next"); chipBox.key = "⇥"   // grey words: ⇥ takes them, as always
         let tw = min(label.frame.width, 420)
-        let h = max(30, label.frame.height + 12), w = 34 + tw + 12
-        let o = c.map { NSPoint(x: $0.minX, y: $0.minY - h) } ?? panel.frame.origin
-        panel.setFrame(NSRect(x: o.x, y: o.y, width: w, height: h), display: c == nil)
-        chipBox.frame = NSRect(x: 0, y: 0, width: w, height: h)
-        mark.frame = NSRect(x: 10, y: ((h - 16) / 2).rounded(), width: 16, height: 16)
-        chip.isHidden = true; chipBox.isHidden = false; chipBox.needsDisplay = true; mark.needsDisplay = true
-        label.frame = NSRect(x: 34, y: ((h - label.frame.height) / 2).rounded(), width: tw, height: label.frame.height)
+        let h = CaretChipRules.height(words: label.frame.height, capH: CaretChipView.capH)
+        let w = CaretChipRules.width(words: tw, key: CaretChipView.capWidth(chipBox.key))
+        chipBox.pillSize = NSSize(width: w, height: h)
+        let size = CaretChipView.size(pill: chipBox.pillSize)
+        let o = c.map { NSPoint(x: $0.minX - CaretChipView.side, y: $0.minY - h - CaretChipView.bottom) } ?? panel.frame.origin
+        panel.setFrame(NSRect(x: o.x, y: o.y, width: size.width, height: size.height), display: c == nil)
+        chipBox.frame = NSRect(origin: .zero, size: size)
+        chip.isHidden = true; chipBox.isHidden = false
+        // the label lives in the panel (not flipped): the pill's words place, counted from the bottom
+        let wo = chipBox.wordsOrigin(label.frame.height)
+        label.frame = NSRect(x: wo.x, y: size.height - wo.y - label.frame.height, width: tw, height: label.frame.height)
     }
 
     /// The mid-line card: the grey words on a flat card ground one line under the caret, its left edge at the caret,

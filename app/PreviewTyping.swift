@@ -29,8 +29,8 @@ enum TypingPreview {
     /// The chips drawn here: what each one says and which key takes it (as the app makes them).
     static let chips: [(String, String, [String: Any])] = [
         ("snippet", "my mail is au", ["id": "snippet", "chip": "⇥ alex@example.com", "run": ["kind": "expand"]]),
-        ("proofread", "I recieve it tommorow", ["id": "proofread", "chip": "⇥ Fix 2 · recieve → receive, tommorow → tomorrow", "run": ["kind": "proofread"]]),
-        ("person", "Mila's number is ", ["id": "person", "chip": "Mila Synthetic · phone · +380 00 000 0000", "run": ["kind": "insert"]]),
+        ("proofread", "I recieve it tommorow", ["id": "reader", "chip": "Fix 2 · recieve → receive, tommorow → tomorrow", "run": ["kind": "proofread"]]),
+        ("person", "Mila's number is ", ["id": "person", "chip": "Mila Synthetic · phone · +380 00 000 0000", "run": ["kind": "expand"]]),
         ("lookup", ";docs project notes", ["id": "lookup", "chip": "Search Google Drive · project notes"]),
         ("availability", "I'm free ", ["id": "availability", "chip": "⇥ Tue 10:00, Wed 14:30 or Thu 11:00", "run": ["kind": "avail.typed"]]),
     ]

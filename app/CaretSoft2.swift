@@ -161,3 +161,41 @@ extension NSAppearance {
     /// Soft 2's light or dark palette for a surface over another app: the host's ground when known, else the Mac's.
     static func host(dark: Bool?) -> NSAppearance? { dark.map { NSAppearance(named: $0 ? .darkAqua : .aqua) } ?? nil }
 }
+
+/// A chip at the caret (CaretChipRules): the caret tip's paper pill on the tip drop with its tail up toward the caret,
+/// a round glyph chip, and the key cap that takes it at the right end. The words are the Ghost's own label laid over
+/// it (they may wrap and carry marks). The view holds the pill and room for the drop and the tail; drawn when the
+/// chip changes, never per typed letter.
+final class CaretChipView: NSView {
+    override var isFlipped: Bool { true }
+    var look = CaretChipRules.look("snippet") { didSet { if look != oldValue { needsDisplay = true } } }
+    var key: String? { didSet { if key != oldValue { needsDisplay = true } } }
+    var pillSize = NSSize.zero { didSet { if pillSize != oldValue { needsDisplay = true } } }
+    static let side = CaretTip.roomSide, top = CaretTip.roomTop, bottom = CaretTip.roomBottom
+    /// The pill in the view (flipped).
+    var pill: NSRect { NSRect(x: CaretChipView.side, y: CaretChipView.top, width: pillSize.width, height: pillSize.height) }
+    static func size(pill: NSSize) -> NSSize { NSSize(width: pill.width + 2 * side, height: pill.height + top + bottom) }
+    /// Where the words go (flipped), `h` high.
+    func wordsOrigin(_ h: CGFloat) -> NSPoint {
+        NSPoint(x: pill.minX + CaretChipRules.lead + CaretChipRules.chip + CaretChipRules.gap, y: (pill.minY + (pill.height - h) / 2).rounded())
+    }
+    static var capH: CGFloat { S2Space.keyCapMin.height + S2Ledge.keyCap.rest }
+    static func capWidth(_ key: String?) -> CGFloat? { key.map { S2Draw.capWidth($0) } }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
+    override func draw(_ dirty: NSRect) {
+        let r = pill
+        guard r.width > 0 else { return }
+        S2Draw.panel(r, radius: min(r.height / 2, 18), face: .paper, drop: .tip)
+        let t = NSBezierPath(roundedRect: NSRect(x: -6, y: -6, width: 12, height: 12), xRadius: 3, yRadius: 3)
+        var m = AffineTransform(translationByX: r.minX + 18, byY: r.minY + 1)
+        m.rotate(byDegrees: 45)
+        t.transform(using: m)
+        S2Draw.c(.paper).setFill(); t.fill()
+        let cx = r.minX + CaretChipRules.lead + CaretChipRules.chip / 2
+        let cr = NSRect(x: cx - CaretChipRules.chip / 2, y: (r.midY - CaretChipRules.chip / 2).rounded(), width: CaretChipRules.chip, height: CaretChipRules.chip)
+        S2Draw.c(look.fill).setFill(); NSBezierPath(ovalIn: cr).fill()
+        if let s = look.symbol { S2Draw.symbol(s, in: cr, size: CaretChipRules.chip * 0.46, color: S2Draw.c(look.glyph)) }
+        else { S2Draw.chip(.text, center: NSPoint(x: cr.midX, y: cr.midY), side: CaretChipRules.chip) }
+        if let k = key { S2Draw.keyCap(k, x: r.maxX - CaretChipRules.tail - S2Draw.capWidth(k), mid: r.midY) }
+    }
+}
