@@ -12,11 +12,13 @@ final class WavFile {
     private(set) var bytes = 0          // sound on the disk, without the header
     var seconds: Double { Double(bytes) / 32000 }
 
-    /// nil when the file cannot be made or has no room even for its header.
-    init?(_ url: URL, put: @escaping Put = { try $0.write(contentsOf: $1) }) {
+    /// nil when the file cannot be made or has no room even for its header. `expect`: the sound's length when it is known
+    /// before the write (a dictation), so the header is right even when the finish cannot run; finish corrects it after
+    /// a partial write (review, 14 December 2026).
+    init?(_ url: URL, expect: Int = 0, put: @escaping Put = { try $0.write(contentsOf: $1) }) {
         guard FileManager.default.createFile(atPath: url.path, contents: nil), let f = try? FileHandle(forUpdating: url) else { return nil }
         h = f; self.put = put
-        do { try put(f, WavFile.header(bytes: 0)) } catch { try? f.close(); try? FileManager.default.removeItem(at: url); return nil }
+        do { try put(f, WavFile.header(bytes: expect)) } catch { try? f.close(); try? FileManager.default.removeItem(at: url); return nil }
     }
 
     func add(_ d: Data) throws {

@@ -59,6 +59,19 @@ import Foundation
         check(WavFile.loud(dir.appendingPathComponent("none.pcm"), skip: 44) == nil, "a file that cannot be read is not called silent")
         room = 10
         check(WavFile(dir.appendingPathComponent("b.pcm"), put: filling) == nil && size(dir.appendingPathComponent("b.pcm")) == -1, "no room for a header: no file")
+        // a dictation knows its length: the header is right before any finish; a partial write is corrected by finish
+        let known = dir.appendingPathComponent("c.wav")
+        let k = WavFile(known, expect: chunk.count)!
+        try k.add(chunk); k.close()
+        let kd = try Data(contentsOf: known)
+        check(kd.prefix(44) == WavFile.header(bytes: chunk.count), "the known length is in the header without a finish")
+        room = 44 + 1001
+        let cut = dir.appendingPathComponent("d.wav")
+        let c = WavFile(cut, expect: chunk.count, put: filling)!
+        do { try c.add(chunk) } catch {}
+        c.close()
+        let fin = WavFile.finish(cut), cd = try Data(contentsOf: cut)
+        check(fin && cd.prefix(44) == WavFile.header(bytes: 1000), "finish puts the real length after a partial write")
         check((WavFile.free(at: dir) ?? 0) > 0 && WavFile.free(at: dir.appendingPathComponent("none")) == nil, "free space")
         print(bad == 0 ? "disk rules ok" : "\(bad) failed"); exit(bad == 0 ? 0 : 1)
     }

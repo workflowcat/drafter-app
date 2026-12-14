@@ -79,8 +79,9 @@ enum History {
 
     /// The take's sound on the disk: seconds kept (a full disk may take only the start), and whether all of it is there.
     private static func writeWav(_ s: [Float], to url: URL) -> (secs: Double, all: Bool) {
-        guard let f = WavFile(url) else { return (0, false) }
-        let all = (try? f.add(WavFile.pcm(s))) != nil
+        let pcm = WavFile.pcm(s)
+        guard let f = WavFile(url, expect: pcm.count) else { return (0, false) }   // the right length first: a finish that fails leaves it right
+        let all = (try? f.add(pcm)) != nil
         f.close()
         return (f.seconds, WavFile.finish(url) && all)
     }
