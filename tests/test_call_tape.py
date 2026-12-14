@@ -183,6 +183,22 @@ struct TapeChecks {
         check(FileManager.default.fileExists(atPath: sideU.path), "an unreadable other side is never deleted")
         let quiet = shut.appendingPathComponent("q.pcm"); try? (WavFile.header(bytes: 3200) + WavFile.pcm([Float](repeating: 0, count: 1600))).write(to: quiet)
         check(WavFile.loud(quiet, skip: 44) == false, "a silent file is silent")
+        // a leftover other side next to a finished, read note (review, 14 December 2026): finished, marked unread, read
+        // again; not while it was written to in the last minute
+        let half = Spool.root.appendingPathComponent("half"); try? FileManager.default.createDirectory(at: half, withIntermediateDirectories: true)
+        try? (WavFile.header(bytes: 3200) + WavFile.pcm(chunk)).write(to: half.appendingPathComponent("me.wav"))
+        try? "read".write(to: half.appendingPathComponent("transcript.txt"), atomically: true, encoding: .utf8)
+        let halfThem = half.appendingPathComponent("them.pcm")
+        try? (WavFile.header(bytes: 0) + WavFile.pcm([Float](repeating: 0.5, count: 1600))).write(to: halfThem)
+        Spool.closedThisRun = []; Talk.shared.read = []
+        Spool.recover()
+        check(FileManager.default.fileExists(atPath: halfThem.path) && !Talk.shared.read.contains("half"), "a fresh other side is left alone")
+        try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-120)], ofItemAtPath: halfThem.path)
+        Spool.closedThisRun = []
+        Spool.recover()
+        check(size(half.appendingPathComponent("them.wav")) == 44 + 3200 && !FileManager.default.fileExists(atPath: halfThem.path), "the other side is finished")
+        check(FileManager.default.fileExists(atPath: half.appendingPathComponent(Unread.marker).path), "the note is marked unread")
+        check(Talk.shared.read.contains("half"), "and read again with both sides")
         if failures > 0 { print("\(failures) failed"); exit(1) }
         print("tape: all passed")
     }

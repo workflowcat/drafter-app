@@ -97,6 +97,9 @@ Every write of sound is checked, and the free space where it goes is looked at e
 - With less than that free, or a folder that cannot be written, a recording does not start and says so.
 - If the files or the transcript still cannot be saved, the sound stays, marked unread: the next start finishes it, and
   Read again reads it.
+- At the next start a recording left half done is finished: its own side, and an other side left behind after the
+  note was read, which marks the note to be read again with both sides. A side that cannot be read is kept, never taken
+  for silence.
 - What you typed is never dropped silently. My notes in the record window stay in the box and say "Your notes could not
   be saved: they stay here"; each change tries again, and at the end they go on the clipboard. A journal edit, a combined
   draft, a recording's title, points or edited line, a speaker's name, name forms and the note under a screenshot go on the clipboard when they cannot be written.

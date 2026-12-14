@@ -408,18 +408,26 @@ final class Spool {
             Talk.shared.transcribe(dir: d, me: me, them: FileManager.default.fileExists(atPath: them.path) ? them : nil,
                                    call: meta["call"] as? Bool ?? false, live: live)
         }
-        for d in dirs where FileManager.default.fileExists(atPath: d.appendingPathComponent("me.pcm").path) {
+        let fm = FileManager.default
+        func sides(_ d: URL) -> [URL] { ["me", "them"].map { d.appendingPathComponent($0 + ".pcm") }.filter { fm.fileExists(atPath: $0.path) } }
+        for d in dirs where !sides(d).isEmpty {
             // never the recording running now, nor one written to in the last minute (2026-10-21: a call started 10 s
             // before this ran was taken for a leftover, closed and read twice; the voice engine went over its cap)
             if let live = Spool.active, live.standardizedFileURL == d.standardizedFileURL { continue }
-            let touched = (try? FileManager.default.attributesOfItem(atPath: d.appendingPathComponent("me.pcm").path)[.modificationDate] as? Date) ?? .distantPast
+            let touched = sides(d).compactMap { (try? fm.attributesOfItem(atPath: $0.path))?[.modificationDate] as? Date }.max() ?? .distantPast
             if Date().timeIntervalSince(touched) < 60 || closedThisRun.contains(d.standardizedFileURL.path) { continue }
             let meta = (try? JSONSerialization.jsonObject(with: Data(contentsOf: d.appendingPathComponent("meta.json")))) as? [String: Any] ?? [:]
-            let size = (try? FileManager.default.attributesOfItem(atPath: d.appendingPathComponent("me.pcm").path)[.size] as? Int) ?? 0
-            log("recording recovered: \(d.lastPathComponent), \(size / 32000 / 60) min")
+            // only the other side left (review, 14 December 2026): my side was finished, maybe read without the other
+            let onlyThem = !fm.fileExists(atPath: d.appendingPathComponent("me.pcm").path)
+            let size = (try? fm.attributesOfItem(atPath: sides(d)[0].path)[.size] as? Int) ?? 0
+            log("recording recovered: \(d.lastPathComponent), \(size / 32000 / 60) min" + (onlyThem ? ", the other side" : ""))
             closedThisRun.insert(d.standardizedFileURL.path)
             let (me, them) = wavs(d)
-            if size < 32000 * 5 && !FileManager.default.fileExists(atPath: d.appendingPathComponent("live.txt").path) { markRead(d); continue }
+            if onlyThem {
+                // a note read with one side is read again with both; nothing to add when the other side was silent
+                guard them != nil, fm.fileExists(atPath: me.path) else { continue }
+                markUnread(d)
+            } else if size < 32000 * 5 && !fm.fileExists(atPath: d.appendingPathComponent("live.txt").path) { markRead(d); continue }
             let live = (try? String(contentsOf: d.appendingPathComponent("live.txt"), encoding: .utf8)) ?? ""
             Talk.shared.transcribe(dir: d, me: me, them: them, call: meta["call"] as? Bool ?? false, live: live)
         }
